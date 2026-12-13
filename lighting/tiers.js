@@ -1,10 +1,12 @@
 // Quality tiers and the crash guard.
 // A tier is chosen once per load. Before risky work starts,
-// the tier is written to storage as "pending". If the page
-// dies before it is cleared, the next load drops one tier.
-// Nothing here ever reloads the page by itself.
+// the tier is written to storage as "pending". It is cleared
+// only once the bake is done and frames keep coming. If the
+// page dies first, or the graphics stop, the next load drops
+// one tier. Nothing here ever reloads the page by itself.
 
 const pendingKey = 'elsewhere-look-pending-tier'
+const crashedKey = 'elsewhere-look-crashed-tier'
 const healthyDelay = 8000
 const tierOrder = ['high','medium','low']
 
@@ -85,11 +87,25 @@ const guessTier = () => {
   return 'high'
 }
 
+// A recorded crash wins over a pending mark: it survives a
+// normal reload, which clears the pending mark on the way out.
+const readCrashedTier = () => {
+  const recordedTier = readStorage(crashedKey)
+  const pendingTier = readStorage(pendingKey)
+  removeStorage(crashedKey)
+  removeStorage(pendingKey)
+  const hasRecordedTier = tierOrder.includes(recordedTier)
+  if (hasRecordedTier) return recordedTier
+  return pendingTier
+}
+
+export const getLowerTierId = tier => getLowerTier(tier)
+
 export const chooseTier = hashTier => {
   const params = new URLSearchParams(location.search)
   const requestedTier = hashTier ?? params.get('tier')
   const isKnownRequest = tierOrder.includes(requestedTier)
-  const crashedTier = readStorage(pendingKey)
+  const crashedTier = readCrashedTier()
   const didCrash = tierOrder.includes(crashedTier)
 
   if (didCrash) {
@@ -104,15 +120,29 @@ export const chooseTier = hashTier => {
 
 export const forgetCrash = () => {
   removeStorage(pendingKey)
+  removeStorage(crashedKey)
 }
 
-// Call right before the first frame. The mark clears itself
-// after a stretch of healthy frames or a normal page exit.
+// Call when the graphics stop. Kept through any reload, so
+// the next load drops one tier.
+export const recordCrash = tier => {
+  writeStorage(crashedKey,tier)
+}
+
+// Call right before the first frame. Returns markHealthy:
+// call it once the heavy work is done. The mark then clears
+// after a stretch of healthy frames. A normal page exit also
+// clears it; a recorded crash is not touched by that.
 export const guardTier = tier => {
   writeStorage(pendingKey,tier)
   const clearMark = () => removeStorage(pendingKey)
-  setTimeout(clearMark,healthyDelay)
   addEventListener('pagehide',clearMark)
+
+  const markHealthy = () => {
+    setTimeout(clearMark,healthyDelay)
+  }
+
+  return markHealthy
 }
 
 export const describeGpu = renderer => {

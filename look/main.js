@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
-import {chooseTier,guardTier,forgetCrash,tierSettings,describeGpu} from '../lighting/tiers.js'
+import {chooseTier,guardTier,forgetCrash,recordCrash,getLowerTierId,tierSettings,describeGpu} from '../lighting/tiers.js'
 import {craftModel,setMaterialMode,applyPalette,sharedUniforms} from '../lighting/materials.js'
 import {prepareReceiver,bakeOcclusion} from '../lighting/occlusion.js'
 import {createRig,createBounce} from '../lighting/emitters.js'
@@ -15,7 +15,6 @@ import {createControls} from './ui.js'
 const remoteModels = 'https://raw.githubusercontent.com/tasteee/models/main/'
 const chosenBase = document.documentElement.dataset.modelBase || remoteModels
 const modelBase = new URL(chosenBase,document.baseURI).href
-const tierOrder = ['high','medium','low']
 
 const layerList = [
   {id:'palette',label:'Palette'},
@@ -34,6 +33,9 @@ const statusElement = document.getElementById('status')
 const noticeElement = document.getElementById('notice')
 const noticeText = document.getElementById('noticeText')
 const noticeButton = document.getElementById('noticeButton')
+const noticeLowerButton = document.getElementById('noticeLowerButton')
+const tierOrder = ['high','medium','low']
+let activeTier = null
 
 // Never reload on our own: a crash loop is worse than a clear
 // message. The button is the only way to reload.
@@ -42,7 +44,20 @@ const showProblem = message => {
   noticeElement.hidden = false
 }
 
+const reloadAtTier = tierId => {
+  forgetCrash()
+  location.hash = `tier-${tierId}`
+  location.reload()
+}
+
+const handleLowerPress = () => {
+  const hasTier = activeTier !== null
+  const lowerTier = hasTier ? getLowerTierId(activeTier) : 'low'
+  reloadAtTier(lowerTier)
+}
+
 noticeButton.addEventListener('click',() => location.reload())
+noticeLowerButton.addEventListener('click',handleLowerPress)
 
 addEventListener('error',event => {
   showProblem(`Something broke: ${event.message}`)
@@ -181,6 +196,11 @@ const start = async () => {
   const hashTier = readHashTier()
   const choice = chooseTier(hashTier)
   const settings = tierSettings[choice.tier]
+  activeTier = choice.tier
+
+  // After a fallback, point the address at the tier in use, so
+  // a later reload does not ask for the one that broke.
+  if (choice.didFallBack) history.replaceState(null,'',`#tier-${choice.tier}`)
   const renderer = createRenderer(settings)
   if (!renderer) return
 
@@ -194,6 +214,7 @@ const start = async () => {
 
   renderer.domElement.addEventListener('webglcontextlost',event => {
     event.preventDefault()
+    recordCrash(choice.tier)
     showProblem('The graphics stopped on this device. Reload to try again, or pick a lower quality.')
   })
 
@@ -314,9 +335,7 @@ const start = async () => {
   }
 
   const onTier = tierId => {
-    forgetCrash()
-    location.hash = `tier-${tierId}`
-    location.reload()
+    reloadAtTier(tierId)
   }
 
   const ui = createControls({
@@ -395,7 +414,7 @@ const start = async () => {
     post.resize()
   })
 
-  guardTier(choice.tier)
+  const markHealthy = guardTier(choice.tier)
   applyLook()
   ui.sync(state)
   requestAnimationFrame(animate)
@@ -465,6 +484,7 @@ const start = async () => {
   renderer.shadowMap.needsUpdate = true
   const vertexCount = Math.round(bakeResult.vertices/1000)
   statusDetail = `Ready · baked ${vertexCount}k points in ${bakeSeconds}s${failedNote}`
+  markHealthy()
 
 }
 
