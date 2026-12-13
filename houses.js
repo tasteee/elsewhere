@@ -1,4 +1,4 @@
-import * as T from 'three'
+import * as T from 'three/webgpu'
 import {analyze,key,tile,story} from './plan.js'
 import {makeWall,makeFloor,makeSteps,makeDoor,makeRoofs,wallInfo} from './house-art.js'
 import {height} from './landscape.js'

@@ -1,4 +1,5 @@
-import * as T from 'three'
+import * as T from 'three/webgpu'
+import {texture,vec4,max} from 'three/tsl'
 
 const foliage = new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
 const plane = new T.PlaneGeometry()
@@ -78,7 +79,7 @@ const makePortrait = (game,geometry) => {
   const plant = new T.Mesh(geometry,foliage)
   stage.add(game.hemi.clone(),light,plant)
 
-  const target = new T.WebGLRenderTarget(256,256,{
+  const target = new T.RenderTarget(256,256,{
     generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,depthBuffer:true
   })
   const previous = renderer.getRenderTarget()
@@ -90,16 +91,12 @@ const makePortrait = (game,geometry) => {
   renderer.setRenderTarget(previous)
   renderer.setClearColor(clear,alpha)
 
-  const material = new T.MeshBasicMaterial({
-    map:target.texture,alphaTest:.24,alphaToCoverage:true
-  })
+  const material = new T.MeshBasicNodeMaterial({alphaTest:.24,alphaToCoverage:true})
 
   // Correct dark fringes where mipmaps average in clear pixels.
-  material.onBeforeCompile = shader => {
-    const sampling = '#include <map_fragment>'
-    const corrected = sampling+'\ndiffuseColor.rgb /= max(diffuseColor.a, 0.05);'
-    shader.fragmentShader = shader.fragmentShader.replace(sampling,corrected)
-  }
+  const portrait = texture(target.texture)
+  const fringeFree = portrait.rgb.div(max(portrait.a,.05))
+  material.colorNode = vec4(fringeFree,portrait.a)
   material.addEventListener('dispose',()=>target.dispose())
   return material
 }
@@ -138,8 +135,6 @@ export const createScenery = game => {
       batch.card = null
     }
   }
-
-  game.renderer.domElement.addEventListener('webglcontextrestored',resetPortraits)
 
   const register = object => {
     const asset = object.userData.record.asset

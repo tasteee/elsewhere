@@ -1,7 +1,7 @@
 <!doctype html><html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Little Elsewhere</title><link rel="stylesheet" href="./zest/tokens.css">
 <link rel="stylesheet" href="./hud.css">
 
-<link rel="stylesheet" href="./builder.css"><link rel="stylesheet" href="./studio.css"><script type="importmap">{"imports":{"three":"./three.module.js","three/addons/":"./"}}</script><script type="module" src="./zest/elements/z-button.js"></script></head><body>
+<link rel="stylesheet" href="./builder.css"><link rel="stylesheet" href="./studio.css"><script type="importmap">{"imports":{"three":"./vendor/three-r187/three.webgpu.js","three/webgpu":"./vendor/three-r187/three.webgpu.js","three/tsl":"./vendor/three-r187/three.tsl.js","three/addons/":"./vendor/three-r187/addons/"}}</script><script type="module" src="./zest/elements/z-button.js"></script></head><body>
 <div id="notice" hidden role="alert"><section class="glass"><h1>Little Elsewhere</h1>
 <p id="reason"></p><z-button id="retry">Retry 3D</z-button></section></div>
 <div class="top">
@@ -63,7 +63,7 @@
   </button>
 </div>
 <div id="pad" role="group" aria-label="Drag to walk"><svg viewBox="0 0 128 128"><path d="M55 21L64 10L73 21Z M55 107L64 118L73 107Z M21 55L10 64L21 73Z M107 55L118 64L107 73Z"/></svg><span></span></div><script type="module">
-import * as T from 'three';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import * as T from 'three/webgpu';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {land, height, shore, lakeDistance, createGround, createWater, createPondGeometry, createPondMaterial} from './landscape.js'
 import {createGroundMaterial} from './soil.js'
 import {createMeadow,createShadows} from './meadow.js'
@@ -79,15 +79,16 @@ bindPad(document.getElementById('pad'))
 const hasTouch = navigator.maxTouchPoints > 0
 if (hasTouch) document.getElementById('hint').textContent = 'Drag to rotate · Tap scenery to edit'
 const $=id=>document.getElementById(id);const scene=new T.Scene();scene.background=new T.Color('#a8dfe1');scene.fog=new T.Fog('#a8dfe1',55,125);
-import {createGraphics,showProblem} from './graphics.js'
+import {createGraphics,showProblem,isGraphicsLost} from './graphics.js'
 import {foliage,getPlant} from './plants.js'
 
 const isMobile = hasTouch || innerWidth < 800
 
-const startIsland = () => {
-const renderer = createGraphics(isMobile)
-if (!renderer) return
-const camera=new T.PerspectiveCamera(43,innerWidth/innerHeight,.1,1600);const hemi=new T.HemisphereLight('#fff9eb','#9cb5ba',1.6);scene.add(hemi);const sun=new T.DirectionalLight('#fff4db',2.3);sun.position.set(-79,78,32);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-98,right:98,top:98,bottom:-98,far:240});sun.shadow.bias=-.0005;scene.add(sun);const gradient=new T.DataTexture(new Uint8Array([100,165,220,255]),4,1,T.RedFormat);gradient.minFilter=gradient.magFilter=T.NearestFilter;gradient.needsUpdate=true;const mat=c=>new T.MeshToonMaterial({color:c,gradientMap:gradient});const palette={grass:mat('#86bd78'),sand:mat('#f5d59a'),wood:mat('#a46c47'),cream:mat('#fff0ce'),roof:mat('#dc796a'),leaf:mat('#4eaa7b'),pink:mat('#ed9aaa'),dark:mat('#405c59'),stone:mat('#a6b6ae')};const mesh=(g,m,x=0,y=0,z=0,parent=scene)=>{const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o};const box=(p,x,y,z,w,h,d,m)=>mesh(new T.BoxGeometry(w,h,d),m,x,y,z,p);const ball=(p,x,y,z,r,m,sy=1)=>{const o=mesh(new T.IcosahedronGeometry(r,1),m,x,y,z,p);o.scale.y=sy;return o};
+const startIsland = async () => {
+const graphics = await createGraphics(isMobile)
+if (!graphics) return
+const renderer = graphics.renderer
+const camera=new T.PerspectiveCamera(43,innerWidth/innerHeight,.1,1600);const hemi=new T.HemisphereLight('#fff9eb','#9cb5ba',1.6);scene.add(hemi);const sun=new T.DirectionalLight('#fff4db',2.3);sun.position.set(-79,78,32);sun.castShadow=graphics.settings.usesShadows;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-98,right:98,top:98,bottom:-98,far:240});sun.shadow.bias=-.0005;scene.add(sun);const gradient=new T.DataTexture(new Uint8Array([100,165,220,255]),4,1,T.RedFormat);gradient.minFilter=gradient.magFilter=T.NearestFilter;gradient.needsUpdate=true;const mat=c=>new T.MeshToonMaterial({color:c,gradientMap:gradient});const palette={grass:mat('#86bd78'),sand:mat('#f5d59a'),wood:mat('#a46c47'),cream:mat('#fff0ce'),roof:mat('#dc796a'),leaf:mat('#4eaa7b'),pink:mat('#ed9aaa'),dark:mat('#405c59'),stone:mat('#a6b6ae')};const mesh=(g,m,x=0,y=0,z=0,parent=scene)=>{const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o};const box=(p,x,y,z,w,h,d,m)=>mesh(new T.BoxGeometry(w,h,d),m,x,y,z,p);const ball=(p,x,y,z,r,m,sy=1)=>{const o=mesh(new T.IcosahedronGeometry(r,1),m,x,y,z,p);o.scale.y=sy;return o};
 const defaults = new Set(['cottage/-5/-5/0.3','bench/-1/-4/0.2','lamp/-3/-2/0'])
 
 const keepIslandItem = record => {
@@ -491,8 +492,6 @@ const updateCamera = dt => {
 const tick = () => {
   const dt = Math.min(clock.getDelta(),.05)
   const time = clock.elapsedTime
-  waterMat.uniforms.time.value = time
-  pondMat.uniforms.time.value = time
   const updateSolids = needsShadows && !building
   if (updateSolids) motion.refresh(objects,studio.houses.solids)
   cameraDrag.update(dt)
@@ -509,7 +508,7 @@ const tick = () => {
   studio.update(dt,isOverview)
   meadow.visible = !isOverview && ground.visible
   shadows.mesh.visible = !isOverview && ground.visible
-  renderer.shadowMap.enabled = !isMobile && !isOverview
+  sun.shadow.intensity = graphics.settings.usesShadows && !isOverview ? 1 : 0
   builder.update()
   scenery.update(isOverview,builder.getSelection())
   renderer.render(scene,camera)
@@ -517,7 +516,7 @@ const tick = () => {
 
 let lastFrame = -Infinity
 const animate = time => {
-  const isLost = renderer.getContext().isContextLost()
+  const isLost = isGraphicsLost()
   const isEarly = isMobile && time-lastFrame < 31
   if (isLost || isEarly) {
     requestAnimationFrame(animate)
@@ -526,6 +525,7 @@ const animate = time => {
   lastFrame = time
   try {
     tick()
+    graphics.markHealthy()
     requestAnimationFrame(animate)
   } catch (error) {
     console.error(error)
@@ -533,6 +533,7 @@ const animate = time => {
   }
 }
 
+if (graphics.didFallBack) toast('Graphics lowered after a problem')
 requestAnimationFrame(animate)
 addEventListener('resize',()=>{
   camera.aspect = innerWidth/innerHeight
@@ -541,10 +542,8 @@ addEventListener('resize',()=>{
 })
 }
 
-try {
-  startIsland()
-} catch (error) {
+startIsland().catch(error => {
   console.error(error)
   showProblem('The 3D view could not start. Retry or open the island in Chrome.')
-}
+})
 </script></body></html>

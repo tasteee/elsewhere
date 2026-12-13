@@ -1,6 +1,6 @@
 import {createGizmo} from './gizmo.js'
 import {createFilters} from './catalog.js'
-import * as T from 'three'
+import * as T from 'three/webgpu'
 import {height,land} from './landscape.js'
 
 const get = id => document.getElementById(id)

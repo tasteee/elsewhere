@@ -1,6 +1,6 @@
 import {bindPinch} from './gestures.js'
 import {drawIcon} from './icons.js'
-import * as T from 'three'
+import * as T from 'three/webgpu'
 import {height,land} from './landscape.js'
 import {story,drawRun,key,tile,end,connected,lineUp,clearPorts} from './plan.js'
 import {createHouses} from './houses.js'
