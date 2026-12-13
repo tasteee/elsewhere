@@ -27,6 +27,9 @@ const colors = {
 
 export const floorColor = colors.plank
 
+const wallSegment = .14
+const plankSegment = .16
+
 const createRandom = seed => {
   let state = seed
 
@@ -48,11 +51,16 @@ const paintGeometry = (geometry,color) => {
 
 // Box from its min and max corners, which reads more clearly
 // than sizes plus centers when fitting walls around a window.
-const createSpan = (min,max,color) => {
+// Segment size splits faces into a grid, so baked occlusion
+// can vary across large surfaces.
+const createSpan = (min,max,color,segmentSize = Infinity) => {
   const width = max[0]-min[0]
   const height = max[1]-min[1]
   const depth = max[2]-min[2]
-  const geometry = new T.BoxGeometry(width,height,depth)
+  const widthSegments = Math.max(1,Math.ceil(width/segmentSize))
+  const heightSegments = Math.max(1,Math.ceil(height/segmentSize))
+  const depthSegments = Math.max(1,Math.ceil(depth/segmentSize))
+  const geometry = new T.BoxGeometry(width,height,depth,widthSegments,heightSegments,depthSegments)
   geometry.translate((min[0]+max[0])/2,(min[1]+max[1])/2,(min[2]+max[2])/2)
   return paintGeometry(geometry,color)
 }
@@ -99,7 +107,7 @@ const createPlankRow = (rowStart,random) => {
     if (isTooShort) continue
     const min = [left+gap/2,room.floorTop-thickness,rowStart+gap/2]
     const max = [right-gap/2,room.floorTop,rowStart+plankWidth-gap/2]
-    planks.push(createSpan(min,max,getPlankColor(random)))
+    planks.push(createSpan(min,max,getPlankColor(random),plankSegment))
     const reachedEnd = right >= room.halfWidth
     if (reachedEnd) break
   }
@@ -141,11 +149,11 @@ const createWalls = () => {
   const opening = windowOpening
 
   const pieces = [
-    createSpan([sideOuter,bottom,backOuter],[opening.left,top,back],colors.backWall),
-    createSpan([opening.right,bottom,backOuter],[room.halfWidth,top,back],colors.backWall),
-    createSpan([opening.left,bottom,backOuter],[opening.right,opening.bottom,back],colors.backWall),
-    createSpan([opening.left,opening.top,backOuter],[opening.right,top,back],colors.backWall),
-    createSpan([sideOuter,bottom,back],[side,top,room.halfDepth],colors.sideWall)
+    createSpan([sideOuter,bottom,backOuter],[opening.left,top,back],colors.backWall,wallSegment),
+    createSpan([opening.right,bottom,backOuter],[room.halfWidth,top,back],colors.backWall,wallSegment),
+    createSpan([opening.left,bottom,backOuter],[opening.right,opening.bottom,back],colors.backWall,wallSegment),
+    createSpan([opening.left,opening.top,backOuter],[opening.right,top,back],colors.backWall,wallSegment),
+    createSpan([sideOuter,bottom,back],[side,top,room.halfDepth],colors.sideWall,wallSegment)
   ]
 
   return createShellMesh('Walls',pieces,.9)
@@ -166,10 +174,10 @@ const createTrim = () => {
   const middleY = (opening.bottom+opening.top)/2
 
   const pieces = [
-    createSpan([sideOuter-.005,top,backOuter-.005],[room.halfWidth,top+.025,back+.005],colors.cap),
-    createSpan([sideOuter-.005,top,back],[side+.005,top+.025,room.halfDepth],colors.cap),
-    createSpan([side,0,back],[room.halfWidth,.1,back+.02],colors.trim),
-    createSpan([side,0,back],[side+.02,.1,room.halfDepth],colors.trim),
+    createSpan([sideOuter-.005,top,backOuter-.005],[room.halfWidth,top+.025,back],colors.cap),
+    createSpan([sideOuter-.005,top,back],[side,top+.025,room.halfDepth],colors.cap),
+    createSpan([side,0,back],[room.halfWidth,.1,back+.02],colors.trim,wallSegment),
+    createSpan([side,0,back],[side+.02,.1,room.halfDepth],colors.trim,wallSegment),
     createSpan([opening.left,opening.bottom,frameBack],[opening.left+frame,opening.top,frameFront],colors.trim),
     createSpan([opening.right-frame,opening.bottom,frameBack],[opening.right,opening.top,frameFront],colors.trim),
     createSpan([opening.left,opening.top-frame,frameBack],[opening.right,opening.top,frameFront],colors.trim),

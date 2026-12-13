@@ -6,12 +6,14 @@ import {addOpenOcclusion} from './materials.js'
 // Baked ambient occlusion, stored per vertex.
 // It runs on the CPU with short rays, so it needs no render
 // targets and is safe on phones. Large faces are split first,
-// so the shading can vary across them.
+// so the shading can vary across them. The splitter halves one
+// edge per pass, so it needs about twice as many passes as
+// halvings.
 
 const sliceBudgetMs = 10
 const originLift = .004
 const goldenAngle = Math.PI*(3-Math.sqrt(5))
-const tessellationPasses = 5
+const tessellationPasses = 9
 
 // Hands control back so frames keep drawing, without waiting
 // a whole frame per slice.
@@ -149,8 +151,10 @@ const bakeMesh = async (mesh,context) => {
     normal.fromBufferAttribute(normals,vertexIndex).applyMatrix3(normalMatrix).normalize()
     const key = getVertexKey(origin,normal)
     const known = answers.get(key)
+    const isHidden = context.isHiddenFacing(normal)
     const turn = (answers.size*.618034%1)*Math.PI*2
-    const visibility = known ?? measureVisibility(context,origin,normal,turn)
+    const measured = isHidden ? 1 : known
+    const visibility = measured ?? measureVisibility(context,origin,normal,turn)
     answers.set(key,visibility)
     output.array[vertexIndex] = visibility
     context.doneVertices += 1
@@ -183,6 +187,7 @@ export const bakeOcclusion = async (meshes,options,onProgress) => {
     directions:createDirections(options.rays),
     radius:options.radius,
     contrast:options.contrast,
+    isHiddenFacing:options.isHiddenFacing ?? (() => false),
     ray:new T.Ray(),
     tangent:new T.Vector3(),
     bitangent:new T.Vector3(),

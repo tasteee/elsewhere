@@ -17,8 +17,8 @@ export const tierSettings = {
     usesEnvironment:true,
     usesBounce:true,
     stringLightCount:4,
-    occlusionRays:20,
-    tessellationEdge:.08
+    occlusionRays:10,
+    tessellationEdge:.162
   },
   medium: {
     label:'Medium',
@@ -28,8 +28,8 @@ export const tierSettings = {
     usesEnvironment:false,
     usesBounce:true,
     stringLightCount:2,
-    occlusionRays:14,
-    tessellationEdge:.1
+    occlusionRays:10,
+    tessellationEdge:.16
   },
   low: {
     label:'Low',
@@ -39,8 +39,8 @@ export const tierSettings = {
     usesEnvironment:false,
     usesBounce:false,
     stringLightCount:1,
-    occlusionRays:10,
-    tessellationEdge:.14
+    occlusionRays:8,
+    tessellationEdge:.2
   }
 }
 

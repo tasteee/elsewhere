@@ -24,14 +24,14 @@ export const furnitureLayout = [
     model:'low-poly-lamps/low-poly-paper-column-floor-lamp.glb',
     position:[2.22,0,-1.72],
     turn:0,
-    emitter:{kind:'lamp',power:4,range:6,castsShadow:true}
+    emitter:{kind:'lamp',power:4,range:6,castsShadow:false}
   },
   {
     name:'Floor lamp in the corner',
     model:'low-poly-lamps/low-poly-paper-column-floor-lamp.glb',
     position:[-2.18,0,-1.7],
     turn:0,
-    emitter:{kind:'lamp',power:4,range:6,castsShadow:true}
+    emitter:{kind:'lamp',power:4,range:6,castsShadow:false}
   },
   {name:'Side table',model:'side-tables/side-table-turned-spool.glb',position:[-1.22,0,-1.58],turn:0},
   {
@@ -39,7 +39,7 @@ export const furnitureLayout = [
     model:'low-poly-lamps/low-poly-mushroom-table-lamp.glb',
     position:[-1.22,.49,-1.58],
     turn:0,
-    emitter:{kind:'lamp',power:2,range:4,castsShadow:false}
+    emitter:{kind:'lamp',power:2,range:4,castsShadow:true}
   },
   {name:'Bookcase',model:'bookcases/bookcase-low-cube-organizer.glb',position:[-2.28,0,.45],turn:quarter},
   {name:'Record player',model:'low-poly-audio/low-poly-record-player.glb',position:[-2.26,.85,.78],turn:quarter},

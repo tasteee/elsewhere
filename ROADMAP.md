@@ -49,6 +49,20 @@ The tier is picked automatically, can be overridden (`#tier-medium` in the URL, 
 
 **Done when:** the look test reads close to the references on desktop, runs on the Pixel 10, and the probe names what crashed it before.
 
+**First results (headless software renderer, so slower than real devices):**
+
+| Tier | Points baked | Bake time | Notes |
+| --- | --- | --- | --- |
+| High | 270k | 106 s | Real GPUs should be several times faster. Still worth moving to per-object bakes and a worker. |
+| Medium | 272k | 14–17 s | Fewer rays, coarser splitting. |
+
+Lessons so far:
+- three's face splitter halves one edge per pass. Big flat surfaces (walls, floors) are built pre-split instead, or they shade in large triangles.
+- A lamp's own frame posts cast hard wedges from its own light. Lamps with posts around the bulb do not cast shadows; open lamps do.
+- String lights placed a few centimeters from a wall make hot circles. Lights sit about 0.5 m off the wall at low power.
+- Skipping faces the camera can never see (undersides, outer wall faces) cut the bake by about a third.
+- Without sky reflections (phones), PBR materials look dull. Ambient is raised to compensate.
+
 ### Gate A: renderer
 
 Stay on WebGL2 (three r170) unless the probe and look test show one of these:

@@ -16,7 +16,6 @@ const remoteModels = 'https://raw.githubusercontent.com/tasteee/models/main/'
 const chosenBase = document.documentElement.dataset.modelBase || remoteModels
 const modelBase = new URL(chosenBase,document.baseURI).href
 const tierOrder = ['high','medium','low']
-const shellEdge = .12
 
 const layerList = [
   {id:'palette',label:'Palette'},
@@ -82,7 +81,8 @@ const fitCamera = (camera,controls) => {
   const halfVertical = T.MathUtils.degToRad(camera.fov/2)
   const halfHorizontal = Math.atan(Math.tan(halfVertical)*aspect)
   const tightestHalf = Math.min(halfVertical,halfHorizontal)
-  const distance = 3.25/Math.sin(tightestHalf)
+  const fitRadius = isPortrait ? 4.1 : 3.25
+  const distance = fitRadius/Math.sin(tightestHalf)
   const direction = camera.position.clone().sub(controls.target).normalize()
   camera.position.copy(controls.target).addScaledVector(direction,distance)
   controls.maxDistance = distance*1.6
@@ -283,8 +283,10 @@ const start = async () => {
     applyPalette(furnitureMeshes,layers.palette)
     hemisphere.color.set(look.hemisphere.sky)
     hemisphere.groundColor.set(look.hemisphere.ground)
-    hemisphere.intensity = look.hemisphere.intensity
     const usesEnvironment = environment !== null && layers.crafted
+    const needsAmbientMakeUp = layers.crafted && !usesEnvironment
+    const ambientMakeUp = needsAmbientMakeUp ? 1.8 : 1
+    hemisphere.intensity = look.hemisphere.intensity*ambientMakeUp
     scene.environment = usesEnvironment ? getEnvironmentTexture(state.mood) : null
     scene.environmentIntensity = look.environment.intensity
     applySky(look,layers)
@@ -354,13 +356,29 @@ const start = async () => {
 
   let frameCount = 0
   let lastCount = performance.now()
+  let isBaking = false
+  let lastRenderCost = 0
+  let lastRenderTime = 0
+
+  // While baking on a slow device, draw a few frames a second
+  // so the bake gets the processor.
+  const shouldSkipFrame = time => {
+    const isSlowFrame = lastRenderCost > 40
+    const isRecent = time-lastRenderTime < 400
+    return isBaking && isSlowFrame && isRecent
+  }
 
   const animate = time => {
     requestAnimationFrame(animate)
     controls.update()
+    const isSkipped = shouldSkipFrame(time)
+    if (isSkipped) return
     const seconds = time/1000
     for (const rig of rigs) rig.update(seconds)
+    const renderStart = performance.now()
     post.render()
+    lastRenderCost = performance.now()-renderStart
+    lastRenderTime = time
     frameCount += 1
     const elapsed = time-lastCount
     const isSecondOver = elapsed > 1000
@@ -413,12 +431,11 @@ const start = async () => {
 
   shell.meshes[1].userData.skipOcclusion = true
 
-  for (const mesh of getAllMeshes()) {
+  // The shell is built pre-split; only models need splitting.
+  for (const mesh of furnitureMeshes) {
     const isSkipped = mesh.userData.skipOcclusion
     if (isSkipped) continue
-    const isShell = shell.meshes.includes(mesh)
-    const edge = isShell ? shellEdge : settings.tessellationEdge
-    prepareReceiver(mesh,edge)
+    prepareReceiver(mesh,settings.tessellationEdge)
     await waitForFrame()
   }
 
@@ -429,9 +446,20 @@ const start = async () => {
     statusDetail = `Baking soft corners ${Math.round(bakeShare*100)}%${failedNote}`
   }
 
-  const bakeOptions = {rays:settings.occlusionRays,radius:.5,contrast:1.25}
+  // The camera stays in front of the cutaway, so faces that
+  // point down, back or left are never seen. Skip their rays.
+  const isHiddenFacing = normal => normal.y < -.9 || normal.z < -.9 || normal.x < -.9
+
+  const bakeOptions = {
+    rays:settings.occlusionRays,
+    radius:.5,
+    contrast:1.25,
+    isHiddenFacing
+  }
   const bakeStart = performance.now()
+  isBaking = true
   const bakeResult = await bakeOcclusion(getAllMeshes(),bakeOptions,onBakeProgress)
+  isBaking = false
   const bakeSeconds = ((performance.now()-bakeStart)/1000).toFixed(1)
   isBaked = true
   renderer.shadowMap.needsUpdate = true
