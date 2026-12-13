@@ -19,6 +19,7 @@ export const createControls = options => {
   const moodRow = document.getElementById('moodRow')
   const layerRow = document.getElementById('layerRow')
   const tierRow = document.getElementById('tierRow')
+  const engineRow = document.getElementById('engineRow')
   const moodChips = new Map()
   const layerChips = new Map()
 
@@ -44,6 +45,14 @@ export const createControls = options => {
     const isCurrent = tierId === options.currentTier
     markChip(chip,isCurrent)
     tierRow.append(chip)
+  }
+
+  for (const engineId of options.engineOrder) {
+    const label = options.engineLabels[engineId]
+    const chip = createChip(label,() => options.onEngine(engineId))
+    const isCurrent = engineId === options.currentEngine
+    markChip(chip,isCurrent)
+    engineRow.append(chip)
   }
 
   const sync = state => {

@@ -2,6 +2,7 @@ import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {chooseTier,guardTier,forgetCrash,recordCrash,getLowerTierId,tierSettings,describeGpu} from '../lighting/tiers.js'
+import {readEngine,saveEngine,engineOrder,engineLabels} from '../lighting/engine.js'
 import {craftModel,setMaterialMode,applyPalette,sharedUniforms} from '../lighting/materials.js'
 import {prepareReceiver,bakeOcclusion} from '../lighting/occlusion.js'
 import {createRig,createBounce} from '../lighting/emitters.js'
@@ -76,15 +77,28 @@ const readHashTier = () => {
   return match[1]
 }
 
-const createRenderer = settings => {
-  const powerPreference = settings.usesComposer ? 'high-performance' : 'default'
+// WebGPU when the browser has it, WebGL2 otherwise. The WebGL2
+// choice forces the fallback, to compare the two.
+const createRenderer = async (settings,engine) => {
+  // WebGPU accepts only these two values; anything else makes
+  // the adapter request throw and drops to WebGL2.
+  const powerPreference = settings.usesComposer ? 'high-performance' : 'low-power'
+  const forceWebGL = engine === 'webgl'
 
   try {
-    return new T.WebGLRenderer({antialias:!settings.usesComposer,powerPreference})
+    const renderer = new T.WebGPURenderer({antialias:true,powerPreference,forceWebGL})
+    await renderer.init()
+    return renderer
   } catch (error) {
     showProblem(`3D could not start on this device: ${error.message}`)
     return null
   }
+}
+
+const getBackendLabel = renderer => {
+  const isWebGPU = renderer.backend.isWebGPUBackend === true
+  if (isWebGPU) return 'WebGPU'
+  return 'WebGL2'
 }
 
 const fitCamera = (camera,controls) => {
@@ -201,25 +215,25 @@ const start = async () => {
   // After a fallback, point the address at the tier in use, so
   // a later reload does not ask for the one that broke.
   if (choice.didFallBack) history.replaceState(null,'',`#tier-${choice.tier}`)
-  const renderer = createRenderer(settings)
+  const engine = readEngine()
+  const renderer = await createRenderer(settings,engine)
   if (!renderer) return
+  const backendLabel = getBackendLabel(renderer)
 
   const pixelRatio = Math.min(devicePixelRatio,settings.pixelRatioCap)
   renderer.setPixelRatio(pixelRatio)
   renderer.setSize(innerWidth,innerHeight)
   renderer.shadowMap.enabled = settings.usesShadows
   renderer.shadowMap.type = T.PCFShadowMap
-  renderer.shadowMap.autoUpdate = false
   document.getElementById('stage').append(renderer.domElement)
 
-  renderer.domElement.addEventListener('webglcontextlost',event => {
-    event.preventDefault()
+  // Fires for a lost WebGPU device and a lost WebGL context.
+  renderer.onDeviceLost = () => {
     recordCrash(choice.tier)
     showProblem('The graphics stopped on this device. Reload to try again, or pick a lower quality.')
-  })
+  }
 
   const scene = new T.Scene()
-  scene.background = new T.Color()
   const view = createCamera(renderer)
   const camera = view.camera
   const controls = view.controls
@@ -256,6 +270,17 @@ const start = async () => {
     const texture = environment.build(moods[moodId].environment)
     environmentCache.set(moodId,texture)
     return texture
+  }
+
+  // Shadows are drawn once per change, not every frame.
+  const refreshShadows = () => {
+    const rigLights = rigs.map(rig => rig.lights[0])
+    const shadowLights = [sky.sun,...rigLights]
+
+    for (const light of shadowLights) {
+      light.shadow.autoUpdate = false
+      light.shadow.needsUpdate = true
+    }
   }
 
   const applySky = (look,layers) => {
@@ -299,7 +324,6 @@ const start = async () => {
     const look = moods[state.mood]
     const layers = state.layers
     const allMeshes = getAllMeshes()
-    scene.background.set(look.background)
     setMaterialMode(allMeshes,layers.crafted ? 'crafted' : 'flat')
     applyPalette(furnitureMeshes,layers.palette)
     hemisphere.color.set(look.hemisphere.sky)
@@ -316,7 +340,7 @@ const start = async () => {
     glass.emissive.set(look.windowGlow.color)
     glass.emissiveIntensity = look.windowGlow.intensity
     renderer.shadowMap.enabled = settings.usesShadows && layers.shadows
-    renderer.shadowMap.needsUpdate = true
+    refreshShadows()
     sharedUniforms.bakedStrength.value = layers.bakedOcclusion ? 1 : 0
     post.apply(look,layers)
   }
@@ -338,6 +362,11 @@ const start = async () => {
     reloadAtTier(tierId)
   }
 
+  const onEngine = engineId => {
+    saveEngine(engineId)
+    location.reload()
+  }
+
   const ui = createControls({
     moods,
     moodOrder,
@@ -348,7 +377,11 @@ const start = async () => {
     isLayerAvailable,
     onMood,
     onLayer,
-    onTier
+    onTier,
+    engineOrder,
+    engineLabels,
+    currentEngine:engine,
+    onEngine
   })
 
   for (const layer of layerList) {
@@ -365,12 +398,12 @@ const start = async () => {
   }
 
   const gpuName = describeGpu(renderer)
-  statusElement.title = `${choice.reason}. GPU: ${gpuName}`
+  statusElement.title = `${choice.reason}. ${backendLabel}. GPU: ${gpuName}`
   let statusDetail = 'Loading models'
 
   const writeStatus = fps => {
     const fallbackNote = choice.didFallBack ? ' · lowered after a problem' : ''
-    statusElement.textContent = `${settings.label}${fallbackNote} · ${fps} fps · ${statusDetail}`
+    statusElement.textContent = `${backendLabel} · ${settings.label}${fallbackNote} · ${fps} fps · ${statusDetail}`
   }
 
   let frameCount = 0
@@ -481,7 +514,7 @@ const start = async () => {
   isBaking = false
   const bakeSeconds = ((performance.now()-bakeStart)/1000).toFixed(1)
   isBaked = true
-  renderer.shadowMap.needsUpdate = true
+  refreshShadows()
   const vertexCount = Math.round(bakeResult.vertices/1000)
   statusDetail = `Ready · baked ${vertexCount}k points in ${bakeSeconds}s${failedNote}`
   markHealthy()

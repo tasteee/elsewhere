@@ -17,10 +17,11 @@ The references look good because of light, not textures. In order of impact:
 
 - **Light comes from where the glow is.** Light positions are measured from each model's geometry (bulb, shade, screen). No glow decals, no guessed positions.
 - **Matte by default.** Shine is for floors, glass, screens and metal.
-- **Fixed light counts.** three.js recompiles every material when the light count changes. Lights come from a fixed pool and fade in and out.
+- **Fixed light counts.** three.js recompiles every material when the light count changes. Lights come from a fixed pool and fade in and out (until clustered lighting lands, see Gate A).
 - **One shared uniforms object.** Time of day, grade and occlusion strength update every material with no recompiles.
 - **Never reload by ourselves.** A crash leaves a visible message and a manual Reload button. The next load drops one quality tier.
-- **Phones first for risk, desktop first for beauty.** Anything that needs a render target is tier-gated until the device probe says it is safe.
+- **Phones first for risk, desktop first for beauty.** Heavy screen effects are tier-gated until the device probe says they are safe.
+- **One shader language.** Shaders are written in TSL, so the same code runs on WebGPU and on the WebGL2 fallback.
 
 ## Quality tiers
 
@@ -63,20 +64,27 @@ Lessons so far:
 - Skipping faces the camera can never see (undersides, outer wall faces) cut the bake by about a third.
 - Without sky reflections (phones), PBR materials look dull. Ambient is raised to compensate.
 
-### Gate A: renderer
+### Gate A: renderer (decided: WebGPU)
 
-Stay on WebGL2 (three r170) unless the probe and look test show one of these:
-- The look needs more than about 16 lights in view.
-- Screen-space bounce light (GI) is clearly worth it and only practical on WebGPU.
-- WebGPU works on the target phones, including the in-app browser.
+The look test runs on three r187's `WebGPURenderer`, vendored in `vendor/three-r187/`. It uses WebGPU when the browser has it and drops to WebGL2 by itself when not. Shaders are TSL, so both paths share one codebase. The game stays on r170 until Phase 1 moves it.
 
-Moving means upgrading three and rewriting shaders in TSL. The `lighting/` split keeps that rewrite to the shader parts.
+- [x] Port the look test: node materials, baked occlusion through `colorNode` and `aoNode`, gradient sky reflections, one `RenderPipeline` for all tiers (screen AO, edges, bloom and grade on High; grade only on Medium and Low).
+- [x] Engine buttons (WebGPU / WebGL2) to compare both on one device.
+- [ ] Confirm on the Pixel 10: Chrome and the Claude app browser, both engines, all tiers.
+- [ ] Clustered lighting (`ClusteredLighting` addon) to lift the light cap, once the port is confirmed.
+
+Lessons so far:
+- WebGPU accepts `powerPreference` of `low-power` or `high-performance` only. `default` makes the adapter request throw, and three silently drops to WebGL2.
+- The WebGL background color was never tone mapped. Through a render pipeline it is, which crushes dark backgrounds. The scene now clears to transparent and the mood color is laid behind it after tone mapping.
+- One TSL node shared between `colorNode` and `aoNode` left stray bright pixels. Each now gets its own graph, passed down as a varying.
+- Headless Chromium's software WebGPU drops its device a few seconds in, even for a plain three.js scene. WebGPU checks need a real device; headless checks run on the WebGL2 path.
 
 ### Phase 1: Foundation in the game
 
+- [ ] Move the game to three r187 and `WebGPURenderer`.
 - [ ] Move tier choice and the crash guard into `graphics.js`. Replace the touch-or-narrow phone check.
 - [ ] Replace the Lambert conversion in `index.html` with the crafted material pipeline (PBR, matte by default, palette).
-- [ ] Patch Toon, Lambert, ground (`soil.js`), grass (`meadow.js`) and tree cards (`scenery.js`) to read the shared uniforms.
+- [ ] Port the game's shader patches (ground in `soil.js`, grass in `meadow.js`, tree cards in `scenery.js`) to TSL, reading the shared uniforms.
 - [ ] Bake tree cards under neutral light and tint them in the shader, so they follow time of day.
 
 **Done when:** the island looks the same or better at noon, with no fps loss.
@@ -144,7 +152,8 @@ Moving means upgrading three and rewriting shaders in TSL. The `lighting/` split
 - **Light through walls.** Lights without shadows pass through walls. Mitigations: short ranges, per-house pool gating.
 - **Screen-space flicker** at screen edges (GTAO, edges). Temporal smoothing if needed.
 - **Over-normalized color.** Palette strength needs a slider so models do not all look alike.
-- **Shader patches tie us to r170.** Re-check them on any three upgrade.
+- **TSL is still moving.** three renames TSL helpers between releases. Pin the vendored version and re-check on any upgrade.
+- **WebGPU on phones is young.** Drivers vary. The WebGL2 fallback and the crash guard stay in place.
 
 ## Files
 
@@ -156,8 +165,10 @@ Moving means upgrading three and rewriting shaders in TSL. The `lighting/` split
 | `lighting/materials.js` | Crafted and flat materials, shared uniforms, occlusion shader patch |
 | `lighting/occlusion.js` | Per-vertex occlusion bake (CPU, BVH) |
 | `lighting/emitters.js` | Lamp, string light and screen rigs, bounce lights |
-| `lighting/post.js` | Desktop post chain, phone in-material grade |
+| `lighting/post.js` | Render pipeline: screen AO, edges, bloom on High; grade on all tiers |
 | `lighting/environment.js` | Gradient sky reflections |
 | `lighting/moods.js` | Mood presets |
-| `postprocessing/`, `shaders/`, `math/`, `modifiers/`, `controls/` | three.js r170 addons, unchanged |
+| `lighting/engine.js` | WebGPU or WebGL2 choice |
+| `vendor/three-r187/` | three.js r187 (WebGPU build) and the addons the look test uses |
+| `postprocessing/`, `shaders/`, `math/`, `modifiers/`, `controls/` | three.js r170 addons for the game, unchanged |
 | `vendor/three-mesh-bvh/` | Fast raycasts for the bake (MIT) |
