@@ -1,0 +1,49 @@
+#panel {
+  width:min(740px,96vw);padding:10px;bottom:max(8px,env(safe-area-inset-bottom));
+  transition:opacity .16s;z-index:2
+}
+#panel .row,#facets,#sizing {display:flex;align-items:center;gap:6px}
+#facets,#sizing {margin-top:8px}
+#panel input,#panel select {
+  flex:1;min-width:0;border:1px solid var(--border-default);
+  background:var(--surface-page);border-radius:var(--radius-md);padding:9px;font-size:16px
+}
+#panel select {text-transform:capitalize;font-size:var(--font-size-sm)}
+#panel #status {display:block;margin:8px 3px 2px;color:var(--text-secondary);font-size:var(--font-size-xs)}
+#panel.inspecting {width:min(410px,96vw)}
+#panel.inspecting :is(#search,#items,#filters,#facets) {display:none}
+#objectName {min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-left:5px}
+#sizing {justify-content:space-between}
+#items {
+  display:flex;gap:7px;overflow-x:auto;overflow-y:hidden;padding:8px 0 2px;
+  overscroll-behavior:contain;touch-action:pan-x;scrollbar-width:thin
+}
+.item {
+  display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;
+  flex:0 0 84px;height:90px;padding:4px;touch-action:pan-x;
+  justify-content:center;cursor:grab;border:2px solid transparent
+}
+.item.active {border-color:var(--accent-primary);background:var(--surface-strong)}
+.item>* {pointer-events:none}
+.item img {width:60px;height:46px;object-fit:contain}
+.item b {font-size:30px}
+.item span {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:13px}
+.placing #panel {opacity:.35}
+@media(max-height:530px){
+  #panel {padding:6px}
+  .item {height:54px;flex-basis:90px;gap:1px}
+  .item img {height:25px}
+  .item b {font-size:18px}
+  .item span {-webkit-line-clamp:1}
+  #panel:not(.inspecting) #status {display:none}
+}
+#dimensions {font-variant-numeric:tabular-nums;font-size:var(--font-size-sm)}
+#handles {position:absolute;left:0;top:0;display:flex;gap:9px;z-index:1}
+#handles button {
+  display:grid;place-items:center;width:46px;height:46px;border-radius:50%;padding:0;
+  color:var(--text-strong);background:var(--surface-default);border:1px solid var(--border-strong);
+  box-shadow:var(--shadow-overlay);touch-action:none;cursor:ns-resize
+}
+#handles #resize {cursor:nesw-resize}
+#handles button:active {color:var(--text-inverse);background:var(--surface-inverse)}
+#handles svg {width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}

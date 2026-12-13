@@ -1,0 +1,550 @@
+<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Little Elsewhere</title><link rel="stylesheet" href="./zest/tokens.css">
+<link rel="stylesheet" href="./hud.css">
+
+<link rel="stylesheet" href="./builder.css"><link rel="stylesheet" href="./studio.css"><script type="importmap">{"imports":{"three":"./three.module.js","three/addons/":"./"}}</script><script type="module" src="./zest/elements/z-button.js"></script></head><body>
+<div id="notice" hidden role="alert"><section class="glass"><h1>Little Elsewhere</h1>
+<p id="reason"></p><z-button id="retry">Retry 3D</z-button></section></div>
+<div class="top">
+  <div id="views" role="group" aria-label="Camera distance">
+    <z-button id="close" kind="ghost">Close</z-button>
+    <z-button id="wide">Wide</z-button>
+    <div id="mapTarget">
+      <z-button id="map" kind="ghost">Map</z-button>
+      <svg aria-hidden="true"><rect id="mapMeter" width="100%" height="100%" rx="10" pathLength="1"/></svg>
+    </div>
+  </div>
+  <span id="mapHint" role="status" hidden></span>
+  <z-button id="build">Build</z-button>
+</div>
+<div id="hint" class="hint">WASD to walk · Space to jump · Click scenery to edit</div><div id="toast" class="toast"></div><button id="jump" aria-label="Jump"><svg viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M16 24V5M7 14l9-9 9 9M6 28h20"/></svg><span id="jumpLabel">Jump</span></button>
+<div id="studioBar" hidden>
+  <div class="pills">
+    <z-button id="structure">Build</z-button><z-button id="decor" kind="ghost">Furnish</z-button>
+  </div>
+  <div class="pills">
+    <button id="backStep" aria-label="Undo construction">↶</button>
+    <button id="forwardStep" aria-label="Redo construction">↷</button>
+    <button id="storey" aria-label="Switch floor">1F</button>
+  </div>
+  <z-button id="done">Play</z-button>
+</div>
+<div id="houseTray" hidden>
+  <span id="guide"></span>
+  <div id="choices"></div>
+</div>
+<button id="operate" hidden>Open door</button>
+<div id="panel" class="glass panel" hidden>
+  <div class="row">
+    <strong id="objectName" hidden></strong>
+    <z-button id="browse" kind="ghost" hidden>Browse</z-button>
+    <input id="search" placeholder="Search models" type="search" aria-label="Search models">
+    <z-button id="filters" kind="soft" aria-expanded="false">Filter</z-button>
+    <button id="undo" disabled>Undo</button>
+  </div>
+  <div id="facets" hidden>
+    <select id="category" aria-label="Category"></select>
+    <select id="tag" aria-label="Tag"></select>
+    <z-button id="clearFilters" kind="ghost">Clear</z-button>
+  </div>
+  <div id="sizing" hidden>
+    <z-button id="moveItem">Move</z-button>
+    <output id="dimensions"></output>
+    <z-button id="remove" kind="soft" tone="danger">Delete</z-button>
+  </div>
+  <small id="status"></small>
+  <div id="items" class="items"></div>
+</div>
+<div id="handles" hidden>
+  <button id="lift" aria-label="Drag vertically to lift" title="Drag up or down">
+    <svg viewBox="0 0 24 24"><path d="M12 2v20M6 8l6-6 6 6M6 16l6 6 6-6"/></svg>
+  </button>
+  <button id="resize" aria-label="Drag diagonally to resize" title="Drag outward to grow">
+    <svg viewBox="0 0 24 24"><path d="M4 20 20 4M11 4h9v9M4 11v9h9"/></svg>
+  </button>
+</div>
+<div id="pad" role="group" aria-label="Drag to walk"><svg viewBox="0 0 128 128"><path d="M55 21L64 10L73 21Z M55 107L64 118L73 107Z M21 55L10 64L21 73Z M107 55L118 64L107 73Z"/></svg><span></span></div><script type="module">
+import * as T from 'three';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {land, height, shore, lakeDistance, createGround, createWater, createPondGeometry, createPondMaterial} from './landscape.js'
+import {createGroundMaterial} from './soil.js'
+import {createMeadow,createShadows} from './meadow.js'
+import {createScenery,bakePlant} from './scenery.js'
+import {createStudio} from './studio.js'
+import {createMotion} from './motion.js'
+import {createBuilder} from './builder.js'
+import {createViewpoint} from './viewpoint.js'
+import {createStretch} from './stretch.js'
+import {startFollowZoom,wideDistance} from './gestures.js'
+import {bindOrbit, bindPad, stick, orbit} from './controls.js'
+bindPad(document.getElementById('pad'))
+const hasTouch = navigator.maxTouchPoints > 0
+if (hasTouch) document.getElementById('hint').textContent = 'Drag to rotate · Tap scenery to edit'
+const $=id=>document.getElementById(id);const scene=new T.Scene();scene.background=new T.Color('#a8dfe1');scene.fog=new T.Fog('#a8dfe1',55,125);
+import {createGraphics,showProblem} from './graphics.js'
+import {foliage,getPlant} from './plants.js'
+
+const isMobile = hasTouch || innerWidth < 800
+
+const startIsland = () => {
+const renderer = createGraphics(isMobile)
+if (!renderer) return
+const camera=new T.PerspectiveCamera(43,innerWidth/innerHeight,.1,1600);const hemi=new T.HemisphereLight('#fff9eb','#9cb5ba',1.6);scene.add(hemi);const sun=new T.DirectionalLight('#fff4db',2.3);sun.position.set(-79,78,32);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-98,right:98,top:98,bottom:-98,far:240});sun.shadow.bias=-.0005;scene.add(sun);const gradient=new T.DataTexture(new Uint8Array([100,165,220,255]),4,1,T.RedFormat);gradient.minFilter=gradient.magFilter=T.NearestFilter;gradient.needsUpdate=true;const mat=c=>new T.MeshToonMaterial({color:c,gradientMap:gradient});const palette={grass:mat('#86bd78'),sand:mat('#f5d59a'),wood:mat('#a46c47'),cream:mat('#fff0ce'),roof:mat('#dc796a'),leaf:mat('#4eaa7b'),pink:mat('#ed9aaa'),dark:mat('#405c59'),stone:mat('#a6b6ae')};const mesh=(g,m,x=0,y=0,z=0,parent=scene)=>{const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o};const box=(p,x,y,z,w,h,d,m)=>mesh(new T.BoxGeometry(w,h,d),m,x,y,z,p);const ball=(p,x,y,z,r,m,sy=1)=>{const o=mesh(new T.IcosahedronGeometry(r,1),m,x,y,z,p);o.scale.y=sy;return o};
+const defaults = new Set(['cottage/-5/-5/0.3','bench/-1/-4/0.2','lamp/-3/-2/0'])
+
+const keepIslandItem = record => {
+  const edited = record.lift!==undefined || record.scale!==undefined || record.storey!==undefined
+  if (edited) return true
+  const key = [record.asset.id,record.x,record.z,record.r].join('/')
+  const isOriginal = defaults.has(key)
+  return !isOriginal
+}
+
+const readIsland = () => {
+  try {
+    const data = localStorage.getItem('elsewhere-v1')
+    const saved = JSON.parse(data)
+    const valid = Array.isArray(saved)
+    if (!valid) return null
+    const island = saved.filter(keepIslandItem)
+    return island
+  } catch (error) {
+    console.warn('Unable to load island',error)
+  }
+  return null
+}
+const scenery = createScenery({renderer,scene,camera,sun,hemi})
+const saved = readIsland()
+const terrain = createGround(saved ?? [])
+const grass = createGroundMaterial()
+const ground = mesh(terrain,grass)
+ground.castShadow = false
+const meadow = createMeadow()
+scene.add(meadow)
+const shadows = createShadows(scene)
+let needsShadows = true
+const waterMat = createWater()
+const pondMat = createPondMaterial()
+const seaPlane = new T.PlaneGeometry(1800,1800)
+const pondPlane = createPondGeometry()
+const ocean = mesh(seaPlane,waterMat)
+const pond = mesh(pondPlane,pondMat)
+ocean.rotation.x = -Math.PI/2
+ocean.castShadow = false
+pond.castShadow = false
+
+const make = id => {const g=new T.Group();if(id==='cottage'){box(g,0,1.15,0,3.6,2.3,3,palette.cream);const roof=mesh(new T.CylinderGeometry(0,2.75,1.65,4,1),palette.roof,0,3,0,g);roof.rotation.y=Math.PI/4;box(g,0,.85,1.52,.7,1.7,.12,palette.wood);for(const x of [-1.05,1.05]){box(g,x,1.4,1.53,.65,.65,.1,palette.dark);box(g,x,1.4,1.6,.06,.65,.06,palette.cream)}box(g,1.05,3.1,-.5,.45,1,.45,palette.wood)}if(id==='wall')box(g,0,1.25,0,3,2.5,.22,palette.cream);if(id==='floor')box(g,0,.1,0,3,.2,3,palette.wood);if(id==='bench'){box(g,0,.65,0,1.8,.16,.6,palette.wood);box(g,0,1.05,-.27,1.8,.65,.12,palette.wood);for(const x of [-.7,.7])box(g,x,.3,0,.15,.6,.5,palette.dark)}if(id==='lamp'){box(g,0,.85,0,.1,1.7,.1,palette.dark);box(g,0,1.75,0,.36,.4,.36,palette.cream);box(g,0,2,0,.45,.12,.45,palette.dark)}if(id==='rock')ball(g,0,.3,0,.65,palette.stone,.7);if(id==='fence'){for(const x of [-1,0,1])box(g,x,.55,0,.12,1.1,.12,palette.wood);for(const y of [.35,.8])box(g,0,y,0,2.1,.12,.12,palette.cream)}return g};
+const starter=[['cottage','Cottage','⌂'],['bench','Bench','▰'],['lamp','Lantern','♟'],['rock','Rock','◆'],['fence','Fence','▤']].map(v=>({id:v[0],name:v[1],icon:v[2]}));const root='https://raw.githubusercontent.com/tasteee/models/main/';
+const getBase = asset => {
+  const base = asset.local ? document.baseURI : root
+  return base
+}
+
+const loader=new GLTFLoader();const cache=new Map();const getModel=async asset=>{if(!asset.model)return make(asset.id);const path=asset.model;let promise=cache.get(path);if(!promise){promise=loader.loadAsync(new URL(path,getBase(asset)).href).then(gltf=>{const model=gltf.scene;if(asset.local)return bakePlant(model);model.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.receiveShadow=true;const convert=m=>new T.MeshLambertMaterial({color:m.color||0xffffff,map:m.map||null,transparent:m.transparent,opacity:m.opacity,alphaTest:m.alphaTest,side:m.side,vertexColors:m.vertexColors});o.material=Array.isArray(o.material)?o.material.map(convert):convert(o.material)});const b=new T.Box3().setFromObject(model);model.position.y-=b.min.y;const g=new T.Group();g.add(model);return g});cache.set(path,promise);promise.catch(()=>cache.delete(path))}return (await promise).clone(true)};
+let studio
+let records=[],objects=new Map(),building=false;const save=()=>{needsShadows = true;try{localStorage.setItem('elsewhere-v1',JSON.stringify(records))}catch{toast("Storage full · changes unsaved")}};const toast=s=>{$('toast').textContent=s;$('toast').style.opacity=1;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').style.opacity=0,2300)};const add=async record=>{
+  const coast = shore(record.x,record.z)
+  record.asset = getPlant(record,coast)
+  const g = await getModel(record.asset)
+  const floor = studio?.houses.floorAt(record.x,record.z,record.storey || 0)
+  const base = floor ?? height(record.x,record.z)
+  g.position.set(record.x,base+(record.lift||0),record.z);g.rotation.y=record.r||0;g.scale.setScalar(record.scale || 1);g.userData.record=record;scenery.register(g);objects.set(record.uid,g);studio?.houses.anchorObject(g);needsShadows=true;return g};const uid=()=>crypto.randomUUID?.()||String(Date.now()+Math.random());const random=(()=>{let n=736;return()=>{n=(n*1664525+1013904223)>>>0;return n/4294967296}})();const initial=[];const seed=(id,x,z,r=0)=>initial.push({uid:uid(),asset:starter.find(a=>a.id===id) ?? {id},x,z,r});
+const plants = [foliage['cherry-blossoms'],foliage.hydrangeas,foliage.roses,foliage.apples,foliage['coconut-palms'],foliage.boxwoods]
+const garden = [[0,-8,-4],[1,-6,-3],[2,-4,-3],[3,4,-4],[4,-10,14],[5,-3,-5],[1,-8,-2],[2,-5,2],[0,-6,5]]
+
+for (const [plant, x, z] of garden) {
+  const asset = plants[plant]
+  const record = { uid: uid(), asset, x, z, r: 0 }
+  initial.push(record)
+}
+const hasSave = saved !== null
+records = saved ?? initial
+
+const populateIsland = () => {
+  const clearings = [[-1,1,11],[22,7,10],[-19,19,12],[0,-17,8]]
+  for (const step of Array.from({length:400}).keys()) {
+    const x = (random()-.5)*124
+    const z = (random()-.5)*124
+    const isClear = clearings.some(([east,south,size]) => Math.hypot(x-east,z-south)<size)
+    const isReserved = hasSave && Math.hypot(x,z)<26
+    const isWild = land(x,z) && shore(x,z)>31 && lakeDistance(x,z)>.25
+    const shouldSkip = isClear || isReserved || !isWild
+    if (shouldSkip) continue
+    const kinds = ['tree','rock','tree','flower','flower','blossom','tree']
+    const kind = kinds[step%kinds.length]
+    seed(kind,x,z,random()*6)
+  }
+  for (const [x,z] of [[14,-14],[12,-21],[25,-9],[35,-21],[34,-17],[17,-28]]) {
+    seed('flower',x,z)
+    seed('rock',x+1,z)
+  }
+}
+
+const hasExpansion = records.some(record => record.expanded)
+if (!hasExpansion) {
+  const firstNew = initial.length
+  populateIsland()
+  const additions = initial.slice(firstNew)
+  if (hasSave) records.push(...additions)
+  for (const record of records) record.expanded = true
+}
+const populateOuterShore = () => {
+  const hasOuterShore = records.some(record => record.highlands)
+  if (hasOuterShore) return
+  const start = initial.length
+  const kinds = ['tree','flower','rock','tree','blossom','flower']
+  for (const step of Array.from({length:125}).keys()) {
+    const angle = step*2.39996
+    const radial = 54 + 17*random()
+    const x = Math.cos(angle)*radial
+    const z = Math.sin(angle)*radial
+    const coast = shore(x,z)
+    const isSand = coast < 11
+    if (isSand) continue
+    const overlaps = records.some(item => Math.hypot(item.x-x,item.z-z)<3)
+    if (overlaps) continue
+    const kind = kinds[step%kinds.length]
+    const turn = random()*Math.PI*2
+    seed(kind,x,z,turn)
+  }
+  const additions = initial.slice(start)
+  if (hasSave) records.push(...additions)
+  for (const record of records) {
+    record.expanded = true
+    record.highlands = true
+  }
+}
+populateOuterShore()
+const extendCoast = () => {
+  const populated = records.some(record=>record.frontier)
+  if (populated) return
+  const start = initial.length
+  const species = ['tree','flower','blossom','rock','flower']
+  for (const index of Array.from({length:215}).keys()) {
+    const angle = index*2.4
+    const distance = 84+random()*36
+    const x = Math.cos(angle)*distance
+    const z = Math.sin(angle)*distance
+    const clear = shore(x,z)<10 || Math.sin(angle*6)>.48
+    if (clear) continue
+    const kind = species[index%species.length]
+    seed(kind,x,z,angle)
+  }
+  if (hasSave) records.push(...initial.slice(start))
+  for (const record of records) record.frontier = true
+}
+extendCoast()
+for (const record of records) {
+  const dry = land(record.x,record.z)
+  if (!dry) continue
+  add(record).catch(()=>toast("Some models could not load"))
+}
+const avatar=new T.Group();scene.add(avatar);const shirt=mat('#e9aa57');ball(avatar,0,1.04,0,.39,shirt,1.15);ball(avatar,0,1.75,0,.43,palette.cream);ball(avatar,0,1.98,-.04,.43,palette.wood,.65);for(const x of [-.15,.15])ball(avatar,x,1.76,.39,.045,palette.dark);const legs=[-.16,.16].map(x=>box(avatar,x,.38,0,.19,.76,.23,palette.dark));avatar.position.set(-1,height(-1,1),1);avatar.rotation.y = Math.PI / 4
+for (const side of [-1, 1]) {
+  ball(avatar, side * .39, 1.06, 0, .135, shirt, 1.65)
+  ball(avatar, side * .39, .85, 0, .115, palette.cream)
+}
+// Rotate the visible character around the waist, keeping feet physics upright.
+const waist = new T.Group()
+waist.position.y = 1.05
+for (const part of [...avatar.children]) {
+  part.position.y -= waist.position.y
+  waist.add(part)
+}
+avatar.add(waist)
+const motion = createMotion(avatar.position)
+const jumpButton = $('jump')
+const jumpLabel = $('jumpLabel')
+
+const animateJump = (grounded,stride) => {
+  const pose = motion.getPose()
+  const progress = grounded ? 1 : pose.progress
+  const tuck = Math.sin(progress*Math.PI)**2
+  const rotation = progress*progress*(3-2*progress)
+  const complete = progress >= 1
+  waist.rotation.x = complete ? 0 : rotation*Math.PI*2
+  waist.position.y = 1.05-pose.stepOffset
+  waist.scale.y = 1-.16*tuck
+  legs[0].rotation.x = stride*(1-tuck)-tuck*1.28
+  legs[1].rotation.x = -stride*(1-tuck)-tuck*1.28
+  const baseLabel = pose.canFlip ? 'Flip' : 'Jump'
+  const label = pose.canBoost ? 'Boost' : baseLabel
+  const isReady = pose.canFlip || pose.canBoost
+  const changed = jumpLabel.textContent !== label
+  if (!changed) return
+  jumpLabel.textContent = label
+  jumpButton.classList.toggle('ready',isReady)
+  jumpButton.setAttribute('aria-label',label)
+}
+const jump = () => {
+  if (building) return
+  motion.jump()
+}
+$('jump').onpointerdown = jump
+$('jump').onclick = event => {
+  const keyboard = event.detail === 0
+  if (keyboard) jump()
+}
+const keys = new Set()
+const builder = createBuilder({
+  camera,scene,ground,objects,scenery,save,toast,uid,add,starter,getModel,getBase,surface:renderer.domElement,
+  inspect: record => studio.inspect(record),
+  level: () => studio.level(),
+  floorAt: (x,z,f) => studio.houses.floorAt(x,z,f),
+  floors: () => studio.houses.floors,
+  refreshShadows: () => { needsShadows = true },
+  appendRecord: record => records.push(record),
+  removeRecord: record => {
+    records = records.filter(item => item.uid !== record.uid)
+  },
+  setBuilding: value => {
+    building = value
+    needsShadows = true
+    keys.clear()
+  }
+})
+
+const handleTap = event => {
+  const isBuildingWalls = building && $('panel').hidden
+  if (isBuildingWalls) return
+  builder.tap(event)
+}
+const cameraDrag = bindOrbit(renderer.domElement,()=>{},handleTap,()=>building)
+addEventListener('keydown',event => {
+  const isTyping = event.target === $('search')
+  if (isTyping) return
+  const key = event.key.toLowerCase()
+  const shouldJump = event.code === 'Space' && !event.repeat && !building
+  if (shouldJump) {
+    event.preventDefault()
+    jump()
+  }
+  keys.add(key)
+  const shouldExit = key === 'escape' && building
+  const shouldRotate = key === 'r' && building
+  if (shouldExit) studio.exit()
+  const interact = key==='e' && !building && !event.repeat
+  if (interact) studio.houses.operate()
+  if (shouldRotate) builder.rotate(1)
+})
+addEventListener('keyup',event => keys.delete(event.key.toLowerCase()))
+addEventListener('blur',()=>keys.clear())
+const views = ['close','wide','map']
+let activeView = 'wide'
+let followDistance = wideDistance
+
+const updateView = view => {
+  activeView = view
+  for (const name of views) {
+    const isSelected = view === name
+    const kind = isSelected ? 'solid' : 'ghost'
+    $(name).setAttribute('kind',kind)
+    $(name).setAttribute('aria-pressed',String(isSelected))
+  }
+}
+
+const stretch = createStretch(view=>selectView(view))
+window.addEventListener('pointerup',stretch.unlock,{once:true})
+
+const selectView = view => {
+  stretch.release()
+  stretch.hide()
+  const isClose = view==='close'
+  followDistance = isClose ? 23 : wideDistance
+  updateView(view)
+}
+
+const zoomFollow = distance => {
+  const reachedWide = distance===wideDistance && followDistance<wideDistance
+  if (reachedWide) stretch.atLimit()
+  followDistance = distance
+  const preset = distance<36 ? 'close' : 'wide'
+  const changed = activeView!==preset
+  if (changed) updateView(preset)
+}
+
+let activePinch = false
+
+const endZoom = () => {
+  activePinch = false
+  stretch.release()
+}
+
+const startZoom = start => {
+  stretch.unlock()
+  activePinch = true
+  const view = {
+    name:activeView,
+    distance:followDistance,
+    select:selectView,
+    zoom:zoomFollow,
+    pull:stretch.pull
+  }
+  const update = startFollowZoom(start,view)
+
+  return pair => {
+    const changedView = activeView==='map' && view.name!=='map'
+    const inactive = !activePinch || changedView || building
+    if (inactive) return
+    update(pair)
+  }
+}
+
+for (const name of views) $(name).onclick = () => selectView(name)
+selectView(activeView)
+
+studio = createStudio({
+  camera,scene,surface:renderer.domElement,avatar,objects,builder,toast,uid,orbit,selectView,
+  world:[ground,meadow,ocean,pond,shadows.mesh],
+  cancelOrbit:cameraDrag.cancel,startZoom,endZoom,
+  setBuilding:value=>{
+    endZoom()
+    stretch.hide()
+    building=value
+    keys.clear()
+    needsShadows=true
+  },
+  dirty:()=>{ needsShadows=true }
+})
+
+const clock = new T.Clock()
+const focus = new T.Vector3()
+let distance = 54
+
+let eyeHeight = avatar.position.y
+const movePlayer = (dt,time) => {
+  const right = keys.has('d') || keys.has('arrowright')
+  const left = keys.has('a') || keys.has('arrowleft')
+  const up = keys.has('w') || keys.has('arrowup')
+  const down = keys.has('s') || keys.has('arrowdown')
+  const x = stick.x + Number(right) - Number(left)
+  const z = stick.z + Number(down) - Number(up)
+  const speed = Math.min(1,Math.hypot(x,z))
+  const moving = !building && speed > .05
+  const position = avatar.position
+  const angle = Math.atan2(x,z) + orbit.yaw
+  const pace = moving ? speed*8 : 0
+  const vx = Math.sin(angle)*pace
+  const vz = Math.cos(angle)*pace
+  if (moving) avatar.rotation.y = angle
+  const grounded = building ? true : motion.advance(dt,vx,vz)
+  const level = position.y
+  const walk = moving ? Math.sin(time*12)*.45 : 0
+  const stride = grounded ? walk : .48
+  animateJump(grounded,stride)
+  eyeHeight += (level-eyeHeight)*(1-Math.exp(-dt*12))
+  focus.set(position.x,eyeHeight+.65,position.z)
+}
+
+const getDistance = () => {
+  const aspect = Math.min(1,camera.aspect)
+  const overview = Math.min(1320,404/aspect)
+  if (building) return studio.distance()
+  const isMap = activeView === 'map'
+  if (isMap) return overview
+  return followDistance
+}
+
+const createLocator = (size,color,order) => {
+  const material = new T.MeshBasicMaterial({color,depthTest:false,depthWrite:false,fog:false,toneMapped:false,transparent:true})
+  const circle = new T.CircleGeometry(size,24)
+  const marker = new T.Mesh(circle,material)
+  marker.renderOrder = order
+  scene.add(marker)
+  return marker
+}
+
+const halo = createLocator(1,'#fff9e8',10)
+const dot = createLocator(.63,'#c4442d',11)
+
+const updateLocator = () => {
+  const isMap = !building && activeView === 'map' && mapBlend > .7
+  const size = distance*7/innerHeight
+  for (const marker of [halo,dot]) {
+    marker.visible = isMap
+    marker.position.copy(avatar.position)
+    marker.position.y += 1.2
+    marker.quaternion.copy(camera.quaternion)
+    marker.scale.setScalar(size)
+  }
+}
+
+const positionCamera = createViewpoint(camera)
+let mapBlend = 0
+
+const updateCamera = dt => {
+  const tension = stretch.update(dt)
+  const goal = getDistance()+tension*7
+  const speed = 1-Math.exp(-dt*7)
+  distance += (goal-distance)*speed
+  const showMap = !building && activeView === 'map'
+  const targetBlend = showMap ? 1 : 0
+  mapBlend += (targetBlend-mapBlend)*speed
+  focus.multiplyScalar(1-mapBlend)
+  const overhead = 1.51-orbit.pitch
+  const rise = Math.min(.21,overhead)
+  const pitch = orbit.pitch+rise*tension
+  const facing = {yaw:orbit.yaw,pitch}
+  const arm = positionCamera(focus,facing,distance,mapBlend,building,speed)
+  scene.fog.near = arm+25+mapBlend*130
+  scene.fog.far = arm+115+mapBlend*130
+}
+
+const tick = () => {
+  const dt = Math.min(clock.getDelta(),.05)
+  const time = clock.elapsedTime
+  waterMat.uniforms.time.value = time
+  pondMat.uniforms.time.value = time
+  const updateSolids = needsShadows && !building
+  if (updateSolids) motion.refresh(objects,studio.houses.solids)
+  cameraDrag.update(dt)
+  movePlayer(dt,time)
+  studio.aim(focus)
+  updateCamera(dt)
+  updateLocator()
+  if (needsShadows) {
+    shadows.refresh(objects)
+    needsShadows = false
+  }
+  shadows.follow(avatar)
+  const isOverview = distance>110
+  studio.update(dt,isOverview)
+  meadow.visible = !isOverview && ground.visible
+  shadows.mesh.visible = !isOverview && ground.visible
+  renderer.shadowMap.enabled = !isMobile && !isOverview
+  builder.update()
+  scenery.update(isOverview,builder.getSelection())
+  renderer.render(scene,camera)
+}
+
+let lastFrame = -Infinity
+const animate = time => {
+  const isLost = renderer.getContext().isContextLost()
+  const isEarly = isMobile && time-lastFrame < 31
+  if (isLost || isEarly) {
+    requestAnimationFrame(animate)
+    return
+  }
+  lastFrame = time
+  try {
+    tick()
+    requestAnimationFrame(animate)
+  } catch (error) {
+    console.error(error)
+    showProblem('The island stopped rendering. Retry to reopen your saved island.')
+  }
+}
+
+requestAnimationFrame(animate)
+addEventListener('resize',()=>{
+  camera.aspect = innerWidth/innerHeight
+  camera.updateProjectionMatrix()
+  renderer.setSize(innerWidth,innerHeight)
+})
+}
+
+try {
+  startIsland()
+} catch (error) {
+  console.error(error)
+  showProblem('The 3D view could not start. Retry or open the island in Chrome.')
+}
+</script></body></html>

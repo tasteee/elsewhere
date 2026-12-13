@@ -1,0 +1,579 @@
+import {createGizmo} from './gizmo.js'
+import {createFilters} from './catalog.js'
+import * as T from 'three'
+import {height,land} from './landscape.js'
+
+const get = id => document.getElementById(id)
+const turn = Math.PI/12
+const clamp = T.MathUtils.clamp
+
+const getTransform = record => {
+  const {x,z,r=0,lift=0,scale=1,storey=0} = record
+  return {x,z,r,lift,scale,storey}
+}
+
+export const createBuilder = game => {
+  const applyTransform = (object,record) => {
+  const level = game.floorAt(record.x,record.z,record.storey || 0) ?? height(record.x,record.z)
+  const y = level+(record.lift || 0)
+  object.position.set(record.x,y,record.z)
+  object.rotation.y = record.r || 0
+  object.scale.setScalar(record.scale || 1)
+  object.updateMatrixWorld()
+}
+
+  const camera = game.camera
+  const objects = game.objects
+  const panel = get('panel')
+  const tools = get('sizing')
+  const items = get('items')
+  const ray = new T.Raycaster()
+  const gizmo = createGizmo(game)
+  const pointer = new T.Vector2()
+  const anchor = new T.Vector3()
+  const history = []
+  const ghostMaterial = new T.MeshBasicMaterial({
+    color:0x9cffe2,transparent:true,opacity:.39,depthWrite:false,toneMapped:false
+  })
+  let hiddenObject = null
+  let isMoving = false
+  let current = null
+  let chosen = null
+  let drag = null
+  let limit = 40
+  let catalog = game.starter
+  let requested = false
+  let isBusy = false
+  let preview = null
+
+  const getHit = event => {
+    const x = event.clientX/innerWidth*2-1
+    const y = 1-event.clientY/innerHeight*2
+    pointer.set(x,y)
+    ray.setFromCamera(pointer,camera)
+    const floors = game.floors().filter(mesh=>mesh.userData.floor===game.level())
+    const floor = ray.intersectObjects(floors,false)[0]
+    if (floor) return floor
+    const hit = ray.intersectObject(game.ground,false)[0]
+    return hit
+  }
+
+  const getSpot = hit => {
+    if (!hit) return null
+    const storey = game.level()
+    const indoor = hit.object!==game.ground
+    const snap = indoor ? 4 : 1
+    const x = Math.round(hit.point.x*snap)/snap
+    const z = Math.round(hit.point.z*snap)/snap
+    const unsupported = storey && game.floorAt(x,z,storey)===undefined
+    if (unsupported) return null
+    const valid = land(x,z)
+    if (!valid) return null
+    return {x,z,storey}
+  }
+
+  const showInspector = record => {
+    const hasItem = Boolean(record)
+    panel.classList.toggle('inspecting',hasItem)
+    get('objectName').hidden = !hasItem
+    get('objectName').textContent = record?.asset.name || 'Island object'
+    get('browse').hidden = !hasItem
+    get('moveItem').textContent = 'Move'
+    isMoving = false
+  }
+
+  const showDimensions = record => {
+    const percent = Math.round((record.scale || 1)*100)
+    const lift = (record.lift || 0).toFixed(2)
+    get('dimensions').textContent = lift+' m · '+percent+'%'
+  }
+
+  const showSelection = record => {
+    showInspector(record)
+    current = record
+    chosen = null
+    tools.hidden = !record
+    gizmo.show(null)
+    get('remove').disabled = !record
+    get('status').textContent = 'Drag to place · Tap plants, rocks or objects to edit'
+    for (const button of items.children) button.classList.remove('active')
+    if (!record) return
+    const object = objects.get(record.uid)
+    gizmo.show(object)
+    gizmo.update()
+    showDimensions(record)
+    get('facets').hidden = true
+    get('filters').setAttribute('aria-expanded','false')
+    get('status').textContent = 'Drag arrows to lift or resize · Ring to rotate'
+  }
+
+  const update = () => {
+    if (!current || drag) return
+    gizmo.update()
+  }
+
+  const remember = action => {
+    history.push(action)
+    get('undo').disabled = false
+    game.save()
+  }
+
+  const edit = change => {
+    if (!current) return
+    const before = getTransform(current)
+    const object = objects.get(current.uid)
+    current.lift ??= 0
+    Object.assign(current,change)
+    delete object.userData.pickBounds
+    applyTransform(object,current)
+    remember({type:'edit',record:current,before})
+    showSelection(current)
+  }
+
+  const rotate = direction => {
+    if (!current) return
+    const r = (current.r || 0)+direction*turn
+    edit({r})
+  }
+
+  const detach = record => {
+    const object = objects.get(record.uid)
+    game.scenery.remove(object)
+    objects.delete(record.uid)
+    game.removeRecord(record)
+    showSelection(null)
+  }
+
+  const remove = () => {
+    if (!current) return
+    const record = current
+    detach(record)
+    remember({type:'remove',record})
+    game.toast('Deleted · Tap Undo to restore')
+  }
+
+  const undo = async () => {
+    if (isBusy) return
+    const action = history.pop()
+    if (!action) return
+    const {record,type,before} = action
+    const wasAdded = type === 'add'
+    const wasEdited = type === 'edit'
+    const wasRemoved = type === 'remove'
+    if (wasAdded) detach(record)
+    if (wasEdited) {
+      Object.assign(record,before)
+      delete objects.get(record.uid).userData.pickBounds
+      applyTransform(objects.get(record.uid),record)
+      showSelection(record)
+    }
+    if (wasRemoved) {
+      isBusy = true
+      try {
+        await game.add(record)
+        game.appendRecord(record)
+        showSelection(record)
+      } catch (error) {
+        console.warn(error)
+        history.push(action)
+        game.toast('Could not restore model')
+      } finally {
+        isBusy = false
+      }
+    }
+    get('undo').disabled = history.length === 0
+    game.save()
+  }
+
+  const place = async (asset,spot) => {
+    if (isBusy) return
+    const uid = game.uid()
+    const record = {uid,asset,...spot,lift:0,r:0,expanded:true,highlands:true}
+    isBusy = true
+    get('status').textContent = 'Placing '+asset.name
+    try {
+      await game.add(record)
+      game.appendRecord(record)
+      remember({type:'add',record})
+      const visible = !panel.hidden
+      if (visible) showSelection(record)
+    } catch (error) {
+      console.warn(error)
+      showSelection(null)
+      game.toast('This model could not load')
+    } finally {
+      isBusy = false
+    }
+  }
+
+  const getObject = hit => {
+    const candidates = []
+    for (const object of objects.values()) {
+      if (!object.visible) continue
+      const box = object.userData.pickBounds
+      const intersects = !box || ray.ray.intersectsBox(box)
+      if (intersects) candidates.push(object)
+    }
+    const result = ray.intersectObjects(candidates,true)[0]
+    const hidden = !result || result.distance > (hit?.distance ?? Infinity)+.1
+    if (hidden) return null
+    let object = result.object
+    let record = null
+    object.traverseAncestors(parent => {
+      const owner = parent.userData.record
+      if (owner) record = owner
+    })
+    return record
+  }
+
+  const pickObject = event => {
+    const ground = getHit(event)
+    const record = getObject(ground)
+    return record
+  }
+
+  const tap = event => {
+    if (isBusy) return
+    if (panel.hidden) {
+      const record = pickObject(event)
+      if (record) game.inspect(record)
+      return
+    }
+    if (isMoving) {
+      const surface = getHit(event)
+      const destination = getSpot(surface)
+      if (!destination) return game.toast('Choose dry land or a floor')
+      return edit(destination)
+    }
+    const hit = getHit(event)
+    if (!chosen) return showSelection(getObject(hit))
+    const spot = getSpot(hit)
+    if (!spot) return game.toast('Choose dry land')
+    place(chosen,spot)
+  }
+
+  const choose = (asset,button) => {
+    showSelection(null)
+    chosen = asset
+    button.classList.add('active')
+    get('status').textContent = asset.name+' · Tap land to place'
+  }
+
+  const clearPreview = () => {
+    if (preview) game.scene.remove(preview)
+    preview = null
+    if (hiddenObject) {
+      hiddenObject.visible = true
+      game.refreshShadows()
+    }
+    hiddenObject = null
+    gizmo.preview(null)
+    document.body.classList.remove('placing')
+  }
+
+  const loadPreview = async session => {
+    try {
+      const model = await game.getModel(session.asset)
+      const stale = session !== drag
+      if (stale) return
+      model.traverse(part => {
+        if (!part.isMesh) return
+        part.material = ghostMaterial
+        part.castShadow = false
+        part.renderOrder = 12
+      })
+      preview = model
+      preview.visible = false
+      game.scene.add(preview)
+      if (session.spot) {
+        applyTransform(preview,session.spot)
+        preview.visible = true
+      }
+    } catch (error) {
+      console.warn('Preview unavailable',error)
+    }
+  }
+
+  const startDrag = (event,asset,record) => {
+    if (drag || isBusy) return
+    const button = event.currentTarget
+    button.setPointerCapture(event.pointerId)
+    const boundary = panel.getBoundingClientRect().top
+    drag = {asset,record,button,boundary,id:event.pointerId,x:event.clientX,y:event.clientY,started:false}
+  }
+
+  const updateDrag = event => {
+    const active = drag?.id === event.pointerId
+    if (!active) return
+    const delta = Math.hypot(event.clientX-drag.x,event.clientY-drag.y)
+    const small = delta < 7 && !drag.started
+    if (small) return
+    if (!drag.started) {
+      drag.started = true
+      document.body.classList.add('placing')
+      if (drag.record) {
+        hiddenObject = objects.get(drag.record.uid)
+        hiddenObject.visible = false
+        game.refreshShadows()
+      }
+      loadPreview(drag)
+    }
+    const inside = event.clientY < drag.boundary && event.clientY > 0
+    const hit = inside ? getHit(event) : null
+    const spot = getSpot(hit)
+    const lift = drag.record?.lift || 0
+    const r = drag.record?.r || 0
+    const scale = drag.record?.scale || 1
+    drag.spot = spot ? {...spot,lift,r,scale} : null
+    gizmo.preview(null)
+    if (preview) preview.visible = false
+    if (!spot) return
+    const level = game.floorAt(spot.x,spot.z,spot.storey) ?? height(spot.x,spot.z)
+    anchor.set(spot.x,level+lift,spot.z)
+    gizmo.preview(anchor)
+    if (!preview) return
+    applyTransform(preview,drag.spot)
+    preview.visible = true
+  }
+
+  const finishDrag = event => {
+    const active = drag?.id === event.pointerId
+    if (!active) return
+    updateDrag(event)
+    const session = drag
+    drag = null
+    clearPreview()
+    if (!session.started && !session.record) return choose(session.asset,session.button)
+    if (!session.spot) return showSelection(current)
+    if (session.record) return edit(session.spot)
+    showSelection(null)
+    place(session.asset,session.spot)
+  }
+
+  const cancelDrag = event => {
+    const active = drag?.id === event.pointerId
+    if (!active) return
+    drag = null
+    clearPreview()
+    showSelection(current)
+  }
+
+  const bindDrag = (button,asset) => {
+    button.onpointerdown = event => {
+      startDrag(event,asset,null)
+    }
+    button.onpointermove = updateDrag
+    button.onpointerup = finishDrag
+    button.onpointercancel = cancelDrag
+    button.onlostpointercapture = cancelDrag
+    button.ondragstart = event => event.preventDefault()
+  }
+
+  const createCard = asset => {
+    const button = document.createElement('button')
+    button.className = 'item'
+    const label = document.createElement('span')
+    label.textContent = asset.name
+    const icon = document.createElement('b')
+    icon.textContent = asset.icon || '◇'
+    if (asset.thumbnail) {
+      const image = document.createElement('img')
+      image.loading = 'lazy'
+      image.draggable = false
+      image.src = new URL(asset.thumbnail,game.getBase(asset))
+      image.onerror = () => image.replaceWith(icon)
+      button.append(image)
+    }
+    if (!asset.thumbnail) button.append(icon)
+    button.append(label)
+    bindDrag(button,asset)
+    button.onclick = event => {
+      const keyboard = event.detail === 0
+      if (keyboard) choose(asset,button)
+    }
+    return button
+  }
+
+  const drawItems = () => {
+    const query = get('search').value.toLowerCase()
+    const matches = filters.find(catalog,query)
+    get('search').placeholder = 'Search '+catalog.length.toLocaleString()+' models'
+    const browsing = !current && !chosen
+    if (browsing) get('status').textContent = matches.length.toLocaleString()+' models · Drag up to place'
+    const cards = matches.slice(0,limit).map(createCard)
+    items.replaceChildren(...cards)
+    const empty = !matches.length
+    if (empty) items.textContent = 'No matches'
+    const complete = matches.length <= limit
+    if (complete) return
+    const more = document.createElement('button')
+    more.textContent = 'More'
+    more.onclick = () => {
+      limit += 40
+      drawItems()
+    }
+    items.append(more)
+  }
+
+  const loadCatalog = async () => {
+    requested = true
+    try {
+      const response = await fetch('./catalog.json')
+      if (!response.ok) throw Error('Catalog unavailable')
+      const data = await response.json()
+      catalog = [...game.starter,...data.assets]
+      filters.configure(catalog)
+      if (!drag) drawItems()
+    } catch (error) {
+      requested = false
+      console.warn(error)
+      game.toast('Starter items only · Catalog unavailable')
+    }
+  }
+
+  const toggle = () => {
+    const opening = panel.hidden
+    if (gesture) stopGesture({pointerId:gesture.id})
+    drag = null
+    clearPreview()
+    showSelection(null)
+    panel.hidden = !opening
+    document.body.classList.toggle('building',opening)
+    get('hint').hidden = opening
+    game.setBuilding(opening)
+    if (!opening) return
+    drawItems()
+    if (!requested) loadCatalog()
+  }
+
+  let gesture = null
+
+  const stopGesture = event => {
+    const active = gesture?.id === event.pointerId
+    if (!active) return
+    const previous = gesture
+    gesture = null
+    if (previous.type === 'move') return cancelDrag(event)
+    const object = objects.get(current.uid)
+    applyTransform(object,current)
+    showSelection(current)
+  }
+
+  const beginGesture = event => {
+    const available = !isMoving && current && !panel.hidden && !drag && !gesture && !isBusy
+    if (!available) return
+    const id = event.currentTarget.id
+    const isHandle = id==='lift' || id==='resize'
+    const control = isHandle ? {type:id} : gizmo.pick(event)
+    if (!control) {
+      const hit = getHit(event)
+      const target = getObject(hit)
+      const selected = target?.uid === current.uid
+      if (!selected) return
+      startDrag(event,current.asset,current)
+    }
+    event.stopImmediatePropagation()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    gesture = {
+      type:control?.type || 'move',direction:control?.direction,
+      id:event.pointerId,x:event.clientX,y:event.clientY,steps:0
+    }
+  }
+
+  const moveGesture = event => {
+    const active = gesture?.id === event.pointerId
+    if (!active) return
+    event.stopImmediatePropagation()
+    if (gesture.type === 'move') return updateDrag(event)
+    const dx = event.clientX-gesture.x
+    const dy = gesture.y-event.clientY
+    const object = objects.get(current.uid)
+    const change = getDragChange(dx,dy)
+    gesture.change = change
+    const preview = {...current,...change}
+    applyTransform(object,preview)
+    showDimensions(preview)
+    gizmo.show(object)
+  }
+
+  const getDragChange = (dx,dy) => {
+    const isLift = gesture.type==='lift'
+    if (isLift) {
+      const height = (current.lift || 0)+dy/48
+      const lift = clamp(Math.round(height*20)/20,-4,40)
+      return {lift}
+    }
+    const isResize = gesture.type==='resize'
+    if (isResize) {
+      const size = (current.scale || 1)*2**((dx+dy)/170)
+      const scale = clamp(Math.round(size*100)/100,.2,3)
+      return {scale}
+    }
+    gesture.steps = Math.round(dx/18)
+    const r = (current.r || 0)+gesture.steps*turn
+    return {r}
+  }
+
+  const endGesture = event => {
+    const active = gesture?.id === event.pointerId
+    if (!active) return
+    event.stopImmediatePropagation()
+    const action = gesture
+    gesture = null
+    if (action.type === 'move') return finishDrag(event)
+    const isTurn = action.type==='turn'
+    if (isTurn) return rotate(action.steps || action.direction)
+    if (!action.change) return
+    const isLift = action.type==='lift'
+    const previous = isLift ? current.lift ?? 0 : current.scale ?? 1
+    const next = isLift ? action.change.lift : action.change.scale
+    const hasChanged = previous!==next
+    if (hasChanged) edit(action.change)
+  }
+
+  for (const surface of [game.surface,get('lift'),get('resize')]) {
+    surface.addEventListener('pointerdown',beginGesture,true)
+    surface.addEventListener('pointermove',moveGesture,true)
+    surface.addEventListener('pointerup',endGesture,true)
+    surface.addEventListener('pointercancel',stopGesture,true)
+    surface.addEventListener('lostpointercapture',stopGesture,true)
+  }
+
+  const getSelection = () => {
+    if (!current) return null
+    const object = objects.get(current.uid)
+    return object
+  }
+
+  const filters = createFilters(() => {
+    limit = 40
+    showSelection(null)
+    drawItems()
+    items.scrollLeft = 0
+  })
+  get('remove').onclick = remove
+  get('undo').onclick = undo
+  get('build').onclick = toggle
+  get('search').oninput = () => {
+    limit = 40
+    drawItems()
+    items.scrollLeft = 0
+  }
+  const deselect = () => showSelection(null)
+  get('browse').onclick = deselect
+  get('moveItem').onclick = () => {
+    if (isMoving) return showSelection(current)
+    isMoving = true
+    get('moveItem').textContent = 'Cancel'
+    get('status').textContent = 'Tap a new spot · Drag the view to rotate'
+    gizmo.show(null)
+  }
+
+  const cancelGesture = () => {
+    if (!gesture) return
+    const pointer = {pointerId:gesture.id}
+    stopGesture(pointer)
+  }
+
+  return {cancelGesture,getSelection,tap,toggle,update,rotate,deselect,pickObject,selectObject:showSelection}
+}

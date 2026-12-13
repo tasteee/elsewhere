@@ -1,0 +1,47 @@
+const paths = {
+  Walls:'M3 18V7l14-4v11L3 18Zm14-15 4 2v11l-4-2M3 18l4 3 14-5M7 21V10l14-5',
+  Select:'M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5M9 8l10 5-4 1-2 4Z',
+  Pan:'M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3m14 0 3-3-3-3',
+  Orbit:'M4 13a8 8 0 1 1 3 5M3 8l1 5 5-2M9 12h6M12 9v6',
+  Preview:'M2 12Q12-2 22 12Q12 26 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  Stairs:'M2 20h20V4h-5v4h-5v4H7v4H2Z',
+  Outside:'M2 11 12 3l10 8M5 9v12h14V9M5 13h14M5 17h14',
+  Inside:'M4 4h13v16H4ZM17 20a4 4 0 0 0 4-4V4h-4M8 4v16M13 4v16',
+  Roof:'M2 14l7-9h9l4 9H2Zm7-9 5 9M4 14v5h16v-5',
+  Base:'M3 6h18v4H3ZM6 10v8m12-8v8M2 19h20',
+  All:'M3 3h7v7H3Zm11 0h7v7h-7ZM3 14h7v7H3Zm11 0h7v7h-7Z',
+  Doors:'M5 21V3h14v18M3 21h18M14 13h2M9 7h6v3H9Z',
+  Windows:'M4 4h16v16H4ZM12 4v16M4 12h16M2 21h20',
+  Erase:'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 10v7M14 10v7',
+  Clear:'M6 6l12 12M6 18 18 6',
+  Back:'M19 12H4m7-7-7 7 7 7',
+  Gable:'M2 12l10-8 10 8M5 10v10h14V10',
+  Shed:'M2 12 22 4M5 11v9h14V6',
+  Flat:'M2 6h20v3H2ZM5 9v10h14V9',
+  Picture:'M3 6h18v12H3ZM8 11l3-3m1 4 2-2',
+  High:'M4 3h16v18H4ZM4 9h16',
+  Double:'M4 21V3h16v18H4ZM12 3v18M9 12v2m6-2v2',
+  'Full glass':'M5 2h14v20H5ZM9 12l5-5m-3 9 3-3',
+  'Cart garage':'M2 20V6h20v14H2ZM2 10h20M2 15h20',
+  Columns:'M3 5h18M3 19h18M5 7h4v10H5Zm10 0h4v10h-4Z',
+  Stilts:'M2 5h20M5 5v14m14-14v14M5 7l14 10M19 7 5 17',
+  Slab:'M2 9h20v7H2Z'
+}
+paths.Divided = paths.Windows
+paths.Oak = paths.Doors
+paths['Single pane'] = paths.Picture
+paths.Remove = paths.Erase
+paths['1-car garage'] = paths['Cart garage']
+paths['2-car garage'] = paths['Cart garage']
+
+export const drawIcon = (element,name) => {
+  const path = paths[name]
+  if (!path) return
+  const svg = document.createElementNS('http://www.w3.org/2000/svg','svg')
+  svg.setAttribute('viewBox','0 0 24 24')
+  svg.setAttribute('aria-hidden','true')
+  const stroke = document.createElementNS(svg.namespaceURI,'path')
+  stroke.setAttribute('d',path)
+  svg.append(stroke)
+  element.append(svg)
+}

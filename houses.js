@@ -1,0 +1,321 @@
+import * as T from 'three'
+import {analyze,key,tile,story} from './plan.js'
+import {makeWall,makeFloor,makeSteps,makeDoor,makeRoofs,wallInfo} from './house-art.js'
+import {height} from './landscape.js'
+
+const selectionMaterial = new T.MeshBasicMaterial({color:0xb8ff59,transparent:true,opacity:.42,depthWrite:false})
+const outline = new T.BoxGeometry(2.02,3.23,.42)
+const black = new T.Color('#10161c')
+const getTile = (x,z,f) => tile(Math.floor(x/2),Math.floor(z/2),f)
+
+const barrier = (x,z,width,depth,bottom,top,padding=.29) => {
+  const touches = (east,south) => {
+    const inside = Math.abs(x-east)<width/2+padding && Math.abs(z-south)<depth/2+padding
+    return inside
+  }
+  return {bottom,top,touches}
+}
+
+export const createHouses = game => {
+  const root = new T.Group()
+  game.scene.add(root)
+  const sky = game.scene.background
+  const wallMeshes = new Map()
+  const floors = []
+  const roofs = []
+  const entries = []
+  const solids = []
+  const steps = []
+  const world = game.world
+  const action = document.getElementById('operate')
+  let plan = analyze([])
+  let nearest = null
+  let inside = null
+  let lastMask = ''
+  let selected = new Set()
+
+  const add = (mesh,owner,f) => {
+    mesh.userData.owner = owner
+    mesh.userData.floor = f
+    root.add(mesh)
+    return mesh
+  }
+
+  const addStairs = (start,dx,dz,rise,length,n,width,owner) => {
+    const mesh = makeSteps(start,dx,dz,rise,length,n,width)
+    add(mesh,owner,0)
+    const run = length/n
+    for (const index of Array.from({length:n}).keys()) {
+      const x = start.x+dx*run*(index+.5)
+      const z = start.z+dz*run*(index+.5)
+      const w = dx ? run : width
+      const d = dx ? width : run
+      const y = start.y+rise*(index+1)/n
+      const step = barrier(x,z,w,d,start.y,y,.002)
+      steps.push(step)
+      solids.push(step)
+    }
+  }
+
+  const addEntry = (edge,info) => {
+    const port = edge.port
+    const mesh = makeDoor(port,info)
+    mesh.userData.id = key(edge)
+    add(mesh,info.owner,edge.f)
+    const {x,z} = mesh.position
+    const width = port.n*2-.28
+    const w = edge.v ? .18 : width
+    const d = edge.v ? width : .18
+    const block = barrier(x,z,w,d,info.y,info.y+2.72)
+    const leaves = []
+    const isPair = port.style==='Double'
+    const isSwing = port.kind==='door'
+    if (isSwing) {
+      const span = port.n*2-.33
+      const half = span/2
+      const leaf = isPair ? half : span
+      mesh.geometry.translate(leaf/2,0,0)
+      mesh.translateX(-half)
+      leaves.push(mesh)
+      if (isPair) {
+        const other = mesh.clone()
+        other.translateX(span)
+        other.scale.x = -1
+        add(other,info.owner,edge.f)
+        leaves.push(other)
+      }
+    }
+    const entry = {mesh,leaves,x,z,block,info,port,edge,open:false,progress:0}
+    entries.push(entry)
+    solids.push({...block,touches:(x,z)=>!entry.open && block.touches(x,z)})
+    const exterior = info.front !== info.back
+    const raised = exterior && edge.f===0 && edge.lift>0
+    if (!raised) return
+    const dx = edge.v ? -info.outside : 0
+    const dz = edge.v ? 0 : info.outside
+    const length = Math.max(1,edge.lift*1.55)
+    const east = x+dx*length
+    const south = z+dz*length
+    const start = new T.Vector3(east,height(east,south),south)
+    const rise = info.y-start.y
+    if (rise<=0) return
+    const count = Math.ceil(rise/.2)
+    addStairs(start,-dx,-dz,rise,length,count,width,info.owner)
+  }
+
+  const addWall = edge => {
+    const info = wallInfo(edge,plan)
+    const mesh = makeWall(edge,info)
+    add(mesh,info.owner,edge.f)
+    wallMeshes.set(key(edge),mesh)
+    const mark = new T.Mesh(outline,selectionMaterial)
+    mark.position.y = 1.6
+    mark.visible = false
+    mesh.add(mark)
+    const {x,y,z} = info
+    const door = edge.port && edge.port.kind!=='window'
+    const w = edge.v ? .2 : 2
+    const d = edge.v ? 2 : .2
+    if (!door) {
+      solids.push(barrier(x,z,w,d,y,y+story))
+      return
+    }
+    solids.push(barrier(x,z,w,d,y+2.72,y+story))
+    if (edge.port.index===0) addEntry(edge,info)
+  }
+
+  const anchorObject = object => {
+    const record = object.userData.record
+    const floor = record.storey || 0
+    const room = plan.rooms.get(getTile(record.x,record.z,floor))
+    const isOriginal = record.lift===undefined
+    const shouldHide = Boolean(room && isOriginal)
+    object.userData.suppressed = shouldHide
+    object.visible = !shouldHide
+    const base = room?.y ?? height(record.x,record.z)
+    object.position.y = base+(record.lift || 0)
+    delete object.userData.pickBounds
+  }
+
+  const rebuild = state => {
+    for (const child of root.children) child.geometry.dispose()
+    root.clear()
+    wallMeshes.clear()
+    for (const list of [floors,roofs,entries,solids,steps]) list.length = 0
+    plan = analyze(state.walls)
+    for (const object of game.objects.values()) anchorObject(object)
+    lastMask = ''
+    nearest = null
+    for (const edge of state.walls) addWall(edge)
+    const holes = new Set()
+    for (const stair of state.stairs) {
+      const cell = plan.rooms.get(tile(stair.x,stair.z))
+      if (!cell) continue
+      const {x,z,dx,dz} = stair
+      holes.add(tile(x,z,1))
+      holes.add(tile(x+dx,z+dz,1))
+      const start = new T.Vector3(2*x+1-dx,cell.y,2*z+1-dz)
+      addStairs(start,dx,dz,story,4,16,1.84,cell.owner)
+    }
+    const covers = new Map()
+    for (const [id,cell] of plan.rooms) {
+      const group = plan.groups[cell.owner]
+      const hole = holes.has(id)
+      const mesh = makeFloor(cell,group[0],hole)
+      add(mesh,cell.owner,cell.f)
+      if (!hole) {
+        floors.push(mesh)
+        const bottom = cell.f ? cell.y-.17 : cell.y-group[0].lift-.15
+        const floor = barrier(cell.x*2+1,cell.z*2+1,2,2,bottom,cell.y,.001)
+        solids.push(floor)
+      }
+      const covered = !cell.f && plan.rooms.has(tile(cell.x,cell.z,1))
+      if (covered) continue
+      const layer = cell.owner*2+cell.f
+      if (!covers.has(layer)) covers.set(layer,[])
+      covers.get(layer).push(cell)
+    }
+    for (const list of covers.values()) {
+      const cell = list[0]
+      const style = plan.groups[cell.owner][0].roof || 'Gable'
+      for (const roof of makeRoofs(list,style)) {
+        add(roof,cell.owner,cell.f)
+        roofs.push(roof)
+      }
+    }
+    root.updateMatrixWorld(true)
+    game.dirty()
+    return plan
+  }
+
+  const highlight = ids => {
+    selected = ids
+    for (const [id,mesh] of wallMeshes) mesh.children[0].visible = selected.has(id)
+  }
+
+  const pick = (ray,f) => {
+    const candidates = [...wallMeshes.values()]
+    for (const entry of entries) {
+      candidates.push(entry.mesh)
+      const other = entry.leaves[1]
+      if (other) candidates.push(other)
+    }
+    const available = candidates.filter(mesh=>mesh.userData.floor===f && mesh.visible)
+    const hit = ray.intersectObjects(available,false)[0]
+    if (!hit) return
+    const id = hit.object.userData.id
+    const first = wallMeshes.get(id)
+    const isWall = first===hit.object
+    if (isWall) return id
+    const entry = entries.find(item=>item.mesh.userData.id===id)
+    const section = {...entry.edge}
+    const point = section.v ? hit.point.z : hit.point.x
+    const axis = section.v ? 'z' : 'x'
+    section[axis] = Math.floor(point/2)
+    const target = key(section)
+    return target
+  }
+
+  const locate = position => {
+    const first = plan.rooms.get(getTile(position.x,position.z,0))
+    const second = plan.rooms.get(getTile(position.x,position.z,1))
+    const upstairs = second && position.y >= second.y-.42
+    const cell = upstairs ? second : first
+    if (!cell) return null
+    const within = position.y>=cell.y-.32 && position.y<cell.y+story-.1
+    return within ? cell : null
+  }
+
+  const floorAt = (x,z,f) => {
+    const room = plan.rooms.get(getTile(x,z,f))
+    return room?.y
+  }
+
+  const operate = () => {
+    if (!nearest) return
+    const feet = game.avatar.position
+    const isInDoorway = nearest.open && nearest.block.touches(feet.x,feet.z)
+    if (isInDoorway) return game.toast('Step clear to close')
+    nearest.open = !nearest.open
+  }
+  action.onclick = operate
+
+  const update = (dt,mode,f,preview,center,isOverview=false) => {
+    const player = game.avatar.position
+    const playing = mode==='play'
+    inside = playing && !isOverview ? locate(player) : null
+    const level = inside?.f ?? f
+    const mask = [mode,isOverview,level,inside?.owner,preview,game.objects.size].join('/')
+    const changed = mask!==lastMask
+    if (changed) {
+      lastMask = mask
+      const exterior = !inside
+      game.scene.background = exterior ? sky : black
+      for (const mesh of world) mesh.visible = exterior
+      for (const obj of game.objects.values()) {
+        if (obj.userData.suppressed) continue
+        const cell = locate(obj.position)
+        if (isOverview) {
+          const isLarge = obj.userData.span>=3
+          obj.visible = !cell && Boolean(obj.userData.batch || isLarge)
+          continue
+        }
+        const same = cell?.owner===inside?.owner && cell?.f===level
+        obj.visible = exterior ? (playing || !cell || cell.f===level) : same
+      }
+      for (const mesh of root.children) {
+        const same = mesh.userData.owner===inside?.owner
+        const allowed = inside ? same : true
+        const visibleFloor = mesh.userData.floor<=level
+        mesh.visible = !isOverview && allowed && (visibleFloor || playing && !inside || preview)
+      }
+      for (const roof of roofs) roof.visible = playing ? exterior : preview
+    }
+    if (isOverview) {
+      nearest = null
+      action.hidden = true
+      return
+    }
+    const targetPoint = playing ? player : center
+    const cut = inside || mode==='furnish'
+    for (const mesh of wallMeshes.values()) {
+      const same = !inside || mesh.userData.owner===inside.owner
+      if (!same) continue
+      const active = mesh.userData.floor===level
+      const near = mesh.position.distanceToSquared(targetPoint)<180
+      const toward = (mesh.position.x-targetPoint.x)*(game.camera.position.x-targetPoint.x)+(mesh.position.z-targetPoint.z)*(game.camera.position.z-targetPoint.z)
+      const low = cut && active && near && toward>0
+      mesh.scale.y = low ? .16 : 1
+    }
+    nearest = null
+    let closest = 3.6
+    for (const entry of entries) {
+      const {mesh,info,port} = entry
+      const offset = Math.abs(info.y-player.y)
+      const distance = Math.hypot(player.x-entry.x,player.z-entry.z)
+      const nearby = playing && offset<1.8 && distance<closest
+      if (nearby) {
+        nearest = entry
+        closest = distance
+      }
+      const target = entry.open ? 1 : 0
+      entry.progress = T.MathUtils.damp(entry.progress,target,11,dt)
+      const amount = Math.max(.001,1-entry.progress)
+      const garage = port.kind==='garage'
+      mesh.scale.y = garage ? amount : 1
+      const swing = entry.progress*info.outside*Math.PI/2
+      for (const leaf of entry.leaves) leaf.rotation.y = info.axis+swing*leaf.scale.x
+      mesh.position.y = info.y+(garage ? entry.progress*2.65 : 0)
+      const wall = wallMeshes.get(mesh.userData.id)
+      mesh.visible = wall.visible && wall.scale.y===1
+      for (const leaf of entry.leaves) leaf.visible = mesh.visible
+    }
+    action.hidden = !nearest
+    if (!nearest) return
+    const verb = nearest.open ? 'Close' : 'Open'
+    const kind = nearest.port.kind==='garage' ? 'garage' : 'door'
+    const label = verb+' '+kind
+    if (action.textContent!==label) action.textContent = label
+  }
+  return {anchorObject,rebuild,highlight,pick,locate,floorAt,operate,update,solids,floors}
+}
