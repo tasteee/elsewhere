@@ -1,0 +1,42 @@
+<!doctype html>
+<html data-theme="dark" lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Room look test</title>
+<meta name="claude:search" content="A 3D cutaway room diorama for testing lighting. Switch between moods like daylight, golden hour and cozy night, and toggle each lighting layer such as soft corners, shadows, glow, bounce light and color grade to see what it adds. Flat-colored low-poly furniture lit like an isometric voxel room.">
+<link rel="stylesheet" href="./zest/tokens.css">
+<link rel="stylesheet" href="./look-test.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "./three.module.js",
+    "three/addons/": "./",
+    "three-mesh-bvh": "./vendor/three-mesh-bvh/index.module.js"
+  }
+}
+</script>
+</head>
+<body>
+<main id="stage" class="look-stage"></main>
+<header class="look-header">
+  <h1 class="look-title">Room look test</h1>
+  <output id="status" class="look-status">Starting</output>
+</header>
+<section class="look-panel" aria-label="Look controls">
+  <div id="moodRow" class="look-row" role="group" aria-label="Mood"></div>
+  <div id="layerRow" class="look-row" role="group" aria-label="Layers"></div>
+  <div class="look-row isQuiet">
+    <span class="look-label">Quality</span>
+    <div id="tierRow" class="look-group" role="group" aria-label="Quality"></div>
+  </div>
+</section>
+<div id="notice" class="look-notice" role="alert" hidden>
+  <div class="look-notice-card">
+    <p id="noticeText" class="look-notice-text"></p>
+    <button id="noticeButton" class="look-chip isOn" type="button">Reload</button>
+  </div>
+</div>
+<script type="module" src="./look/main.js"></script>
+</body>
+</html>
