@@ -1,4 +1,5 @@
-import * as T from 'three'
+import * as T from 'three/webgpu'
+import {attribute,vertexColor,positionLocal,normalLocal,texture,varying,float,vec2,vec3,vec4,abs,max,dot,step,mix,dFdx,dFdy} from 'three/tsl'
 
 const size = 64
 
@@ -39,44 +40,46 @@ const createTile = () => {
   return texture
 }
 
-// Adjacent shady faces receive the same sky light.
-// Keep the east face a little darker to show the corner.
-const projectCliff = `
-  #include <color_vertex>
-  bool isSide = abs(normal.y) < 0.01;
-  bool isSoil = isSide && color.r > color.g;
-  if (isSide) {
-    vColor.rgb *= 1.0 - 0.22 * max(normal.x, 0.0) + 0.08 * max(-normal.z, 0.0);
+// Per-vertex work: cliff faces get a darker east side, and every
+// vertex gets flat soil coordinates (across the face, and down it).
+const buildVertexShading = () => {
+  const normal = normalLocal
+  const position = positionLocal
+  const isSide = step(abs(normal.y),float(.01))
+  const color = vertexColor().rgb
+  const isRedder = step(color.g,color.r)
+  const isSoil = isSide.mul(isRedder)
+  const eastDark = max(normal.x,float(0)).mul(.22)
+  const northLight = max(normal.z.negate(),float(0)).mul(.08)
+  const sideShade = float(1).sub(eastDark).add(northLight)
+  const shade = mix(float(1),sideShade,isSide)
+  const across = position.x.add(position.z)
+  const depth = dot(abs(normal.xz),position.xz)
+  const down = position.y.add(depth.mul(.63))
+  const soilUv = vec2(across,down).div(3.2)
+  return {
+    shadedColor:varying(color.mul(shade),'vCliffColor'),
+    soilUv:varying(soilUv,'vSoilUv'),
+    soilShare:varying(isSoil,'vSoilShare')
   }
-  float across = position.x + position.z;
-  float depth = dot(abs(normal.xz), position.xz);
-  vSoil = vec3(across, position.y + depth * 0.63, 0.0);
-  vSoil.xy /= 3.2;
-  vSoil.z = isSoil ? 1.0 : 0.0;
-`
+}
 
-const shadeSoil = `
-  #include <color_fragment>
-  vec2 dx = dFdx(vSoil.xy);
-  vec2 dy = dFdy(vSoil.xy);
-  if (vSoil.z > 0.5) {
-    float fleck = textureGrad(soilTile, vSoil.xy, dx, dy).r;
-    diffuseColor.rgb *= 1.0 + (fleck - 0.502) * 0.46;
-  }
-`
+// Soil fleck. The gradients are taken every pixel, outside any
+// branch, so the texture lookup stays valid at soil edges.
+const buildSoilColor = (tile,shading) => {
+  const slopeX = dFdx(shading.soilUv)
+  const slopeY = dFdy(shading.soilUv)
+  const fleck = texture(tile,shading.soilUv).grad(slopeX,slopeY).r
+  const fleckFactor = fleck.sub(.502).mul(.46).add(1)
+  const isSoil = step(float(.5),shading.soilShare)
+  const factor = mix(float(1),fleckFactor,isSoil)
+  return shading.shadedColor.mul(factor)
+}
 
 export const createGroundMaterial = () => {
   const tile = createTile()
-  const material = new T.MeshLambertMaterial({vertexColors:true})
-  const varying = 'varying vec3 vSoil;\n'
-
-  material.onBeforeCompile = shader => {
-    shader.uniforms.soilTile = {value:tile}
-    const vertex = shader.vertexShader.replace('#include <color_vertex>',projectCliff)
-    const fragment = shader.fragmentShader.replace('#include <color_fragment>',shadeSoil)
-    shader.vertexShader = varying+vertex
-    shader.fragmentShader = varying+'uniform sampler2D soilTile;\n'+fragment
-  }
-
+  const material = new T.MeshLambertNodeMaterial()
+  const shading = buildVertexShading()
+  material.colorNode = vec4(buildSoilColor(tile,shading),1)
   return material
 }

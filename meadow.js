@@ -1,4 +1,4 @@
-import * as T from 'three'
+import * as T from 'three/webgpu'
 import {height,shore,land} from './landscape.js'
 
 const makeRandom = () => {

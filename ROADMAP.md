@@ -66,7 +66,7 @@ Lessons so far:
 
 ### Gate A: renderer (decided: WebGPU)
 
-The look test runs on three r187's `WebGPURenderer`, vendored in `vendor/three-r187/`. It uses WebGPU when the browser has it and drops to WebGL2 by itself when not. Shaders are TSL, so both paths share one codebase. The game stays on r170 until Phase 1 moves it.
+The look test runs on three r187's `WebGPURenderer`, vendored in `vendor/three-r187/`. It uses WebGPU when the browser has it and drops to WebGL2 by itself when not. Shaders are TSL, so both paths share one codebase. The game moved to it in Phase 1.
 
 - [x] Port the look test: node materials, baked occlusion through `colorNode` and `aoNode`, gradient sky reflections, one `RenderPipeline` for all tiers (screen AO, edges, bloom and grade on High; grade only on Medium and Low).
 - [x] Engine buttons (WebGPU / WebGL2) to compare both on one device.
@@ -81,11 +81,18 @@ Lessons so far:
 
 ### Phase 1: Foundation in the game
 
-- [ ] Move the game to three r187 and `WebGPURenderer`.
-- [ ] Move tier choice and the crash guard into `graphics.js`. Replace the touch-or-narrow phone check.
-- [ ] Replace the Lambert conversion in `index.html` with the crafted material pipeline (PBR, matte by default, palette).
-- [ ] Port the game's shader patches (ground in `soil.js`, grass in `meadow.js`, tree cards in `scenery.js`) to TSL, reading the shared uniforms.
-- [ ] Bake tree cards under neutral light and tint them in the shader, so they follow time of day.
+- [x] Game on three r187 `WebGPURenderer` (WebGPU, with the automatic WebGL2 fallback). The old r170 copy and its addons are removed.
+- [x] Tier choice and the crash guard in `graphics.js` (shared with the look test, `#tier-medium` works in the game too). Device loss on either engine is recorded, so the next load drops a tier.
+- [x] Ground (`soil.js`), tree portraits (`scenery.js`), ocean and pond (`landscape.js`) ported to TSL. Colors match the old game pixel for pixel in headless checks (ocean 28,122,176).
+- [x] Shadows: one sun map on High, none on Medium and Low (as before on phones). The Map view hides them by lowering shadow intensity, so nothing recompiles.
+- [ ] Verify on the Pixel 10 (WebGPU, both browsers) and a desktop with a real GPU: fps against the old game, shadows, tree cards, ponds.
+- [ ] Crafted material pipeline (PBR, matte, palette) for models. Held back so the island looks the same; lands with Phase 2.
+- [ ] Bake tree cards under neutral light and tint them in the shader, so they follow time of day (Phase 5 needs it).
+
+Lessons so far:
+- WebGPURenderer tone maps the whole frame at the end, and ignores per-material `toneMapped:false`. Surfaces drawn as exact screen colors (water, ponds) go through `lighting/display.js`, which pre-compensates for ACES so they come out unchanged.
+- `scene.fog` and the standard materials (Lambert, Toon, Basic) map to node materials automatically. Only `onBeforeCompile` patches and `ShaderMaterial`s needed porting.
+- Derivatives (`dFdx`) must not sit inside a branch in WGSL. The soil fleck samples with explicit gradients every pixel and blends by a mask.
 
 **Done when:** the island looks the same or better at noon, with no fps loss.
 

@@ -1,4 +1,4 @@
-import * as T from 'three'
+import * as T from 'three/webgpu'
 import {height} from './landscape.js'
 
 const samples = Array.from({length:220},(_,index) => (index+1)*.25)

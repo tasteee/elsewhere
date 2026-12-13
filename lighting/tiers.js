@@ -138,7 +138,11 @@ export const guardTier = tier => {
   const clearMark = () => removeStorage(pendingKey)
   addEventListener('pagehide',clearMark)
 
+  let wasMarked = false
+
   const markHealthy = () => {
+    if (wasMarked) return
+    wasMarked = true
     setTimeout(clearMark,healthyDelay)
   }
 

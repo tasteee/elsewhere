@@ -1,4 +1,6 @@
-import * as T from 'three'
+import * as T from 'three/webgpu'
+import {attribute,positionWorld,positionLocal,float,vec2,vec3,vec4,sin,cos,atan,length,abs,mix,smoothstep,time} from 'three/tsl'
+import {toSceneColor} from './lighting/display.js'
 
 const ridges = [
   {x:-32,z:-28,width:28,depth:22,rise:18},
@@ -318,30 +320,29 @@ export const createGround = (records = []) => {
   return geometry
 }
 
-export const createWater = () => {
-  const material = new T.ShaderMaterial({
-    uniforms:{time:{value:0}},
-    vertexShader:`
-      varying vec2 p;
-      void main(){
-        p = (modelMatrix * vec4(position,1.)).xz;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
-      }`,
-    fragmentShader:`
-      varying vec2 p;
-      uniform float time;
+// The water colors were written straight to the screen, with no
+// tone mapping and no fog. Fog is off here, and the colors are
+// pre-compensated for the renderer's tone mapping (see display.js).
+const createFlatWater = () => new T.MeshBasicNodeMaterial({fog:false})
 
-      void main(){
-        float a = atan(p.y,p.x);
-        float edge = 130.+4.6*sin(3.*a)+3.2*cos(5.*a)+1.8*sin(8.*a)+1.1*cos(13.*a);
-        float d = length(p)-edge;
-        float wave = sin(p.x*1.9+p.y*.8+time*.75)+sin(p.y*2.6-p.x*.5-time*.6);
-        vec3 deep = vec3(.11,.48,.69);
-        vec3 col = mix(vec3(.42,.84,.79),deep,smoothstep(0.,22.,d));
-        float foam = 1.-smoothstep(.08,.38,abs(d-.8-wave*.13));
-        gl_FragColor = vec4(col+foam*.22+smoothstep(1.76,2.,wave)*.11,1.);
-      }`
-  })
+const toDisplayColor = color => vec4(toSceneColor(color),1)
+
+export const createWater = () => {
+  const material = createFlatWater()
+  const p = positionWorld.xz
+  const angle = atan(p.y,p.x)
+  const edge = float(130).add(sin(angle.mul(3)).mul(4.6)).add(cos(angle.mul(5)).mul(3.2)).add(sin(angle.mul(8)).mul(1.8)).add(cos(angle.mul(13)).mul(1.1))
+  const d = length(p).sub(edge)
+  const waveA = sin(p.x.mul(1.9).add(p.y.mul(.8)).add(time.mul(.75)))
+  const waveB = sin(p.y.mul(2.6).sub(p.x.mul(.5)).sub(time.mul(.6)))
+  const wave = waveA.add(waveB)
+  const deep = vec3(.11,.48,.69)
+  const shallow = vec3(.42,.84,.79)
+  const color = mix(shallow,deep,smoothstep(0,22,d))
+  const foamEdge = abs(d.sub(.8).sub(wave.mul(.13)))
+  const foam = float(1).sub(smoothstep(.08,.38,foamEdge))
+  const glint = smoothstep(1.76,2,wave).mul(.11)
+  material.colorNode = toDisplayColor(color.add(foam.mul(.22)).add(glint))
   return material
 }
 export const createPondGeometry = () => {
@@ -390,30 +391,19 @@ export const createPondGeometry = () => {
 }
 
 export const createPondMaterial = () => {
-  const material = new T.ShaderMaterial({
-    uniforms:{time:{value:0}},
-    vertexShader:`
-      attribute float shoreDepth;
-      varying float depthToBank;
-      varying vec2 point;
-      void main(){
-        depthToBank = shoreDepth;
-        point = position.xz;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
-      }`,
-    fragmentShader:`
-      varying float depthToBank;
-      varying vec2 point;
-      uniform float time;
-      void main(){
-        float ripple = sin(point.x*2.+point.y*.8+time*.8)+sin(point.y*3.4-time*.65);
-        float depth = smoothstep(0.,4.6,depthToBank);
-        vec3 color = mix(vec3(.31,.78,.70),vec3(.10,.47,.57),depth);
-        float rim = 1.-smoothstep(.01,.09,abs(depthToBank-.17-.025*ripple));
-        float sparkle = smoothstep(1.84,2.,ripple);
-        float shadow = smoothstep(0.,.42,depthToBank);
-        gl_FragColor = vec4(color*(.74+.26*shadow)+rim*.15+sparkle*.14,1.);
-      }`
-  })
+  const material = createFlatWater()
+  const depthToBank = attribute('shoreDepth','float')
+  const point = positionLocal.xz
+  const rippleA = sin(point.x.mul(2).add(point.y.mul(.8)).add(time.mul(.8)))
+  const rippleB = sin(point.y.mul(3.4).sub(time.mul(.65)))
+  const ripple = rippleA.add(rippleB)
+  const depth = smoothstep(0,4.6,depthToBank)
+  const color = mix(vec3(.31,.78,.70),vec3(.10,.47,.57),depth)
+  const rimEdge = abs(depthToBank.sub(.17).sub(ripple.mul(.025)))
+  const rim = float(1).sub(smoothstep(.01,.09,rimEdge))
+  const sparkle = smoothstep(1.84,2,ripple)
+  const shadow = smoothstep(0,.42,depthToBank)
+  const lit = color.mul(shadow.mul(.26).add(.74))
+  material.colorNode = toDisplayColor(lit.add(rim.mul(.15)).add(sparkle.mul(.14)))
   return material
 }
