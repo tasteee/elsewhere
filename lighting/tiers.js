@@ -145,10 +145,27 @@ export const guardTier = tier => {
   return markHealthy
 }
 
-export const describeGpu = renderer => {
-  const context = renderer.getContext()
+const describeWebGPU = backend => {
+  const info = backend.device?.adapterInfo ?? backend.adapter?.info
+  if (!info) return 'GPU name hidden by the browser'
+  const parts = [info.vendor,info.architecture,info.description]
+  const knownParts = parts.filter(part => Boolean(part))
+  const hasParts = knownParts.length > 0
+  if (!hasParts) return 'GPU name hidden by the browser'
+  return knownParts.join(' ')
+}
+
+const describeWebGL = backend => {
+  const context = backend.gl
   const debugInfo = context.getExtension('WEBGL_debug_renderer_info')
   if (!debugInfo) return 'GPU name hidden by the browser'
   const name = context.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL)
   return String(name)
+}
+
+export const describeGpu = renderer => {
+  const backend = renderer.backend
+  const isWebGPU = backend.isWebGPUBackend === true
+  if (isWebGPU) return describeWebGPU(backend)
+  return describeWebGL(backend)
 }

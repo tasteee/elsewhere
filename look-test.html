@@ -10,8 +10,10 @@
 <script type="importmap">
 {
   "imports": {
-    "three": "./three.module.js",
-    "three/addons/": "./",
+    "three": "./vendor/three-r187/three.webgpu.js",
+    "three/webgpu": "./vendor/three-r187/three.webgpu.js",
+    "three/tsl": "./vendor/three-r187/three.tsl.js",
+    "three/addons/": "./vendor/three-r187/addons/",
     "three-mesh-bvh": "./vendor/three-mesh-bvh/index.module.js"
   }
 }
@@ -29,6 +31,10 @@
   <div class="look-row isQuiet">
     <span class="look-label">Quality</span>
     <div id="tierRow" class="look-group" role="group" aria-label="Quality"></div>
+  </div>
+  <div class="look-row isQuiet">
+    <span class="look-label">Engine</span>
+    <div id="engineRow" class="look-group" role="group" aria-label="Engine"></div>
   </div>
 </section>
 <div id="notice" class="look-notice" role="alert" hidden>
