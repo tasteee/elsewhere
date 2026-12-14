@@ -115,7 +115,7 @@ export const createSoftCorners = game => {
   const rays = settings.occlusionRays
   const queue = []
   const tracked = new Set()
-  const stats = {baked:0,cached:0,vertices:0,milliseconds:0,pending:0,isRunning:false}
+  const stats = {lastError:'',baked:0,cached:0,vertices:0,milliseconds:0,pending:0,isRunning:false}
   let running = null
   let houseRoot = null
   let houseSignature = ''
@@ -226,6 +226,7 @@ export const createSoftCorners = game => {
       try {
         await runJob(running)
       } catch (error) {
+        stats.lastError = String(error?.message ?? error)
         console.warn('Soft corners skipped a job',error)
       }
 

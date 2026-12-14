@@ -125,6 +125,12 @@ scene.add(meadow)
 const shadows = createShadows(scene)
 const softCorners = createSoftCorners({settings:graphics.settings,isMobile,camera})
 window.softCornerStats = softCorners.stats
+if (location.search.includes('debug')) {
+  const panel = document.createElement('pre')
+  panel.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99;margin:0;padding:6px;font:11px monospace;color:#fff;background:#000a;pointer-events:none;max-width:60vw;white-space:pre-wrap'
+  document.body.append(panel)
+  setInterval(() => { panel.textContent = JSON.stringify(softCorners.stats,null,1)+'\n'+graphics.backend+' '+graphics.tier },700)
+}
 let needsShadows = true
 const waterMat = createWater()
 const pondMat = createPondMaterial()
