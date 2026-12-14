@@ -15,6 +15,7 @@
   </div>
   <span id="mapHint" role="status" hidden></span>
   <z-button id="time" kind="ghost">Day</z-button>
+  <z-button id="auto" kind="ghost">Auto</z-button>
   <z-button id="build">Build</z-button>
 </div>
 <div id="hint" class="hint">WASD to walk · Space to jump · Click scenery to edit</div><div id="toast" class="toast"></div><button id="jump" aria-label="Jump"><svg viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M16 24V5M7 14l9-9 9 9M6 28h20"/></svg><span id="jumpLabel">Jump</span></button>
@@ -76,7 +77,7 @@ import {createScenery,bakePlant} from './scenery.js'
 import {createStudio} from './studio.js'
 import {createSoftCorners} from './softcorners.js'
 import {createLights} from './lights.js'
-import {createDaylight} from './daylight.js'
+import {createAtmosphere} from './atmosphere.js'
 import {createGamePost} from './gamepost.js'
 import {patchMaterial,addOpenOcclusion} from './lighting/materials.js'
 import {createMotion} from './motion.js'
@@ -307,21 +308,43 @@ $('jump').onclick = event => {
 }
 const keys = new Set()
 const lights = createLights({scene,camera,objects,settings:graphics.settings,getBlockers:() => studio?.houses.root.children ?? []})
-const daylight = createDaylight({scene,sun,hemi})
+const daylight = createAtmosphere({scene,camera,sun,hemi})
 const gamePost = graphics.settings.usesComposer ? createGamePost(renderer,scene,camera,graphics.settings,daylight) : null
-const timeSteps = [{label:'Day',night:0},{label:'Dusk',night:.6},{label:'Night',night:1}]
-const getTimeStepIndex = () => {
-  const night = daylight.getNight()
-  const distances = timeSteps.map(step => Math.abs(step.night-night))
-  return distances.indexOf(Math.min(...distances))
+const timeSteps = [{label:'Dawn',hours:6.5},{label:'Day',hours:12},{label:'Dusk',hours:17.6},{label:'Night',hours:0}]
+const getNearestStepIndex = () => {
+  const hours = daylight.getTime()
+  const getGap = step => {
+    const gap = Math.abs(step.hours-hours)
+    return Math.min(gap,24-gap)
+  }
+  const gaps = timeSteps.map(getGap)
+  return gaps.indexOf(Math.min(...gaps))
 }
-const showTimeStep = () => { $('time').textContent = timeSteps[getTimeStepIndex()].label }
+const formatClock = hours => {
+  const wholeHours = Math.floor(hours)
+  const minutes = Math.floor((hours-wholeHours)*60)
+  return String(wholeHours).padStart(2,'0')+':'+String(minutes).padStart(2,'0')
+}
+let isAuto = false
+let lastClockText = ''
+const showTime = () => {
+  const label = isAuto ? formatClock(daylight.getTime()) : timeSteps[getNearestStepIndex()].label
+  if (label === lastClockText) return
+  lastClockText = label
+  $('time').textContent = label
+}
 $('time').onclick = () => {
-  const nextIndex = (getTimeStepIndex()+1)%timeSteps.length
-  daylight.setNight(timeSteps[nextIndex].night)
-  showTimeStep()
+  const nextIndex = (getNearestStepIndex()+1)%timeSteps.length
+  daylight.setTime(timeSteps[nextIndex].hours)
+  showTime()
 }
-showTimeStep()
+$('auto').onclick = () => {
+  isAuto = daylight.toggleCycling()
+  $('auto').setAttribute('kind',isAuto ? 'soft' : 'ghost')
+  lastClockText = ''
+  showTime()
+}
+showTime()
 const builder = createBuilder({
   lights,camera,scene,ground,objects,scenery,save,toast,uid,add,starter,getModel,getBase,surface:renderer.domElement,
   inspect: record => studio.inspect(record),
@@ -531,6 +554,8 @@ const tick = () => {
   const dt = Math.min(clock.getDelta(),.05)
   const time = clock.elapsedTime
   softCorners.update(performance.now())
+  daylight.update(dt)
+  if (isAuto) showTime()
   lights.update(dt,daylight.getNight())
   const updateSolids = needsShadows && !building
   if (updateSolids) motion.refresh(objects,studio.houses.solids)
