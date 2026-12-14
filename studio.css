@@ -1,35 +1,64 @@
-#studioBar {margin:auto;width:min(96%,720px);justify-content:space-between;gap:4px}
-#studioBar button {min-width:36px;padding:0 8px;background:transparent}
-#studioBar #storey {background:var(--surface-subtle)}
-#backStep,#forwardStep {font:21px system-ui}
 #houseTray {bottom:max(12px,env(safe-area-inset-bottom));width:min(95%,660px);overflow:hidden;z-index:3}
-#guide {display:block;text-align:center;font-size:var(--font-size-xs);color:var(--text-secondary);padding:11px 5px;border-bottom:1px solid var(--border-default)}
-#choices {
+#guide {display:block;text-align:center;font-size:var(--font-size-xs);color:var(--text-secondary);padding:7px 5px;border-bottom:1px solid var(--border-default)}
+:is(#choices,#buildDetails) {
   display:flex;gap:5px;overflow-x:auto;padding:8px;overscroll-behavior:contain;
   scrollbar-width:thin;scrollbar-color:var(--border-strong) transparent
 }
-#choices button {
+:is(#choices,#buildDetails) button {
   flex:1 0 auto;display:grid;justify-items:center;place-content:center;gap:5px;
   padding:10px 13px;min-width:66px;min-height:64px;font-size:var(--font-size-xs)
 }
-#choices .on {background:var(--surface-inverse);color:var(--text-inverse)}
-#choices i {display:grid;place-items:center;min-width:24px;height:24px}
-#choices svg {height:23px;width:23px;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round;fill:none}
-#choices [data-skin] {border:1px solid var(--border-default);width:42px;border-radius:var(--radius-xs)}
-#choices [data-skin="Brick"] {background:repeating-linear-gradient(0deg,var(--border-focus) 0 1px,transparent 1px 7px),repeating-linear-gradient(90deg,var(--border-focus) 0 1px,transparent 1px 13px)}
-#choices [data-skin="Cedar"] {background:repeating-linear-gradient(0deg,var(--surface-scrim) 0 2px,transparent 2px 6px)}
-#choices :is([data-skin="Stripe"],[data-skin="Tin"],[data-skin="Panel"]) {background:repeating-linear-gradient(90deg,var(--border-focus) 0 3px,transparent 3px 7px)}
+:is(#choices,#buildDetails) .on {background:var(--surface-inverse);color:var(--text-inverse)}
+:is(#choices,#buildDetails) i {display:grid;place-items:center;min-width:24px;height:24px}
+:is(#choices,#buildDetails) svg {height:23px;width:23px;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round;fill:none}
+:is(#choices,#buildDetails) [data-skin] {border:1px solid var(--border-default);width:42px;border-radius:var(--radius-xs)}
+:is(#choices,#buildDetails) [data-skin="Brick"] {background:repeating-linear-gradient(0deg,var(--border-focus) 0 1px,transparent 1px 7px),repeating-linear-gradient(90deg,var(--border-focus) 0 1px,transparent 1px 13px)}
+:is(#choices,#buildDetails) [data-skin="Cedar"] {background:repeating-linear-gradient(0deg,var(--surface-scrim) 0 2px,transparent 2px 6px)}
+:is(#choices,#buildDetails) :is([data-skin="Stripe"],[data-skin="Tin"],[data-skin="Panel"]) {background:repeating-linear-gradient(90deg,var(--border-focus) 0 3px,transparent 3px 7px)}
 @media(max-width:510px){
-  #choices button {padding:8px 10px;min-width:59px}
-  #studioBar z-button {--z-button-padding-inline:8px}
-}
-@media(max-width:360px){
-  #studioBar z-button {--z-button-padding-inline:5px}
-  #studioBar button {min-width:32px;padding:0 4px}
+  :is(#choices,#buildDetails) button {padding:8px 10px;min-width:59px}
 }
 @media(max-height:480px){
   #houseTray {bottom:6px}
   #guide {padding:5px}
-  #choices button {min-height:40px;display:flex;align-items:center}
-  #choices {padding:5px}
+  :is(#choices,#buildDetails) button {min-height:40px;display:flex;align-items:center}
+  :is(#choices,#buildDetails) {padding:5px}
 }
+
+.top {left:max(8px,env(safe-area-inset-left));right:auto;padding:0}
+#studioBar {
+  position:absolute;left:50%;right:auto;width:max-content;margin:0;
+  transform:translateX(-50%);justify-content:center;gap:2px;
+  pointer-events:auto
+}
+#studioBar button,#sceneMenu,#snapOrbit,#searchToggle {
+  display:grid;place-items:center;width:39px;min-height:36px;padding:0
+}
+#studioBar button svg,#sceneMenu svg,#snapOrbit svg,#searchToggle svg {
+  width:21px;height:21px;fill:none;stroke:currentColor;
+  stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round
+}
+#studioBar button:enabled:hover {background:var(--surface-subtle)}
+#sceneDock {
+  position:absolute;z-index:4;top:max(12px,env(safe-area-inset-top));
+  right:max(8px,env(safe-area-inset-right));display:flex;align-items:center;gap:5px
+}
+#sceneTools {position:relative}
+#sceneMenu svg {stroke-width:3.2}
+#sceneOptions {
+  position:absolute;top:calc(100% + 8px);right:0;
+  display:grid;gap:3px;min-width:108px;padding:5px
+}
+#snapOrbit {position:absolute;top:72px;right:max(10px,env(safe-area-inset-right));z-index:3}
+#toolOptions {display:flex;justify-content:center;gap:5px;padding:6px}
+#toolOptions button {font-size:var(--font-size-xs)}
+.in-photo :is(#sceneDock,#studioBar,#snapOrbit,#houseTray,.top),
+.fitting #sceneDock {display:none!important}
+@media (max-width:650px) {
+  .editing #studioBar {top:calc(max(12px,env(safe-area-inset-top)) + 54px)}
+  #snapOrbit {top:calc(max(12px,env(safe-area-inset-top)) + 54px)}
+  #studioBar button {width:37px}
+}
+
+#buildDetails {border-bottom:1px solid var(--border-default)}
+#buildDetails button {min-height:38px;display:flex;align-items:center}

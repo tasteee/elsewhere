@@ -15,45 +15,54 @@
     </div>
   </div>
   <span id="mapHint" role="status" hidden></span>
-  <z-button id="time" kind="ghost">Day</z-button>
-  <z-button id="photo" kind="ghost">Photo</z-button>
-  <z-button id="build">Build</z-button>
-</div>
-<div id="hint" class="hint">WASD to walk · Space to jump · Click objects to use them</div><div id="toast" class="toast"></div><button id="jump" aria-label="Jump"><span class="jump-icons" aria-hidden="true"><svg class="jump-icon" viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M16 24V5M7 14l9-9 9 9M6 28h20"/></svg><svg class="stand-icon" viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="6" r="2.5"/><path d="M16 11v8m-6-4 6-4 6 4m-6 4-4 8m4-8 4 8"/></svg></span><span id="jumpLabel">Jump</span></button>
-<div id="studioBar" hidden>
-  <div class="pills">
+  <div id="editorModes" class="pills" aria-label="Editor mode" hidden>
     <z-button id="structure">Build</z-button><z-button id="decor" kind="ghost">Furnish</z-button>
   </div>
-  <div class="pills">
-    <button id="backStep" aria-label="Undo construction">↶</button>
-    <button id="forwardStep" aria-label="Redo construction">↷</button>
-    <button id="storey" aria-label="Switch floor">1F</button>
-  </div>
-  <z-button id="done">Play</z-button>
 </div>
+<div id="studioBar" class="pills" role="group" aria-label="Editor history and visibility" hidden>
+  <button id="backStep" aria-label="Undo" title="Undo"></button>
+  <button id="forwardStep" aria-label="Redo" title="Redo"></button>
+  <button id="storey" aria-label="Floor" title="Floor"></button>
+  <button id="wallVisibility" aria-label="Walls" title="Walls"></button>
+</div>
+<div id="sceneDock">
+  <div class="pills" id="sceneTools">
+    <button id="sceneMenu" aria-label="Scene tools" aria-expanded="false" aria-controls="sceneOptions">•••</button>
+    <div id="sceneOptions" class="glass" hidden>
+      <z-button id="time" kind="ghost">Day</z-button>
+      <z-button id="photo" kind="ghost">Photo</z-button>
+      <button id="showGrid" aria-pressed="true" hidden>Grid</button>
+    </div>
+  </div>
+  <z-button id="build">Build</z-button>
+  <z-button id="done" hidden>Play</z-button>
+</div>
+<button id="snapOrbit" class="glass" aria-label="Orbit 45 degrees" title="Orbit 45 degrees" hidden></button>
+<div id="hint" class="hint">WASD to walk · Space to jump · Click objects to use them</div><div id="toast" class="toast"></div><button id="jump" aria-label="Jump"><span class="jump-icons" aria-hidden="true"><svg class="jump-icon" viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M16 24V5M7 14l9-9 9 9M6 28h20"/></svg><svg class="stand-icon" viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="6" r="2.5"/><path d="M16 11v8m-6-4 6-4 6 4m-6 4-4 8m4-8 4 8"/></svg></span><span id="jumpLabel">Jump</span></button>
 <div id="houseTray" hidden>
   <span id="guide"></span>
-  <div id="choices"></div>
+  <div id="toolOptions" hidden></div>
+  <div id="buildDetails" hidden></div>
+  <div id="choices" aria-label="Construction tools"></div>
 </div>
 <div id="panel" class="glass panel" hidden>
   <div id="sizing" hidden>
-    <button id="backItem" class="back-button" aria-label="Back to models">
-      <svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg>
-    </button>
-    <div class="selection-title">
+    <div class="selection-identity">
+      <button id="backItem" class="back-button" aria-label="Back to catalog">
+        <svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg>
+      </button>
       <strong id="objectName"></strong>
-      <small id="status" hidden></small>
+      <div id="selectionSwatches" class="swatches"></div>
+      <button id="doneItem" aria-label="Finish editing">✓</button>
     </div>
-    <z-button id="lightMode" kind="soft" hidden>Light</z-button>
-    <div class="placement-actions">
-      <button id="moveItem" aria-pressed="false">Move</button>
-      <button id="rotateItem">Rotate</button>
-      <button id="inspectItem" aria-expanded="false" aria-controls="status">Inspect</button>
+    <div class="selection-actions">
+      <z-button id="lightMode" kind="soft" hidden>Light</z-button>
+      <button id="duplicateItem">Duplicate</button>
+      <button id="resetItem" hidden>Reset</button>
+      <z-button id="remove" kind="soft" tone="danger">Delete</z-button>
     </div>
-    <button id="undoItem" disabled>Undo</button>
-    <button id="duplicateItem">Duplicate</button>
-    <z-button id="remove" kind="soft" tone="danger">Delete</z-button>
   </div>
+  <output id="transformFeedback" hidden></output>
   <div id="lightRow" hidden>
     <z-button id="lightKind" kind="ghost">Lamp</z-button>
     <z-button id="lightColor" kind="ghost">Warm</z-button>
@@ -64,10 +73,13 @@
     <button id="resetAnchor">Reset anchor</button>
     <button id="nightPreview" aria-pressed="false">Preview night</button>
   </div>
-  <div class="row">
+  <div id="catalogTools">
+    <div id="categoryChips" aria-label="Catalog categories"></div>
+    <button id="searchToggle" aria-label="Search catalog" aria-expanded="false"></button>
+  </div>
+  <div class="row" id="catalogSearch" hidden>
     <input id="search" placeholder="Search models" type="search" aria-label="Search models">
     <z-button id="filters" kind="soft" aria-expanded="false">Filter</z-button>
-    <button id="undo" disabled>Undo</button>
   </div>
   <div id="facets" hidden>
     <select id="category" aria-label="Category"></select>
@@ -77,6 +89,9 @@
   <div id="items" class="items"></div>
 </div>
 <button id="lightAnchorHandle" aria-label="Drag light anchor" hidden>✦</button>
+<button id="rotateHandle" class="glass" aria-label="Drag to rotate" title="Drag to rotate" hidden>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9a8 8 0 1 1 1 8M4 4l1 5 5-1"/></svg>
+</button>
 <div id="handles" hidden>
   <button id="lift" aria-label="Drag vertically to lift" title="Drag up or down">
     <svg viewBox="0 0 24 24"><path d="M12 2v20M6 8l6-6 6 6M6 16l6 6 6-6"/></svg>
@@ -92,6 +107,8 @@ import {createGroundMaterial} from './soil.js'
 import {createMeadow,createShadows} from './meadow.js'
 import {createScenery,bakePlant} from './scenery.js'
 import {createStudio} from './studio.js'
+import {createEditorHistory} from './editorHistory.js'
+import {drawIcon} from './icons.js'
 import {createSoftCorners} from './softcorners.js'
 import {createLights} from './lights.js'
 import {createPhotoMode} from './photo.js'
@@ -116,9 +133,39 @@ import {createViewpoint} from './viewpoint.js'
 import {createStretch} from './stretch.js'
 import {startFollowZoom,wideDistance} from './gestures.js'
 import {bindOrbit, bindPad, stick, orbit} from './controls.js'
-bindPad(document.getElementById('pad'))
 const hasTouch = navigator.maxTouchPoints > 0
-if (hasTouch) document.getElementById('hint').textContent = 'Drag to rotate · Tap objects to use them'
+const hint = document.getElementById('hint')
+if (hasTouch) hint.textContent = 'Drag to rotate · Tap objects to use them'
+let isHintRetired = false
+let didRotate = false
+let didInteract = false
+let tutorialMovement = 0
+try {
+  isHintRetired = localStorage.getItem('elsewhere.play-hint') === 'done'
+} catch (error) {
+  console.warn('Could not read tutorial progress',error)
+}
+hint.hidden = isHintRetired
+
+const retireHint = () => {
+  if (isHintRetired) return
+  isHintRetired = true
+  hint.classList.add('isRetired')
+  hint.setAttribute('aria-hidden','true')
+  try {
+    localStorage.setItem('elsewhere.play-hint','done')
+  } catch (error) {
+    console.warn('Could not save tutorial progress',error)
+  }
+}
+
+const trackHint = (gesture,dt = 0) => {
+  if (isHintRetired) return
+  if (gesture === 'rotate') didRotate = true
+  if (gesture === 'interact') didInteract = true
+  if (gesture === 'move') tutorialMovement += dt
+  if (didRotate && didInteract || tutorialMovement >= 4) retireHint()
+}
 const $=id=>document.getElementById(id);const scene=new T.Scene();scene.background=new T.Color('#a8dfe1');scene.fog=new T.Fog('#a8dfe1',55,125);
 import {createGraphics,showProblem,isGraphicsLost} from './graphics.js'
 import {foliage,getPlant} from './plants.js'
@@ -674,12 +721,28 @@ const photo = createPhotoMode({
   }
 })
 $('photo').onclick = () => {
-  if (building || baseline) return
+  if (baseline) return
+  $('sceneOptions').hidden = true
+  $('sceneMenu').setAttribute('aria-expanded','false')
   skyPanel.close()
   keys.clear()
-  cameraDrag.cancel()
+  studio.cancel()
   photo.open(focus)
 }
+const sceneOptions = $('sceneOptions')
+const sceneMenu = $('sceneMenu')
+sceneMenu.textContent = ''
+drawIcon(sceneMenu,'Scene')
+sceneMenu.onclick = () => {
+  sceneOptions.hidden = !sceneOptions.hidden
+  sceneMenu.setAttribute('aria-expanded',String(!sceneOptions.hidden))
+}
+document.addEventListener('pointerdown',event => {
+  const isSceneControl = event.target.closest?.('#sceneDock, .sky-panel')
+  if (isSceneControl) return
+  sceneOptions.hidden = true
+  sceneMenu.setAttribute('aria-expanded','false')
+})
 const timeNames = [{label:'Dawn',hours:6.5},{label:'Day',hours:12},{label:'Dusk',hours:17.6},{label:'Night',hours:0}]
 const getTimeLabel = () => {
   const hours = daylight.getTime()
@@ -705,7 +768,9 @@ $('time').onclick = () => {
   $('time').setAttribute('kind',isOpen ? 'soft' : 'ghost')
 }
 showTime()
+const history = createEditorHistory()
 const builder = createBuilder({
+  history,isPaused:photo.isOpen,
   lights,camera,scene,ground,objects,scenery,save,toast,uid,add,starter,getModel,getBase,
   previewNight:enabled => daylight.setPreviewTime(enabled ? 0 : null),surface:renderer.domElement,cancelCamera:() => cameraDrag?.cancel(),
   inspect: record => studio.inspect(record),
@@ -716,11 +781,6 @@ const builder = createBuilder({
   appendRecord: record => records.push(record),
   removeRecord: record => {
     records = records.filter(item => item.uid !== record.uid)
-  },
-  setBuilding: value => {
-    building = value
-    needsShadows = true
-    keys.clear()
   }
 })
 
@@ -764,17 +824,23 @@ const interaction = createInteraction({
 })
 
 const handleTap = event => {
-  if (baseline) return
+  if (baseline || photo.isOpen()) return
   if (fittingRoom.isOpen()) return
   const isBuildingWalls = building && $('panel').hidden
   if (isBuildingWalls) return
   if (building) return builder.tap(event)
-  interaction.tap(event)
+  if (interaction.tap(event)) trackHint('interact')
 }
-const cameraDrag = bindOrbit(renderer.domElement,()=>{},handleTap,()=>building)
+const onRotate = () => {
+  if (!building && !photo.isOpen()) trackHint('rotate')
+}
+const canOrbit = () => !baseline && !photo.isOpen() && !fittingRoom.isOpen()
+const cameraDrag = bindOrbit(renderer.domElement,()=>{},handleTap,()=>building,onRotate,canOrbit)
+const canMoveWithTouch = () => !baseline && !building && !photo.isOpen() && !fittingRoom.isOpen()
+const movementPad = bindPad($('pad'),renderer.domElement,canMoveWithTouch,handleTap)
 addEventListener('keydown',event => {
   if (baseline || photo.isOpen() || fittingRoom.isOpen()) return
-  const isTyping = event.target === $('search')
+  const isTyping = event.target.matches?.('input, select, textarea, [contenteditable]')
   if (isTyping) return
   const key = event.key.toLowerCase()
   const shouldJump = event.code === 'Space' && !event.repeat && !building
@@ -785,9 +851,18 @@ addEventListener('keydown',event => {
   keys.add(key)
   const shouldExit = key === 'escape' && building
   const shouldRotate = key === 'r' && building
+  const shouldOrbit = building && !event.repeat && ['q','e'].includes(key)
+  if (shouldOrbit) studio.orbitStep(key === 'q' ? -1 : 1)
+  const isHistory = building && (event.ctrlKey || event.metaKey) && key === 'z'
+  if (isHistory) {
+    event.preventDefault()
+    if (event.shiftKey) history.redo()
+    if (!event.shiftKey) history.undo()
+    return
+  }
   if (shouldExit) studio.exit()
   const interact = key==='e' && !building && !event.repeat
-  if (interact) interaction.performPrimary()
+  if (interact && interaction.performPrimary()) trackHint('interact')
   if (shouldRotate) builder.rotate(1)
 })
 addEventListener('keyup',event => keys.delete(event.key.toLowerCase()))
@@ -844,11 +919,15 @@ const startZoom = start => {
     pull:stretch.pull
   }
   const update = startFollowZoom(start,view)
+  const yaw = orbit.yaw
 
   return pair => {
     const changedView = activeView==='map' && view.name!=='map'
     const inactive = !activePinch || changedView || building
     if (inactive) return
+    const difference = pair.angle-start.angle
+    const angle = Math.atan2(Math.sin(difference),Math.cos(difference))
+    if (Math.abs(angle) > .05) orbit.yaw = yaw-angle
     update(pair)
   }
 }
@@ -857,12 +936,15 @@ for (const name of views) $(name).onclick = () => selectView(name)
 selectView(activeView)
 
 studio = createStudio({
-  baselineHouse:baseline?.house,
+  baselineHouse:baseline?.house,history,isPaused:photo.isOpen,
   camera,scene,surface:renderer.domElement,avatar,objects,builder,toast,uid,orbit,selectView,
   world:[ground,meadow,ocean,pond,shadows.mesh,daylight.dome,fireflies.points,dust.points,embers.points],
-  cancelOrbit:cameraDrag.cancel,startZoom,endZoom,
+  cancelOrbit:cameraDrag.cancel,cancelPad:movementPad.reset,startZoom,endZoom,
   setBuilding:value=>{
     if (value) standUp(true)
+    movementPad.reset()
+    if (value !== building) startEditorTransition()
+    avatar.visible = !value
     interaction.hide()
     endZoom()
     stretch.hide()
@@ -914,6 +996,7 @@ const movePlayer = (dt,time) => {
   const vx = Math.sin(angle)*pace
   const vz = Math.cos(angle)*pace
   if (moving) avatar.rotation.y = angle
+  if (moving) trackHint('move',dt)
   const grounded = building ? true : motion.advance(dt,vx,vz)
   const level = position.y
   const walk = moving ? Math.sin(time*12)*.45 : 0
@@ -958,6 +1041,23 @@ const updateLocator = () => {
 
 const positionCamera = createViewpoint(camera)
 let mapBlend = 0
+let editorTransition = null
+const reducesMotion = matchMedia('(prefers-reduced-motion: reduce)')
+const startEditorTransition = () => {
+  if (reducesMotion.matches) return
+  editorTransition = {position:camera.position.clone(),rotation:camera.quaternion.clone(),age:0}
+}
+
+const blendEditorCamera = dt => {
+  if (!editorTransition) return
+  editorTransition.age += dt
+  const progress = Math.min(1,editorTransition.age/.38)
+  const remaining = (1-progress)**3
+  camera.position.lerp(editorTransition.position,remaining)
+  camera.quaternion.slerp(editorTransition.rotation,remaining)
+  camera.updateMatrixWorld()
+  if (progress >= 1) editorTransition = null
+}
 
 const updateCamera = dt => {
   const tension = stretch.update(dt)
@@ -973,6 +1073,7 @@ const updateCamera = dt => {
   const pitch = orbit.pitch+rise*tension
   const facing = {yaw:orbit.yaw,pitch}
   const arm = positionCamera(focus,facing,distance,mapBlend,building,speed)
+  blendEditorCamera(dt)
   const clouds = weather.getState().cloud
   scene.fog.near = arm+25+mapBlend*130-clouds*14
   scene.fog.far = arm+115+mapBlend*130-clouds*29

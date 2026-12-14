@@ -117,8 +117,8 @@ export const createInteraction = game => {
   const getRecordTarget = record => {
     const existing = registry.get(record.uid)
     const needsLightUpdate = record.light?.kind && record.light.kind !== existing?.lightKind
-    if (existing && !needsLightUpdate) return existing
     const root = game.objects.get(record.uid)
+    if (existing && !needsLightUpdate && existing.root === root) return existing
     if (!root) return null
     const isKnownDecor = decor.has(root) && decor.get(root) === record.light
     if (isKnownDecor) return null
@@ -320,8 +320,9 @@ export const createInteraction = game => {
       rippleAge = 0
     }
     const used = activate(target)
-    if (used) return
+    if (used) return true
     walking = {target,last:measure(target),age:0,stall:0}
+    return true
   }
 
   const pickOption = (id,actionId) => {
@@ -413,7 +414,8 @@ export const createInteraction = game => {
     if (active) {
       getAnchor(active,anchor)
       game.lookAt(anchor,dt)
-      const isVisible = project(anchor)
+      const isOnScreen = project(anchor)
+      const isVisible = isOnScreen && !frame.isBlocked(game.camera.position,anchor)
       const activeX = projected.x
       const activeY = projected.y
       ui.showPip(activeX,activeY,isVisible)
@@ -437,7 +439,7 @@ export const createInteraction = game => {
       ui.setActions(seat?.record.uid,canLie ? seatedActions : noActions)
     }
     rippleAge += dt
-    const isRippling = rippleAge < .15 && project(tapPoint)
+    const isRippling = rippleAge < .15 && project(tapPoint) && !frame.isBlocked(game.camera.position,tapPoint)
     ui.showRipple(projected.x,projected.y,rippleAge/.15,isRippling)
   }
 
