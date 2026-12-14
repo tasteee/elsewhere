@@ -179,7 +179,8 @@ export const createHouses = game => {
     for (const [id,cell] of plan.rooms) {
       const group = plan.groups[cell.owner]
       const hole = holes.has(id)
-      const mesh = makeFloor(cell,group[0],hole)
+      const config = group.find(edge => edge.f === cell.f) ?? group[0]
+      const mesh = makeFloor(cell,config,hole)
       add(mesh,cell.owner,cell.f)
       if (!hole) {
         floors.push(mesh)
@@ -295,7 +296,7 @@ export const createHouses = game => {
     entry.open = !entry.open
   }
 
-  const update = (dt,mode,f,preview,center,isOverview=false) => {
+  const update = (dt,mode,f,preview,center,isOverview=false,wallView='Cutaway') => {
     const player = game.avatar.position
     const playing = mode==='play'
     inside = playing && !isOverview ? locate(player) : null
@@ -328,7 +329,8 @@ export const createHouses = game => {
     }
     if (isOverview) return
     const targetPoint = playing ? player : center
-    const cut = inside || mode==='furnish'
+    const cut = playing ? Boolean(inside) : wallView === 'Cutaway'
+    const down = !playing && wallView === 'Down'
     const cutOpenings = new Set()
     const openingWalls = []
     for (const mesh of wallMeshes.values()) {
@@ -337,7 +339,7 @@ export const createHouses = game => {
       const active = mesh.userData.floor===level
       const near = mesh.position.distanceToSquared(targetPoint)<180
       const toward = (mesh.position.x-targetPoint.x)*(game.camera.position.x-targetPoint.x)+(mesh.position.z-targetPoint.z)*(game.camera.position.z-targetPoint.z)
-      const low = cut && active && near && toward>0
+      const low = down || cut && active && near && toward>0
       const opening = mesh.userData.openingId
       if (opening !== undefined) {
         openingWalls.push(mesh)
@@ -345,6 +347,7 @@ export const createHouses = game => {
         continue
       }
       const goal = low ? .16 : 1
+      mesh.visible = isVisibleOnFloor(mesh) && !down
       const eased = T.MathUtils.damp(mesh.scale.y,goal,14,dt)
       const isSettled = Math.abs(eased-goal) < .004
       mesh.scale.y = isSettled ? goal : eased

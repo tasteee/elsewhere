@@ -6,7 +6,8 @@ const getPair = fingers => {
   const dy = first.clientY-second.clientY
   const length = Math.hypot(dx,dy)
   const span = Math.max(12,length)
-  return {x,y,span}
+  const angle = Math.atan2(dy,dx)
+  return {x,y,span,angle}
 }
 
 // Capture before a wall, object or orbit can consume the touch.

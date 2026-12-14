@@ -4,7 +4,7 @@ body {
   margin:0;overflow:hidden;background:var(--surface-page);color:var(--text-primary);
   font:var(--font-size-sm) var(--font-sans);user-select:none;-webkit-user-select:none
 }
-[hidden],:is(.editing,.fitting) :is(.top,#pad,#jump,#hint) {display:none!important}
+[hidden],:is(.editing,.fitting) :is(#pad,#jump,#hint) {display:none!important}
 canvas {display:block;touch-action:none;cursor:grab}
 canvas:active {cursor:grabbing}
 button,input,select {font:inherit;color:inherit}
@@ -28,7 +28,6 @@ button:enabled:active {opacity:.78}
   border-radius:var(--radius-xl);box-shadow:var(--shadow-overlay)
 }
 #views,.pills {display:flex;gap:2px;padding:4px}
-#build {position:absolute;right:max(12px,env(safe-area-inset-right))}
 #build,#done {border-radius:var(--radius-md);box-shadow:var(--shadow-overlay)}
 #hint,#toast,#houseTray,#panel {
   position:absolute;left:50%;transform:translateX(-50%);width:max-content;max-width:96vw
@@ -62,7 +61,6 @@ body {
 }
 @media(max-width:365px){
   z-button {--z-button-padding-inline:7px}
-  #build {right:6px}
   #views z-button {--z-button-padding-inline:2px}
 }
 @media(max-height:500px){
@@ -107,4 +105,15 @@ body {
 .photo-panel output {display:block;margin:5px 0}
 .photo-guides {position:fixed;inset:12%;pointer-events:none;z-index:3;border:1px solid #fff8;background:linear-gradient(90deg,transparent 33%,#fff8 33.2%,transparent 33.5%,transparent 66%,#fff8 66.2%,transparent 66.5%),linear-gradient(transparent 33%,#fff8 33.2%,transparent 33.5%,transparent 66%,#fff8 66.2%,transparent 66.5%)}
 .top {justify-content:flex-start;gap:5px;padding-inline:8px}
-.top #build {position:static;margin-left:auto}
+.fitting .top {display:none!important}
+
+#hint {transition:opacity .25s ease}
+#hint.isRetired {opacity:0}
+#pad {
+  top:0;left:0;bottom:auto;z-index:2;transform:translate(-50%,-50%);
+  pointer-events:none;opacity:0;transition:opacity .12s ease
+}
+#pad.isActive {opacity:.85}
+@media (prefers-reduced-motion:reduce) {
+  #hint,#pad {transition:none}
+}
