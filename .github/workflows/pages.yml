@@ -1,6 +1,6 @@
 name: Deploy to GitHub Pages
 
-# Publishes the repo as a static site whenever main changes.
+# Builds the Vite + Svelte 5 + Threlte app and publishes dist/ whenever main changes.
 # The game is at the site root; the look test is at /look-test.html.
 
 on:
@@ -19,16 +19,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    env:
-      PAGES_ARTIFACT: github-pages-${{ github.run_attempt }}
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Check out
         uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run check
+
+      - name: Build site
+        run: npm run build
 
       - name: Set up Pages
         uses: actions/configure-pages@v6
@@ -36,26 +46,15 @@ jobs:
       - name: Upload site
         uses: actions/upload-pages-artifact@v5
         with:
-          path: .
-          name: ${{ env.PAGES_ARTIFACT }}
+          path: dist
 
-      - name: Wait for Pages artifact
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          endpoint="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts"
-          for attempt in {1..12}; do
-            names=$(gh api "$endpoint" --jq '.artifacts[] | select(.expired == false) | .name') || names=""
-            if grep -Fxq "$PAGES_ARTIFACT" <<< "$names"; then
-              exit 0
-            fi
-            sleep 3
-          done
-          echo "::error::The Pages artifact did not appear in the Actions API."
-          exit 1
-
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v5
-        with:
-          artifact_name: ${{ env.PAGES_ARTIFACT }}
