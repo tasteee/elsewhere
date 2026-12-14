@@ -3,7 +3,6 @@ import {buildItemIndex,createAvatar,getSource,loadCatalog} from './wardrobe.js'
 import {createProfileFromPreset,readProfile,writeProfile} from './profile.js'
 
 const wardrobePattern = /dresser|wardrobe/i
-const maxReach = 5.5
 
 // Only real furniture opens the fitting room. A photo pinned to a
 // dresser mirror is a decoration, not a place to change clothes.
@@ -13,11 +12,6 @@ export const isWardrobeRecord = record => {
   const isFurniture = asset.category === 'furniture'
   const hasWardrobeName = wardrobePattern.test(asset.name || '')
   return isFurniture && hasWardrobeName
-}
-
-export const isWithinReach = (record,position) => {
-  const distance = Math.hypot(record.x-position.x,record.z-position.z)
-  return distance <= maxReach
 }
 
 const tabs = [
