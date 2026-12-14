@@ -155,7 +155,7 @@ const make = id => {const g=new T.Group();if(id==='cottage'){box(g,0,1.15,0,3.6,
 const starter=[['cottage','Cottage','⌂'],['bench','Bench','▰'],['lamp','Lantern','♟'],['rock','Rock','◆'],['fence','Fence','▤']].map(v=>({id:v[0],name:v[1],icon:v[2]}));const root='https://raw.githubusercontent.com/tasteee/models/main/';
 // The player is about 2.4 m tall, so models at real-world size
 // looked tiny next to them. This scales every placed model.
-const furnitureScale = 1.35
+const furnitureScale = 1.5
 const getBase = asset => {
   const base = asset.local ? document.baseURI : root
   return base
@@ -338,9 +338,19 @@ $('time').onclick = () => {
   daylight.setTime(timeSteps[nextIndex].hours)
   showTime()
 }
+// Auto cycles through: off, a 5 minute day, 2 minutes, 1 minute.
+const autoSpeeds = [0,300,120,60]
+let autoIndex = 0
 $('auto').onclick = () => {
-  isAuto = daylight.toggleCycling()
-  $('auto').setAttribute('kind',isAuto ? 'soft' : 'ghost')
+  autoIndex = (autoIndex+1)%autoSpeeds.length
+  const seconds = autoSpeeds[autoIndex]
+  const shouldCycle = seconds > 0
+  const wasCycling = isAuto
+  if (shouldCycle) daylight.setSecondsPerDay(seconds)
+  const needsToggle = shouldCycle !== wasCycling
+  if (needsToggle) isAuto = daylight.toggleCycling()
+  $('auto').textContent = shouldCycle ? 'Auto '+(seconds/60)+'m' : 'Auto'
+  $('auto').setAttribute('kind',shouldCycle ? 'soft' : 'ghost')
   lastClockText = ''
   showTime()
 }

@@ -58,4 +58,7 @@ export const toSceneColor = displayColor => {
 // so it does not react to scene lights. This dims and cools it.
 export const nightLevel = uniform(0)
 const nightTint = vec3(.16,.22,.4)
-export const applyNight = color => color.mul(mix(vec3(1,1,1),nightTint,nightLevel))
+// Low sun tints the water and makes its sparkle stronger.
+export const waterTint = uniform(new T.Color(1,1,1))
+export const glintBoost = uniform(0)
+export const applyNight = color => color.mul(mix(vec3(1,1,1),nightTint,nightLevel)).mul(waterTint)
