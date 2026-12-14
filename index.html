@@ -35,7 +35,6 @@
   <span id="guide"></span>
   <div id="choices"></div>
 </div>
-<button id="operate" hidden>Open door</button>
 <button id="standUp" hidden>Stand up</button>
 <div id="panel" class="glass panel" hidden>
   <div id="sizing" hidden>
@@ -106,10 +105,9 @@ import {readBaseline} from './baseline-scenes.js'
 import {createBaselineSession} from './baseline.js'
 import {createMotion} from './motion.js'
 import {createBuilder} from './builder.js'
-import {createFittingRoom,isWardrobeRecord} from './avatars/fitting.js'
+import {createFittingRoom} from './avatars/fitting.js'
 import {createPlayerAvatar} from './avatars/player.js'
-import {createWheel} from './wheel.js'
-import {getInteractions,getDoorInteractions,applyLightOption} from './interactions.js'
+import {createInteraction} from './interact.js'
 import {createViewpoint} from './viewpoint.js'
 import {createStretch} from './stretch.js'
 import {startFollowZoom,wideDistance} from './gestures.js'
@@ -640,101 +638,22 @@ const openFittingRoom = () => {
   fittingRoom.open()
 }
 
-const wheel = createWheel()
-const doorReach = 2.8
-const doorRay = new T.Raycaster()
-const doorPointer = new T.Vector2()
-
-const seatReach = 1.8
-
-// Distance from the player to the nearest edge of the object.
-const getDistanceToObject = record => {
-  const object = objects.get(record.uid)
-  if (!object) return Infinity
-  const box = new T.Box3().setFromObject(object)
-  const feet = avatar.position
-  const gapX = Math.max(box.min.x-feet.x,0,feet.x-box.max.x)
-  const gapZ = Math.max(box.min.z-feet.z,0,feet.z-box.max.z)
-  return Math.hypot(gapX,gapZ)
-}
-
-const isCloseToObject = record => getDistanceToObject(record) <= seatReach
-
-const openWardrobe = record => {
-  const isClose = isCloseToObject(record)
-  if (!isClose) return toast('Move closer to open the wardrobe')
-  standUp()
-  openFittingRoom()
-}
-
-const getImageUrl = asset => {
-  if (!asset?.thumbnail) return null
-  return new URL(asset.thumbnail,getBase(asset)).href
-}
-
-const pickRecordOption = (record,option) => {
-  const isLight = option.id.startsWith('light')
-  if (isLight) {
-    applyLightOption(record,option.id,lights)
-    save()
-    return
+const interaction = createInteraction({
+  scene,camera,avatar,objects,lights,toast,save,
+  getRecords:() => records,
+  getNight:() => daylight.getNight(),
+  getYaw:() => orbit.yaw,
+  getHouses:() => studio.houses,
+  pickObjectHit:event => builder.pickObjectHit(event),
+  isEnabled:() => !baseline && !building && !seat && !photo.isOpen() && !fittingRoom.isOpen() && activeView !== 'map',
+  actions:{
+    startSeat,
+    openWardrobe:() => {
+      standUp()
+      openFittingRoom()
+    }
   }
-  const stance = option.id === 'sit' ? 'sit' : 'lie'
-  startSeat(record,stance)
-}
-
-const openRecordWheel = record => {
-  const context = {lights,night:daylight.getNight()}
-  const options = getInteractions(record,context)
-  const hasOptions = options.length > 0
-  if (!hasOptions) return
-  const isClose = isCloseToObject(record)
-  const name = record.asset.name
-  if (!isClose) return toast(`Move closer to ${name}`)
-  const initial = record.asset.icon || name.slice(0,1)
-  wheel.open({
-    title:name,
-    image:getImageUrl(record.asset),
-    initial,options,
-    onPick:option => pickRecordOption(record,option)
-  })
-}
-
-const openDoorWheel = entry => {
-  const distance = Math.hypot(entry.x-avatar.position.x,entry.z-avatar.position.z)
-  const isClose = distance <= doorReach
-  const isGarage = entry.port.kind === 'garage'
-  const title = isGarage ? 'Garage door' : 'Door'
-  if (!isClose) return toast(`Move closer to the ${title.toLowerCase()}`)
-  const options = getDoorInteractions(entry)
-  wheel.open({
-    title,hubIcon:'door-open',options,
-    onPick:() => studio.houses.toggleDoor(entry)
-  })
-}
-
-const pickDoorHit = event => {
-  doorPointer.set(event.clientX/innerWidth*2-1,1-event.clientY/innerHeight*2)
-  doorRay.setFromCamera(doorPointer,camera)
-  return studio.houses.pickDoor(doorRay)
-}
-
-// Tapping an object while playing shows what it can do. Objects
-// with nothing to do are ignored. Build mode is the only editor.
-const tryInteract = event => {
-  const isPlaying = !building && !photo.isOpen()
-  if (!isPlaying) return
-  const objectHit = builder.pickObjectHit(event)
-  const doorHit = pickDoorHit(event)
-  const objectDistance = objectHit?.distance ?? Infinity
-  const doorDistance = doorHit?.distance ?? Infinity
-  const isDoorCloser = doorDistance < objectDistance
-  if (isDoorCloser) return openDoorWheel(doorHit.entry)
-  const record = objectHit?.record
-  if (!record) return
-  if (isWardrobeRecord(record)) return openWardrobe(record)
-  openRecordWheel(record)
-}
+})
 
 const handleTap = event => {
   if (baseline) return
@@ -742,7 +661,7 @@ const handleTap = event => {
   const isBuildingWalls = building && $('panel').hidden
   if (isBuildingWalls) return
   if (building) return builder.tap(event)
-  tryInteract(event)
+  interaction.tap(event)
 }
 const cameraDrag = bindOrbit(renderer.domElement,()=>{},handleTap,()=>building)
 addEventListener('keydown',event => {
@@ -760,7 +679,7 @@ addEventListener('keydown',event => {
   const shouldRotate = key === 'r' && building
   if (shouldExit) studio.exit()
   const interact = key==='e' && !building && !event.repeat
-  if (interact) studio.houses.operate()
+  if (interact) interaction.performPrimary()
   if (shouldRotate) builder.rotate(1)
 })
 addEventListener('keyup',event => keys.delete(event.key.toLowerCase()))
@@ -836,7 +755,7 @@ studio = createStudio({
   cancelOrbit:cameraDrag.cancel,startZoom,endZoom,
   setBuilding:value=>{
     if (value) standUp()
-    wheel.close()
+    interaction.hide()
     endZoom()
     stretch.hide()
     building=value
@@ -857,11 +776,17 @@ const movePlayer = (dt,time) => {
   const left = keys.has('a') || keys.has('arrowleft')
   const up = keys.has('w') || keys.has('arrowup')
   const down = keys.has('s') || keys.has('arrowdown')
-  const x = stick.x + Number(right) - Number(left)
-  const z = stick.z + Number(down) - Number(up)
+  let x = stick.x + Number(right) - Number(left)
+  let z = stick.z + Number(down) - Number(up)
+  const isSteering = Math.hypot(x,z) > .05
+  if (isSteering) interaction.cancelWalk()
+  const autoWalk = isSteering || building || seat ? null : interaction.getWalkInput(dt)
+  if (autoWalk) {
+    x = autoWalk.x
+    z = autoWalk.z
+  }
   const speed = Math.min(1,Math.hypot(x,z))
   const moving = !building && speed > .05
-  if (moving) wheel.close()
   if (moving) standUp()
   if (seat) return holdSeat(dt)
   const position = avatar.position
@@ -1001,6 +926,7 @@ const tick = frameTime => {
     studio.aim(focus)
     updateCamera(dt)
   }
+  interaction.update(dt)
   photo.update()
   updateLocator()
   if (needsShadows) {

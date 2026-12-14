@@ -29,9 +29,7 @@ export const createHouses = game => {
   const windows = []
   const steps = []
   const world = game.world
-  const action = document.getElementById('operate')
   let plan = analyze([])
-  let nearest = null
   let inside = null
   let lastMask = ''
   let selected = new Set()
@@ -166,7 +164,6 @@ export const createHouses = game => {
     plan = analyze(state.walls)
     for (const object of game.objects.values()) anchorObject(object)
     lastMask = ''
-    nearest = null
     for (const edge of state.walls) addWall(edge)
     const holes = new Set()
     for (const stair of state.stairs) {
@@ -280,15 +277,6 @@ export const createHouses = game => {
     return room?.y
   }
 
-  const operate = () => {
-    if (!nearest) return
-    const feet = game.avatar.position
-    const isInDoorway = nearest.open && nearest.block.touches(feet.x,feet.z)
-    if (isInDoorway) return game.toast('Step clear to close')
-    nearest.open = !nearest.open
-  }
-  action.onclick = operate
-
   // Doors can be tapped directly. The nearest hit wins.
   const pickDoor = raycaster => {
     const leaves = entries.flatMap(entry => entry.leaves)
@@ -338,11 +326,7 @@ export const createHouses = game => {
       for (const mesh of root.children) mesh.visible = isVisibleOnFloor(mesh)
       for (const roof of roofs) roof.visible = playing ? exterior : preview
     }
-    if (isOverview) {
-      nearest = null
-      action.hidden = true
-      return
-    }
+    if (isOverview) return
     const targetPoint = playing ? player : center
     const cut = inside || mode==='furnish'
     const cutOpenings = new Set()
@@ -371,17 +355,8 @@ export const createHouses = game => {
       const isCut = cutOpenings.has(mesh.userData.openingId)
       mesh.visible = isVisibleOnFloor(mesh) && !isCut
     }
-    nearest = null
-    let closest = 3.6
     for (const entry of entries) {
       const {mesh,info,port} = entry
-      const offset = Math.abs(info.y-player.y)
-      const distance = Math.hypot(player.x-entry.x,player.z-entry.z)
-      const nearby = playing && offset<1.8 && distance<closest
-      if (nearby) {
-        nearest = entry
-        closest = distance
-      }
       const target = entry.open ? 1 : 0
       entry.progress = T.MathUtils.damp(entry.progress,target,11,dt)
       const amount = Math.max(.001,1-entry.progress)
@@ -394,12 +369,6 @@ export const createHouses = game => {
       mesh.visible = wall.visible && !cutOpenings.has(port.id)
       for (const leaf of entry.leaves) leaf.visible = mesh.visible
     }
-    action.hidden = !nearest
-    if (!nearest) return
-    const verb = nearest.open ? 'Close' : 'Open'
-    const kind = nearest.port.kind==='garage' ? 'garage' : 'door'
-    const label = verb+' '+kind
-    if (action.textContent!==label) action.textContent = label
   }
-  return {root,anchorObject,rebuild,highlight,pick,locate,floorAt,operate,pickDoor,toggleDoor,update,solids,floors,windows,getLightWalls,isLightBlocked,isLightOpening}
+  return {root,anchorObject,rebuild,highlight,pick,locate,floorAt,getDoors:() => entries,pickDoor,toggleDoor,update,solids,floors,windows,getLightWalls,isLightBlocked,isLightOpening}
 }
