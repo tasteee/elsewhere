@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {bakeOcclusion,prepareReceiver} from './lighting/occlusion.js'
 import {addOpenOcclusion,sharedUniforms} from './lighting/materials.js'
 import {readBake,writeBake,pruneBakes,packOcclusion,unpackOcclusion} from './bakecache.js'
@@ -13,11 +14,11 @@ import {height} from './landscape.js'
 // Everything runs in short slices so frames keep drawing, and
 // finished bakes are cached by signature (see bakecache.js).
 
-const bakeVersion = 'v2'
+const bakeVersion = 'v3'
 const reach = .55
 const settleMs = 700
 const houseSettleMs = 1500
-const houseEdge = .5
+const houseEdge = .4
 // Hits closer than this are ignored, so ridges in the siding
 // do not shade each other into streaks.
 const nearLimit = .05
@@ -284,13 +285,51 @@ export const createSoftCorners = game => {
     return found
   }
 
-  const getHouseNeighbors = box => {
-    if (!houseRoot) return []
-    const near = box.clone().expandByScalar(reach)
-    return houseRoot.children.filter(part => part.isMesh && near.intersectsBox(getMeshBounds(part)))
+  // Walls are thin boards with hundreds of faces. Baking them
+// gave streaks and cost a lot, so only floors are baked, and
+// each wall counts as a plain box when it blocks light.
+const buildWallBlocker = root => {
+  const boxes = []
+  for (const part of root.children) {
+    if (!part.userData.isWall) continue
+    const bounds = getMeshBounds(part)
+    const size = bounds.getSize(new T.Vector3())
+    const center = bounds.getCenter(new T.Vector3())
+    const box = new T.BoxGeometry(size.x,size.y,size.z)
+    box.translate(center.x,center.y,center.z)
+    boxes.push(box)
   }
+  if (boxes.length === 0) return []
+  const merged = mergeGeometries(boxes)
+  for (const box of boxes) box.dispose()
+  const blocker = new T.Mesh(merged)
+  blocker.updateMatrixWorld(true)
+  return [blocker]
+}
 
-  const bakeObject = object => {
+const getHouseNeighbors = box => {
+  if (!houseRoot) return []
+  const near = box.clone().expandByScalar(reach)
+  const found = []
+  for (const part of houseRoot.children) {
+    const partBounds = getMeshBounds(part)
+    const isNear = near.intersectsBox(partBounds)
+    if (!isNear) continue
+    const isFloor = part.userData.softCorners === true
+    if (isFloor) found.push(part)
+    if (isFloor) continue
+    const size = partBounds.getSize(new T.Vector3())
+    const center = partBounds.getCenter(new T.Vector3())
+    const blockGeometry = new T.BoxGeometry(size.x,size.y,size.z)
+    blockGeometry.translate(center.x,center.y,center.z)
+    const block = new T.Mesh(blockGeometry)
+    block.updateMatrixWorld(true)
+    found.push(block)
+  }
+  return found
+}
+
+const bakeObject = object => {
     const record = object.userData.record
     const neighbors = getNeighborObjects(object)
     const meshes = getReceivers(object)
@@ -402,6 +441,7 @@ export const createSoftCorners = game => {
       signature,
       shouldTessellate:true,
       getMeshes:() => root.children.filter(part => part.isMesh && part.userData.softCorners === true),
+      getNeighbors:() => buildWallBlocker(root),
       makeGround:createGroundPatch,
       getDistance:camera => root.position.distanceTo(camera)+meshes.length*0,
       onDone:() => {
