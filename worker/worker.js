@@ -27,7 +27,7 @@ const MAX_SAVE_BYTES = 1_000_000; // 1 MB of JSON per player save
 function corsHeaders(request) {
   const origin = request.headers.get("Origin") || "";
   const headers = {
-    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Authorization, Content-Type",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
@@ -297,9 +297,22 @@ async function ensureIslandTable(env) {
        updated_at TEXT NOT NULL
      )`
   ).run();
+  await addVisibilityColumn(env);
   await env.DB.prepare(
     "CREATE INDEX IF NOT EXISTS islands_by_owner ON islands (owner_sub, updated_at DESC)"
   ).run();
+}
+
+// Tables made before visibility existed get the column here.
+async function addVisibilityColumn(env) {
+  const columns = await env.DB.prepare("PRAGMA table_info(islands)").all();
+  if (columns.results.some((column) => column.name === "visibility")) return;
+  try {
+    await env.DB.prepare("ALTER TABLE islands ADD COLUMN visibility TEXT NOT NULL DEFAULT 'private'").run();
+  } catch (error) {
+    // Another request added it first.
+    if (!String(error.message).includes("duplicate column")) throw error;
+  }
 }
 
 function cleanIslandName(value) {
@@ -311,6 +324,7 @@ function describeIsland(row, hasSave) {
   return {
     id: row.id,
     name: row.name,
+    visibility: row.visibility === "public" ? "public" : "private",
     revision: row.revision,
     hasSave,
     createdAt: row.created_at,
@@ -345,7 +359,7 @@ async function handleIslands(request, env, user, url) {
   if (islandId === null && method === "GET") {
     await moveLegacySaveIntoIsland(env, user.sub);
     const rows = await env.DB.prepare(
-      `SELECT id, name, revision, save_json IS NOT NULL AS has_save, created_at, updated_at
+      `SELECT id, name, visibility, revision, save_json IS NOT NULL AS has_save, created_at, updated_at
        FROM islands WHERE owner_sub = ? ORDER BY updated_at DESC`
     )
       .bind(user.sub)
@@ -391,6 +405,28 @@ async function handleIslands(request, env, user, url) {
     return json(request, { island: { ...describeIsland(row, row.save_json !== null), save } });
   }
 
+  // Name and visibility change on their own: the save revision stays put, so
+  // a rename never collides with an autosave.
+  if (method === "PATCH") {
+    const body = await request.json().catch(() => null);
+    if (!body) return json(request, { error: "Body must be JSON" }, 400);
+    const hasName = body.name !== undefined;
+    const hasVisibility = body.visibility !== undefined;
+    if (!hasName && !hasVisibility) return json(request, { error: "Nothing to change" }, 400);
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    const isBadName = hasName && (name.length === 0 || name.length > MAX_ISLAND_NAME_LENGTH);
+    if (isBadName) return json(request, { error: "Invalid island name" }, 400);
+    const isBadVisibility = hasVisibility && !["private", "public"].includes(body.visibility);
+    if (isBadVisibility) return json(request, { error: "Invalid visibility" }, 400);
+    await env.DB.prepare(
+      `UPDATE islands SET name = COALESCE(?, name), visibility = COALESCE(?, visibility)
+       WHERE id = ? AND owner_sub = ?`
+    )
+      .bind(hasName ? name : null, body.visibility ?? null, islandId, user.sub)
+      .run();
+    return json(request, { ok: true });
+  }
+
   if (method === "PUT") {
     const text = await request.text();
     if (text.length > MAX_SAVE_BYTES) return json(request, { error: "Save is too large" }, 413);
@@ -405,10 +441,11 @@ async function handleIslands(request, env, user, url) {
     const isStale = body.revision !== row.revision;
     if (isStale) return json(request, { error: "Island changed elsewhere", revision: row.revision }, 409);
     const now = new Date().toISOString();
-    const name = body.name === undefined ? row.name : cleanIslandName(body.name);
+    // Null keeps the stored name, even if a rename landed since `row` was read.
+    const name = body.name === undefined ? null : cleanIslandName(body.name);
     const revision = row.revision + 1;
     const result = await env.DB.prepare(
-      `UPDATE islands SET save_json = ?, name = ?, revision = ?, updated_at = ?
+      `UPDATE islands SET save_json = ?, name = COALESCE(?, name), revision = ?, updated_at = ?
        WHERE id = ? AND owner_sub = ? AND revision = ?`
     )
       .bind(JSON.stringify(body.save), name, revision, now, islandId, user.sub, row.revision)
