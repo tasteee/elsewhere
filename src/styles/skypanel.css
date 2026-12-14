@@ -28,6 +28,7 @@
   color:var(--text-secondary);font-size:var(--font-size-xs)
 }
 .sky-slider {grid-column:1 / -1;width:100%;accent-color:var(--accent-primary)}
+.sky-panel z-slider::part(value) {display:none}
 .editing .sky-panel {display:none!important}
 .sky-panel {max-height:calc(100dvh - 90px);overflow:auto}
 .sky-panel details {padding:7px;border-top:1px solid var(--border-default)}

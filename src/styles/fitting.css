@@ -212,6 +212,7 @@
 }
 .fitting-range z-slider {width:100%;min-width:0;touch-action:none}
 .fitting-range z-slider::part(control) {min-height:var(--control-height-sm);touch-action:none}
+.fitting-range z-slider::part(value) {display:none}
 .fitting-range-value {
   position:absolute;right:var(--space-3);margin-top:-32px;
   color:var(--text-inverse);background:var(--surface-inverse);

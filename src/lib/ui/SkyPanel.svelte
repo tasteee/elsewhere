@@ -64,9 +64,11 @@
     moodStatus = ''
   }
 
-  const readSliderValue = (event: Event): number => {
+  const readSliderValue = (event: Event, decimals = 2): number => {
     const target = event.currentTarget as HTMLElement & { value?: number | string }
-    return Number(target.value ?? 0)
+    const num = Number(target.value ?? 0)
+    const factor = 10 ** decimals
+    return Math.round(num * factor) / factor
   }
 
   const readInputValue = (event: Event): string => {
@@ -291,7 +293,7 @@
           max={359}
           step={1}
           value={atmosphereState.windDirection}
-          oninput={(e: Event) => atmosphereState.setWindDirection(readSliderValue(e))}
+          oninput={(e: Event) => atmosphereState.setWindDirection(readSliderValue(e, 0))}
         ></z-slider>
       </div>
 
