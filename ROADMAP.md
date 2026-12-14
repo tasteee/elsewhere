@@ -125,10 +125,10 @@ Lessons so far:
 
 ### Phase 5: Time of day and atmosphere
 
-- [ ] Atmosphere state: time, cycle speed, mode (cycle, fixed, game).
-- [ ] Keyframes by sun height: night, twilight, golden, day.
-- [ ] Sky dome: gradient, sun disk and halo, horizon glow, moon, stars.
-- [ ] One shadow-casting sky light that hands off from sun to moon.
+- [~] Atmosphere state: time and cycle on/off are in (`atmosphere.js`, Auto button). Cycle speed is fixed at 5 minutes per day, no game mode yet.
+- [x] Keyframes by sun height: night, twilight, golden, day.
+- [x] Sky dome: gradient, sun disk and halo, horizon glow, moon, stars.
+- [x] One shadow-casting sky light that hands off from sun to moon.
 - [ ] Camera-following shadow map with texel snapping.
 - [ ] Height fog with warm tint toward the sun.
 - [ ] Ocean and pond read sky colors, sun and moon glints, fog.

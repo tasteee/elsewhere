@@ -1,0 +1,201 @@
+import * as T from 'three/webgpu'
+import {
+  uniform,vec3,vec4,float,dot,normalize,positionLocal,smoothstep,mix,pow,max,
+  floor,fract,sin,step,clamp
+} from 'three/tsl'
+import {toSceneColor} from './lighting/display.js'
+import {nightLevel} from './lighting/display.js'
+
+// Time of day and the sky.
+//
+// The sun's height sets everything: sky, fog, light color. Key
+// colors are listed by sun height, and the game blends between
+// the two nearest. Noon matches the look the island always had.
+//
+// One directional light does both jobs. By day it is the sun;
+// once the sun is below the horizon it becomes the moon, at the
+// opposite side of the sky. Both are dark at the handoff, so
+// the swap is invisible.
+
+const storageKey = 'elsewhere-time'
+const noonHeight = .78
+const noonAzimuth = Math.atan2(32,-79)
+const lightDistance = 120
+
+const keyframes = [
+  {height:-.5,sky:'#0a1230',horizon:'#18244d',fog:'#101c35',light:'#8aa3e0',hemiSky:'#2d3d6e',hemiGround:'#1b2644',hemi:.5},
+  {height:-.08,sky:'#27346a',horizon:'#7a5a8a',fog:'#4a4a78',light:'#ff9a5c',hemiSky:'#7f87b8',hemiGround:'#3d3f63',hemi:.75},
+  {height:.08,sky:'#5d8fd0',horizon:'#ffb27a',fog:'#d8b894',light:'#ffc88f',hemiSky:'#ffdcb8',hemiGround:'#8f7f72',hemi:1.2},
+  {height:.3,sky:'#7ec6e6',horizon:'#cfe6d8',fog:'#c4e0d6',light:'#fff0d4',hemiSky:'#fff3e2',hemiGround:'#9cb5ba',hemi:1.5},
+  {height:1,sky:'#86cfe6',horizon:'#a8dfe1',fog:'#a8dfe1',light:'#fff4db',hemiSky:'#fff9eb',hemiGround:'#9cb5ba',hemi:1.6}
+]
+
+const colorKeys = ['sky','horizon','fog','light','hemiSky','hemiGround']
+const sunPower = 2.3
+const moonPower = .45
+
+const readTime = () => {
+  try {
+    const saved = Number(localStorage.getItem(storageKey))
+    const isValid = localStorage.getItem(storageKey) !== null && saved >= 0 && saved < 24
+    return isValid ? saved : 12
+  } catch {
+    return 12
+  }
+}
+
+const getSunHeight = hours => {
+  const angle = (hours-6)/24*Math.PI*2
+  return Math.sin(angle)*noonHeight
+}
+
+const getSunDirection = (hours,target) => {
+  const angle = (hours-6)/24*Math.PI*2
+  const sunY = Math.sin(angle)*noonHeight
+  const flat = Math.sqrt(1-sunY*sunY)
+  const azimuth = noonAzimuth-Math.cos(angle)*Math.PI*.5
+  return target.set(Math.cos(azimuth)*flat,sunY,Math.sin(azimuth)*flat)
+}
+
+const blendKeyframes = (height,output) => {
+  const first = keyframes[0]
+  const last = keyframes[keyframes.length-1]
+  const isBelow = height <= first.height
+  const isAbove = height >= last.height
+  const lowerIndex = keyframes.findIndex((frame,index) => keyframes[index+1] && height < keyframes[index+1].height)
+  const lower = isBelow ? first : isAbove ? last : keyframes[lowerIndex]
+  const upper = isBelow ? first : isAbove ? last : keyframes[lowerIndex+1]
+  const span = upper.height-lower.height
+  const share = span === 0 ? 0 : (height-lower.height)/span
+  const smooth = share*share*(3-2*share)
+
+  for (const key of colorKeys) output[key].set(lower[key]).lerp(new T.Color(upper[key]),smooth)
+  output.hemi = lower.hemi+(upper.hemi-lower.hemi)*smooth
+}
+
+const createState = () => {
+  const state = {hemi:1}
+  for (const key of colorKeys) state[key] = new T.Color()
+  return state
+}
+
+// ---- sky dome -------------------------------------------------------
+
+const createDome = () => {
+  const uniforms = {
+    sky:uniform(new T.Color()),
+    horizon:uniform(new T.Color()),
+    sunDirection:uniform(new T.Vector3(0,1,0)),
+    sunColor:uniform(new T.Color()),
+    night:uniform(0)
+  }
+
+  const direction = normalize(positionLocal)
+  const height = direction.y
+  const upShare = pow(max(height,float(0)),float(.5))
+  const base = mix(uniforms.horizon,uniforms.sky,upShare)
+
+  const towardSun = dot(direction,uniforms.sunDirection)
+  const sunDisk = smoothstep(float(.9993),float(.9997),towardSun)
+  const sunHalo = pow(max(towardSun,float(0)),float(48)).mul(.55)
+  const horizonGlow = pow(max(towardSun,float(0)),float(6)).mul(float(1).sub(upShare)).mul(.5)
+  const sunLight = uniforms.sunColor.mul(sunDisk.mul(2).add(sunHalo).add(horizonGlow))
+
+  const towardMoon = dot(direction,uniforms.sunDirection.negate())
+  const moonDisk = smoothstep(float(.9994),float(.9997),towardMoon)
+  const moonLight = vec3(.82,.88,1).mul(moonDisk.mul(uniforms.night).mul(1.4))
+
+  const cell = floor(direction.mul(70))
+  const seed = fract(sin(dot(cell,vec3(12.9898,78.233,45.164))).mul(43758.5453))
+  const isStar = step(float(.9965),seed)
+  const starLight = vec3(1,1,1).mul(isStar).mul(uniforms.night).mul(smoothstep(float(.05),float(.3),height)).mul(.9)
+
+  const screenColor = base.add(sunLight).add(moonLight).add(starLight)
+  const material = new T.MeshBasicNodeMaterial({side:T.BackSide,depthWrite:false,fog:false})
+  material.colorNode = vec4(toSceneColor(clamp(screenColor,float(0),float(1))),1)
+  const mesh = new T.Mesh(new T.SphereGeometry(900,32,16),material)
+  mesh.renderOrder = -10
+  mesh.frustumCulled = false
+  return {mesh,uniforms}
+}
+
+// ---- atmosphere ------------------------------------------------------
+
+export const createAtmosphere = world => {
+  const dome = createDome()
+  const state = createState()
+  const direction = new T.Vector3()
+  let hours = readTime()
+  let isCycling = false
+  let night = 0
+  const secondsPerDay = 300
+
+  world.scene.add(dome.mesh)
+
+  const apply = () => {
+    const sunHeight = getSunHeight(hours)
+    const normalizedHeight = sunHeight/noonHeight
+    blendKeyframes(normalizedHeight,state)
+    getSunDirection(hours,direction)
+
+    const isSun = sunHeight >= 0
+    const lightDirection = isSun ? direction.clone() : direction.clone().negate()
+    const lightHeight = Math.abs(sunHeight)
+    const lightShare = smoothstepNumber(0,.12,lightHeight)
+    const power = isSun ? sunPower : moonPower
+
+    world.sun.position.copy(lightDirection).multiplyScalar(lightDistance)
+    world.sun.color.copy(state.light)
+    world.sun.intensity = power*lightShare
+    world.hemi.color.copy(state.hemiSky)
+    world.hemi.groundColor.copy(state.hemiGround)
+    world.hemi.intensity = state.hemi
+    world.scene.fog.color.copy(state.fog)
+    const hasBackground = world.scene.background !== null
+    if (hasBackground) world.scene.background.copy(state.horizon)
+
+    night = 1-smoothstepNumber(-.12,.12,sunHeight)
+    nightLevel.value = night
+    dome.uniforms.sky.value.copy(state.sky)
+    dome.uniforms.horizon.value.copy(state.horizon)
+    dome.uniforms.sunDirection.value.copy(direction)
+    dome.uniforms.sunColor.value.copy(state.light)
+    dome.uniforms.night.value = night
+  }
+
+  const setTime = value => {
+    hours = ((value%24)+24)%24
+    apply()
+    try {
+      localStorage.setItem(storageKey,String(hours))
+    } catch {
+      // Storage is optional for the clock.
+    }
+  }
+
+  const update = dt => {
+    dome.mesh.position.copy(world.camera.position)
+    if (!isCycling) return
+    hours = (hours+dt*24/secondsPerDay)%24
+    apply()
+  }
+
+  const setCycling = value => { isCycling = value }
+  const toggleCycling = () => {
+    isCycling = !isCycling
+    if (!isCycling) setTime(hours)
+    return isCycling
+  }
+
+  const getTime = () => hours
+  const getNight = () => night
+  const getSky = () => state.horizon
+
+  apply()
+  return {update,setTime,getTime,getNight,getSky,setCycling,toggleCycling}
+}
+
+const smoothstepNumber = (low,high,value) => {
+  const share = T.MathUtils.clamp((value-low)/(high-low),0,1)
+  return share*share*(3-2*share)
+}
