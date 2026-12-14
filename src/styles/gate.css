@@ -1,0 +1,122 @@
+.gate {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 26rem);
+  justify-content: center;
+  align-content: center;
+  padding: var(--space-4);
+  overflow-y: auto;
+  background: var(--surface-page);
+  color: var(--text-primary);
+  font: var(--font-size-sm) var(--font-sans);
+}
+
+.gate-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-6);
+  background: var(--surface-default);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+}
+
+.gate-title {
+  margin: 0;
+  font-size: var(--font-size-3xl);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+}
+
+.gate-heading {
+  margin: var(--space-2) 0 0;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+}
+
+.gate-copy,
+.gate-fine {
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: var(--line-height-relaxed);
+}
+
+.gate-fine {
+  font-size: var(--font-size-xs);
+  color: var(--text-tertiary);
+}
+
+.gate-problem {
+  margin: 0;
+  color: var(--status-danger);
+}
+
+.gate-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.gate-islands {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gate-island {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+}
+
+.gate-island-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.gate-island-text strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gate-island-text span {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-xs);
+}
+
+.gate-island-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-1);
+}
+
+.gate-create {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.gate-create z-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.gate-local {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: flex-start;
+  color: var(--text-secondary);
+}

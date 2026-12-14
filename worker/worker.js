@@ -27,7 +27,7 @@ const MAX_SAVE_BYTES = 1_000_000; // 1 MB of JSON per player save
 function corsHeaders(request) {
   const origin = request.headers.get("Origin") || "";
   const headers = {
-    "Access-Control-Allow-Methods": "GET, PUT, DELETE, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Authorization, Content-Type",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
@@ -277,6 +277,157 @@ async function ensureTable(env) {
   ).run();
 }
 
+// ---- Islands: many saves per player --------------------------------------
+// Each island is one row. `revision` goes up by one on every save, and a
+// save that arrives with an old revision is refused with 409 so one device
+// never silently overwrites another.
+
+const MAX_ISLANDS_PER_PLAYER = 12;
+const MAX_ISLAND_NAME_LENGTH = 40;
+
+async function ensureIslandTable(env) {
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS islands (
+       id TEXT PRIMARY KEY,
+       owner_sub TEXT NOT NULL,
+       name TEXT NOT NULL,
+       save_json TEXT,
+       revision INTEGER NOT NULL DEFAULT 0,
+       created_at TEXT NOT NULL,
+       updated_at TEXT NOT NULL
+     )`
+  ).run();
+  await env.DB.prepare(
+    "CREATE INDEX IF NOT EXISTS islands_by_owner ON islands (owner_sub, updated_at DESC)"
+  ).run();
+}
+
+function cleanIslandName(value) {
+  const name = String(value ?? "").trim().slice(0, MAX_ISLAND_NAME_LENGTH);
+  return name || "Untitled island";
+}
+
+function describeIsland(row, hasSave) {
+  return {
+    id: row.id,
+    name: row.name,
+    revision: row.revision,
+    hasSave,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+// The old single save becomes the player's first island, once.
+async function moveLegacySaveIntoIsland(env, sub) {
+  const legacy = await env.DB.prepare(
+    "SELECT save_json, created_at, updated_at FROM player_saves WHERE google_sub = ?"
+  )
+    .bind(sub)
+    .first();
+  if (!legacy) return;
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO islands (id, owner_sub, name, save_json, revision, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 1, ?, ?)`
+    ).bind(crypto.randomUUID(), sub, "My island", legacy.save_json, legacy.created_at, legacy.updated_at),
+    env.DB.prepare("DELETE FROM player_saves WHERE google_sub = ?").bind(sub),
+  ]);
+}
+
+async function handleIslands(request, env, user, url) {
+  await ensureTable(env);
+  await ensureIslandTable(env);
+  const parts = url.pathname.split("/").filter(Boolean);
+  const islandId = parts[1] ?? null;
+  const method = request.method;
+
+  if (islandId === null && method === "GET") {
+    await moveLegacySaveIntoIsland(env, user.sub);
+    const rows = await env.DB.prepare(
+      `SELECT id, name, revision, save_json IS NOT NULL AS has_save, created_at, updated_at
+       FROM islands WHERE owner_sub = ? ORDER BY updated_at DESC`
+    )
+      .bind(user.sub)
+      .all();
+    const islands = rows.results.map((row) => describeIsland(row, row.has_save === 1));
+    return json(request, { islands });
+  }
+
+  if (islandId === null && method === "POST") {
+    const body = await request.json().catch(() => ({}));
+    const count = await env.DB.prepare("SELECT COUNT(*) AS total FROM islands WHERE owner_sub = ?")
+      .bind(user.sub)
+      .first();
+    if (count.total >= MAX_ISLANDS_PER_PLAYER) {
+      return json(request, { error: "Island limit reached" }, 409);
+    }
+    const saveText = body.save === undefined ? null : JSON.stringify(body.save);
+    if (saveText !== null && saveText.length > MAX_SAVE_BYTES) {
+      return json(request, { error: "Save is too large" }, 413);
+    }
+    const now = new Date().toISOString();
+    const id = crypto.randomUUID();
+    const revision = saveText === null ? 0 : 1;
+    const name = cleanIslandName(body.name);
+    await env.DB.prepare(
+      `INSERT INTO islands (id, owner_sub, name, save_json, revision, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    )
+      .bind(id, user.sub, name, saveText, revision, now, now)
+      .run();
+    return json(request, { island: describeIsland({ id, name, revision, created_at: now, updated_at: now }, saveText !== null) }, 201);
+  }
+
+  if (islandId === null) return json(request, { error: "Method not allowed" }, 405);
+
+  const row = await env.DB.prepare("SELECT * FROM islands WHERE id = ? AND owner_sub = ?")
+    .bind(islandId, user.sub)
+    .first();
+  if (!row) return json(request, { error: "Island not found" }, 404);
+
+  if (method === "GET") {
+    const save = row.save_json === null ? null : JSON.parse(row.save_json);
+    return json(request, { island: { ...describeIsland(row, row.save_json !== null), save } });
+  }
+
+  if (method === "PUT") {
+    const text = await request.text();
+    if (text.length > MAX_SAVE_BYTES) return json(request, { error: "Save is too large" }, 413);
+    let body;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      return json(request, { error: "Body must be JSON" }, 400);
+    }
+    const hasSave = body && typeof body.save === "object" && body.save !== null;
+    if (!hasSave) return json(request, { error: "Body must include { \"save\": { ... } }" }, 400);
+    const isStale = body.revision !== row.revision;
+    if (isStale) return json(request, { error: "Island changed elsewhere", revision: row.revision }, 409);
+    const now = new Date().toISOString();
+    const name = body.name === undefined ? row.name : cleanIslandName(body.name);
+    const revision = row.revision + 1;
+    const result = await env.DB.prepare(
+      `UPDATE islands SET save_json = ?, name = ?, revision = ?, updated_at = ?
+       WHERE id = ? AND owner_sub = ? AND revision = ?`
+    )
+      .bind(JSON.stringify(body.save), name, revision, now, islandId, user.sub, row.revision)
+      .run();
+    const wasApplied = result.meta.changes > 0;
+    if (!wasApplied) return json(request, { error: "Island changed elsewhere" }, 409);
+    return json(request, { ok: true, revision, updatedAt: now });
+  }
+
+  if (method === "DELETE") {
+    await env.DB.prepare("DELETE FROM islands WHERE id = ? AND owner_sub = ?")
+      .bind(islandId, user.sub)
+      .run();
+    return json(request, { ok: true });
+  }
+
+  return json(request, { error: "Method not allowed" }, 405);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -321,6 +472,10 @@ export default {
         name: user.name || null,
         picture: user.picture || null,
       });
+    }
+
+    if (url.pathname === "/islands" || url.pathname.startsWith("/islands/")) {
+      return handleIslands(request, env, user, url);
     }
 
     if (url.pathname === "/save") {

@@ -17,12 +17,13 @@
     createToonPalette,
     createUid,
     getAssetBase,
-    readSavedIsland,
     starterAssets
   } from '../engine/islandData'
   import { createSeatingController } from '../engine/seating'
   import { gameState, type CameraView, type InteractOption } from '../state/game.svelte'
   import { atmosphereState } from '../state/atmosphere.svelte'
+  import { sessionState } from '../state/session.svelte'
+  import { saveIslandRecords } from '../state/islandSync'
   import {
     editorState,
     type CatalogFinish,
@@ -72,7 +73,7 @@
   const { renderer, scene, size, renderStage } = useThrelte()
 
   const initialBaselineChoice = untrack(() => baselineChoice)
-  const saved = initialBaselineChoice ? null : readSavedIsland()
+  const saved = initialBaselineChoice ? null : sessionState.openingRecords
   const baseline = initialBaselineChoice
     ? { ...initialBaselineChoice, ...initialBaselineChoice.buildScene() }
     : null
@@ -246,11 +247,7 @@
     const save = () => {
       needsShadows = true
       if (baseline) return
-      try {
-        localStorage.setItem('elsewhere-v1', JSON.stringify(records))
-      } catch {
-        toast('Storage full · changes unsaved')
-      }
+      saveIslandRecords(records, sessionState.playMode === 'guest')
     }
 
     const add = async (record: any) => {
