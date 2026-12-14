@@ -19,7 +19,7 @@
   <z-button id="photo" kind="ghost">Photo</z-button>
   <z-button id="build">Build</z-button>
 </div>
-<div id="hint" class="hint">WASD to walk · Space to jump · Click objects to use them</div><div id="toast" class="toast"></div><button id="jump" aria-label="Jump"><svg viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M16 24V5M7 14l9-9 9 9M6 28h20"/></svg><span id="jumpLabel">Jump</span></button>
+<div id="hint" class="hint">WASD to walk · Space to jump · Click objects to use them</div><div id="toast" class="toast"></div><button id="jump" aria-label="Jump"><span class="jump-icons" aria-hidden="true"><svg class="jump-icon" viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M16 24V5M7 14l9-9 9 9M6 28h20"/></svg><svg class="stand-icon" viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="6" r="2.5"/><path d="M16 11v8m-6-4 6-4 6 4m-6 4-4 8m4-8 4 8"/></svg></span><span id="jumpLabel">Jump</span></button>
 <div id="studioBar" hidden>
   <div class="pills">
     <z-button id="structure">Build</z-button><z-button id="decor" kind="ghost">Furnish</z-button>
@@ -35,7 +35,6 @@
   <span id="guide"></span>
   <div id="choices"></div>
 </div>
-<button id="standUp" hidden>Stand up</button>
 <div id="panel" class="glass panel" hidden>
   <div id="sizing" hidden>
     <button id="backItem" class="back-button" aria-label="Back to models">
@@ -43,9 +42,14 @@
     </button>
     <div class="selection-title">
       <strong id="objectName"></strong>
-      <small id="status"></small>
+      <small id="status" hidden></small>
     </div>
     <z-button id="lightMode" kind="soft" hidden>Light</z-button>
+    <div class="placement-actions">
+      <button id="moveItem" aria-pressed="false">Move</button>
+      <button id="rotateItem">Rotate</button>
+      <button id="inspectItem" aria-expanded="false" aria-controls="status">Inspect</button>
+    </div>
     <button id="undoItem" disabled>Undo</button>
     <button id="duplicateItem">Duplicate</button>
     <z-button id="remove" kind="soft" tone="danger">Delete</z-button>
@@ -352,7 +356,15 @@ for (const part of [...avatar.children]) {
 }
 waist.add(fallbackVisual)
 avatar.add(waist)
-const playerAvatar = createPlayerAvatar({waist,fallback:fallbackVisual,toast})
+const fallbackHead = new T.Group()
+fallbackHead.position.y = .7
+const headParts = fallbackVisual.children.slice(1,5)
+for (const part of headParts) {
+  part.position.y -= fallbackHead.position.y
+  fallbackHead.add(part)
+}
+fallbackVisual.add(fallbackHead)
+const playerAvatar = createPlayerAvatar({waist,fallback:fallbackVisual,fallbackHead,toast})
 // Baseline runs keep the deterministic procedural player.
 if (!baseline) playerAvatar.start()
 const placeBaselinePlayer = share => {
@@ -366,112 +378,209 @@ const placeBaselinePlayer = share => {
 if (baseline) placeBaselinePlayer(0)
 const motion = createMotion(avatar.position)
 
-// Sitting or lying on furniture. While seated the player is held in
-// place and any movement or jump stands them back up.
 let seat = null
-const standUpButton = $('standUp')
+let exitHold = 0
 const lieAngle = -Math.PI/2
-
-// The bed's long side is where a body lies. The taller end is the
-// headboard, so the head goes there. Returns a unit vector in the
-// furniture's own frame.
-const getHeadDirection = object => {
-  const savedYaw = object.rotation.y
-  object.rotation.y = 0
-  object.updateMatrixWorld(true)
-  const flat = new T.Box3().setFromObject(object)
-  const size = flat.getSize(new T.Vector3())
-  const isLongOnX = size.x > size.z
-  const axis = isLongOnX ? 'x' : 'z'
-  const quarter = (isLongOnX ? size.x : size.z)/4
-  const low = flat.min[axis]+quarter
-  const high = flat.max[axis]-quarter
-  let lowTop = flat.min.y
-  let highTop = flat.min.y
-  const point = new T.Vector3()
-  object.traverse(part => {
-    if (!part.isMesh) return
-    const positions = part.geometry.attributes.position
-    for (let index = 0; index < positions.count; index += 4) {
-      point.fromBufferAttribute(positions,index).applyMatrix4(part.matrixWorld)
-      if (point[axis] < low) lowTop = Math.max(lowTop,point.y)
-      if (point[axis] > high) highTop = Math.max(highTop,point.y)
-    }
-  })
-  object.rotation.y = savedYaw
-  object.updateMatrixWorld(true)
-  const sign = highTop > lowTop+.05 ? 1 : -1
-  const x = isLongOnX ? sign : 0
-  const z = isLongOnX ? 0 : sign
-  return new T.Vector2(x,z)
-}
-
-const startSeat = (record,stance) => {
-  const object = objects.get(record.uid)
-  if (!object) return
-  const box = new T.Box3().setFromObject(object)
-  const size = box.getSize(new T.Vector3())
-  const center = box.getCenter(new T.Vector3())
-  const isLying = stance === 'lie'
-  const heightShare = isLying ? .45 : .5
-  const surfaceRise = T.MathUtils.clamp(size.y*heightShare,.45,.9)
-  const yaw = object.rotation.y
-  const forwardX = Math.sin(yaw)
-  const forwardZ = Math.cos(yaw)
-  const halfDepth = (Math.abs(forwardX)*size.x+Math.abs(forwardZ)*size.z)/2
-  const exitDistance = halfDepth+.8
-  // The player stays at floor level so rooms still know they are
-  // inside. Only the body is lowered onto the seat.
-  const bodyDrop = isLying ? surfaceRise+.27-1.05 : surfaceRise-1
-  let seatYaw = yaw
-  let seatX = center.x
-  let seatZ = center.z
-  if (isLying) {
-    const head = getHeadDirection(object)
-    const worldX = head.x*Math.cos(yaw)+head.y*Math.sin(yaw)
-    const worldZ = -head.x*Math.sin(yaw)+head.y*Math.cos(yaw)
-    seatYaw = Math.atan2(-worldX,-worldZ)
-    seatX = center.x-worldX*.2
-    seatZ = center.z-worldZ*.2
-  }
-  seat = {
-    stance,yaw:seatYaw,
-    x:seatX,z:seatZ,y:box.min.y,bodyDrop,
-    floor:box.min.y,
-    exitX:center.x+forwardX*exitDistance,
-    exitZ:center.z+forwardZ*exitDistance
-  }
-  avatar.position.set(seat.x,seat.y,seat.z)
-  avatar.rotation.y = seatYaw
-  playerAvatar.setStance(stance)
-  standUpButton.hidden = false
-}
-
-const standUp = () => {
-  if (!seat) return
-  avatar.position.set(seat.exitX,seat.floor+.02,seat.exitZ)
-  avatar.rotation.y = seat.yaw
-  waist.rotation.x = 0
-  waist.position.y = 1.05
-  seat = null
-  playerAvatar.setStance('stand')
-  standUpButton.hidden = true
-}
-standUpButton.onclick = standUp
-
-const holdSeat = dt => {
-  const isLying = seat.stance === 'lie'
-  avatar.position.set(seat.x,seat.y,seat.z)
-  waist.rotation.x = isLying ? lieAngle : 0
-  waist.position.y = 1.05+seat.bodyDrop
-  waist.scale.y = 1
-  eyeHeight += (avatar.position.y-eyeHeight)*(1-Math.exp(-dt*12))
-  focus.set(avatar.position.x,eyeHeight+.65,avatar.position.z)
-}
 const jumpButton = $('jump')
 const jumpLabel = $('jumpLabel')
+const seatPathStep = new T.Vector3()
 
-const animateJump = (grounded,stride) => {
+const setJumpLabel = (label,isReady = false) => {
+  if (jumpLabel.textContent === label) return
+  jumpLabel.textContent = label
+  jumpButton.classList.toggle('ready',isReady)
+  jumpButton.classList.toggle('isEngaged',label === 'Stand up')
+  jumpButton.setAttribute('aria-label',label)
+}
+
+const getSeatSlots = (object,box,count,stance) => {
+  const authored = object.userData.record.asset.interactionSlots
+  const accepted = authored?.filter(slot => (slot.stance ?? 'sit') === stance)
+  if (accepted?.length) return accepted
+  const center = box.getCenter(new T.Vector3())
+  const size = box.getSize(new T.Vector3())
+  const spacing = size.x/count
+  const isLying = stance === 'lie'
+  const isLongOnX = size.x > size.z
+  const lieYaw = isLongOnX ? -Math.PI/2 : Math.PI
+  if (isLying) {
+    return [{
+      id:'lie',entryOffset:[center.x,box.min.y,box.max.z],entryYaw:0,
+      poseOffset:[center.x,box.min.y,center.z],poseYaw:lieYaw,isOccupied:false
+    }]
+  }
+  return Array.from({length:count},(_,index) => {
+    const x = box.min.x+spacing*(index+.5)
+    return {
+      id:'seat-'+index,entryOffset:[x,box.min.y,box.max.z],entryYaw:0,
+      poseOffset:[x,box.min.y,center.z],poseYaw:0,isOccupied:false
+    }
+  })
+}
+
+const getSeatApproach = (object,box,entry) => {
+  const from = avatar.position
+  const canTravel = (start,end) => {
+    const distance = Math.hypot(end.x-start.x,end.z-start.z)
+    const divisions = Math.max(1,Math.ceil(distance/.24))
+    for (const step of Array.from({length:divisions},(_,index) => index+1)) {
+      seatPathStep.lerpVectors(start,end,step/divisions)
+      const isClear = motion.canStandAt(seatPathStep.x,seatPathStep.z,entry.y)
+      if (!isClear) return false
+    }
+    return true
+  }
+  if (canTravel(from,entry)) return [entry]
+  const margin = .58/object.scale.x
+  const low = box.min.x-margin
+  const high = box.max.x+margin
+  const front = box.max.z+margin
+  const back = box.min.z-margin
+  const localCorners = [[low,front],[high,front],[low,back],[high,back]]
+  const corners = localCorners.map(point => object.localToWorld(new T.Vector3(point[0],box.min.y,point[1])))
+  const routes = [[0],[1],[2,0],[3,1]]
+  let best = null
+  let bestDistance = Infinity
+  for (const indices of routes) {
+    const points = indices.map(index => corners[index])
+    points.push(entry)
+    let previous = from
+    let distance = 0
+    for (const point of points) {
+      const isClear = canTravel(previous,point)
+      distance += isClear ? previous.distanceTo(point) : Infinity
+      previous = point
+    }
+    if (distance >= bestDistance) continue
+    best = points
+    bestDistance = distance
+  }
+  return best
+}
+
+const startSeat = (record,stance,count,box,canLie) => {
+  const object = objects.get(record.uid)
+  if (!object || (!seat && !motion.isOnGround())) return
+  const isLying = stance === 'lie'
+  const size = box.getSize(new T.Vector3()).multiply(object.scale)
+  const heightShare = isLying ? .45 : .5
+  const surfaceRise = T.MathUtils.clamp(size.y*heightShare,.28,.9)
+  const bodyDrop = isLying ? surfaceRise+.27-1.05 : surfaceRise-1
+  const margin = .55/object.scale.x
+  const slots = getSeatSlots(object,box,count,stance)
+  let chosen = null
+  let nearest = Infinity
+  for (const slot of slots) {
+    if (slot.isOccupied) continue
+    const entry = new T.Vector3().fromArray(slot.entryOffset)
+    entry.x += Math.sin(slot.entryYaw)*margin
+    entry.z += Math.cos(slot.entryYaw)*margin
+    object.localToWorld(entry)
+    const distance = avatar.position.distanceToSquared(entry)
+    if (distance >= nearest) continue
+    const position = object.localToWorld(new T.Vector3().fromArray(slot.poseOffset ?? slot.entryOffset))
+    const entryYaw = object.rotation.y+slot.entryYaw
+    const yaw = object.rotation.y+(slot.poseYaw ?? slot.entryYaw)
+    chosen = {entry,entryYaw,position,yaw,id:slot.id}
+    nearest = distance
+  }
+  if (!chosen) return toast('All spots are occupied')
+  const path = seat ? [] : getSeatApproach(object,box,chosen.entry)
+  if (!path) return toast('Clear a path to the seat')
+  seat = {
+    ...chosen,stance,record,canLie,path,bodyDrop,transition:true,age:0,
+    lastGap:Infinity,stall:0,phase:path.length ? 'approach' : 'align',
+    from:avatar.position.clone(),fromYaw:avatar.rotation.y,
+    fromAngle:waist.rotation.x,fromHeight:waist.position.y
+  }
+  if (!path.length) playerAvatar.setStance(stance)
+  setJumpLabel('Stand up')
+}
+
+const standUp = (immediate = false) => {
+  if (!seat) return
+  if (seat.phase === 'exit' && !immediate) return
+  if (seat.phase === 'approach' || immediate) {
+    const shouldReposition = seat.phase !== 'approach'
+    if (shouldReposition) avatar.position.copy(seat.entry)
+    seat = null
+    waist.rotation.x = 0
+    waist.position.y = 1.05
+    playerAvatar.setStance('stand')
+    setJumpLabel('Jump')
+    return
+  }
+  seat.phase = 'exit'
+  seat.transition = true
+  seat.age = 0
+  seat.from.copy(avatar.position)
+  seat.fromYaw = avatar.rotation.y
+  seat.fromHeight = waist.position.y
+  seat.fromAngle = waist.rotation.x
+  playerAvatar.setStance('stand')
+}
+
+const blendYaw = (from,to,share) => {
+  const difference = Math.atan2(Math.sin(to-from),Math.cos(to-from))
+  return from+difference*share
+}
+
+const advanceSeatApproach = (dt,time) => {
+  const next = seat.path[0]
+  const dx = next.x-avatar.position.x
+  const dz = next.z-avatar.position.z
+  const gap = Math.hypot(dx,dz)
+  if (gap < .09) {
+    seat.path.shift()
+    seat.lastGap = Infinity
+    if (seat.path.length) return
+    seat.phase = 'align'
+    seat.from.copy(avatar.position)
+    seat.fromYaw = avatar.rotation.y
+    seat.fromHeight = waist.position.y
+    seat.fromAngle = waist.rotation.x
+    playerAvatar.setStance(seat.stance)
+    return
+  }
+
+  const isStalled = seat.lastGap-gap < dt*.12
+  seat.stall = isStalled ? seat.stall+dt : 0
+  seat.lastGap = gap
+  if (seat.stall > .45) return standUp(true)
+  const angle = Math.atan2(dx,dz)
+  avatar.rotation.y = blendYaw(avatar.rotation.y,angle,1-Math.exp(-dt*16))
+  const pace = Math.min(3,gap/Math.max(dt,.001))
+  motion.advance(dt,dx/gap*pace,dz/gap*pace)
+  playerAvatar.animate(Math.sin(time*12)*.25,0,dt)
+  setJumpLabel('Stand up')
+}
+
+const holdSeat = (dt,time) => {
+  if (seat.phase === 'approach') return advanceSeatApproach(dt,time)
+  const isExiting = seat.phase === 'exit'
+  const isLying = seat.stance === 'lie'
+  const seatAngle = isLying ? lieAngle : 0
+  const endAngle = isExiting ? 0 : seatAngle
+  const endHeight = isExiting ? 1.05 : 1.05+seat.bodyDrop
+  const endPosition = isExiting ? seat.entry : seat.position
+  const endYaw = isExiting ? seat.entryYaw : seat.yaw
+  seat.age += dt
+  const progress = Math.min(1,seat.age/.32)
+  const share = progress*progress*(3-2*progress)
+  avatar.position.lerpVectors(seat.from,endPosition,share)
+  avatar.rotation.y = blendYaw(seat.fromYaw,endYaw,share)
+  waist.rotation.x = T.MathUtils.lerp(seat.fromAngle,endAngle,share)
+  waist.position.y = T.MathUtils.lerp(seat.fromHeight,endHeight,share)
+  waist.scale.y = 1
+  playerAvatar.animate(0,0,dt)
+  seat.transition = progress < 1
+  if (isExiting && !seat.transition) {
+    seat = null
+    setJumpLabel('Jump')
+  }
+}
+
+const animateJump = (grounded,stride,dt) => {
   const pose = motion.getPose()
   const progress = grounded ? 1 : pose.progress
   const tuck = Math.sin(progress*Math.PI)**2
@@ -482,18 +591,14 @@ const animateJump = (grounded,stride) => {
   waist.scale.y = 1-.16*tuck
   legs[0].rotation.x = stride*(1-tuck)-tuck*1.28
   legs[1].rotation.x = -stride*(1-tuck)-tuck*1.28
-  playerAvatar.animate(stride,tuck)
+  playerAvatar.animate(stride,tuck,dt)
   const baseLabel = pose.canFlip ? 'Flip' : 'Jump'
   const label = pose.canBoost ? 'Boost' : baseLabel
   const isReady = pose.canFlip || pose.canBoost
-  const changed = jumpLabel.textContent !== label
-  if (!changed) return
-  jumpLabel.textContent = label
-  jumpButton.classList.toggle('ready',isReady)
-  jumpButton.setAttribute('aria-label',label)
+  setJumpLabel(label,isReady)
 }
 const jump = () => {
-  if (building) return
+  if (building || photo.isOpen() || fittingRoom.isOpen()) return
   if (seat) return standUp()
   motion.jump()
 }
@@ -645,7 +750,10 @@ const interaction = createInteraction({
   getYaw:() => orbit.yaw,
   getHouses:() => studio.houses,
   pickObjectHit:event => builder.pickObjectHit(event),
-  isEnabled:() => !baseline && !building && !seat && !photo.isOpen() && !fittingRoom.isOpen() && activeView !== 'map',
+  isEnabled:() => !baseline && !building && !photo.isOpen() && !fittingRoom.isOpen(),
+  getSeat:() => seat,
+  isPhoto:photo.isOpen,
+  lookAt:playerAvatar.lookAt,
   actions:{
     startSeat,
     openWardrobe:() => {
@@ -754,7 +862,7 @@ studio = createStudio({
   world:[ground,meadow,ocean,pond,shadows.mesh,daylight.dome,fireflies.points,dust.points,embers.points],
   cancelOrbit:cameraDrag.cancel,startZoom,endZoom,
   setBuilding:value=>{
-    if (value) standUp()
+    if (value) standUp(true)
     interaction.hide()
     endZoom()
     stretch.hide()
@@ -778,17 +886,28 @@ const movePlayer = (dt,time) => {
   const down = keys.has('s') || keys.has('arrowdown')
   let x = stick.x + Number(right) - Number(left)
   let z = stick.z + Number(down) - Number(up)
-  const isSteering = Math.hypot(x,z) > .05
+  const deflection = Math.hypot(x,z)
+  const isSteering = deflection > .15
   if (isSteering) interaction.cancelWalk()
-  const autoWalk = isSteering || building || seat ? null : interaction.getWalkInput(dt)
+  if (seat) {
+    const wantsToStand = deflection > .6 && !seat.transition
+    exitHold = wantsToStand ? exitHold+dt : 0
+    if (exitHold >= .2) standUp()
+    const shouldCancelApproach = deflection > .6 && seat.phase === 'approach'
+    if (shouldCancelApproach) standUp(true)
+    if (seat) holdSeat(dt,time)
+    eyeHeight += (avatar.position.y-eyeHeight)*(1-Math.exp(-dt*12))
+    focus.set(avatar.position.x,eyeHeight+.65,avatar.position.z)
+    return
+  }
+  exitHold = 0
+  const autoWalk = isSteering || building ? null : interaction.getWalkInput(dt)
   if (autoWalk) {
     x = autoWalk.x
     z = autoWalk.z
   }
   const speed = Math.min(1,Math.hypot(x,z))
   const moving = !building && speed > .05
-  if (moving) standUp()
-  if (seat) return holdSeat(dt)
   const position = avatar.position
   const angle = Math.atan2(x,z) + orbit.yaw
   const pace = moving ? speed*8 : 0
@@ -799,7 +918,7 @@ const movePlayer = (dt,time) => {
   const level = position.y
   const walk = moving ? Math.sin(time*12)*.45 : 0
   const stride = grounded ? walk : .48
-  animateJump(grounded,stride)
+  animateJump(grounded,stride,dt)
   eyeHeight += (level-eyeHeight)*(1-Math.exp(-dt*12))
   focus.set(position.x,eyeHeight+.65,position.z)
 }
@@ -918,7 +1037,7 @@ const tick = frameTime => {
     const share = baselineSession.getWalkShare(frameTime)
     placeBaselinePlayer(share)
     aimBaselineCamera(share)
-    animateJump(true,share > 0 ? Math.sin(time*12)*.45 : 0)
+    animateJump(true,share > 0 ? Math.sin(time*12)*.45 : 0,dt)
   }
 
   if (!baselineSession && !photo.isOpen()) {

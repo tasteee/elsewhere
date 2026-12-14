@@ -251,7 +251,7 @@ export const createHouses = game => {
     return entries.some(item => item.port.id === wall.port.id && item.open)
   }
 
-  const isLightBlocked = (from,to) => {
+  const isLightBlocked = (from,to,blocksWindows = false) => {
     for (const wall of lightWalls) {
       const start = from[wall.axis]-wall.position
       const finish = to[wall.axis]-wall.position
@@ -263,7 +263,7 @@ export const createHouses = game => {
       if (y < wall.bottom || y > wall.top) continue
       const window = wall.port?.kind === 'window'
       const isPane = window && y > wall.bottom+.83 && y < wall.bottom+2.75
-      if (isPane) continue
+      if (isPane && !blocksWindows) continue
       const isDoor = isLightOpening(wall) && y < wall.bottom+2.7
       if (isDoor) continue
       return true
@@ -279,13 +279,13 @@ export const createHouses = game => {
 
   // Doors can be tapped directly. The nearest hit wins.
   const pickDoor = raycaster => {
-    const leaves = entries.flatMap(entry => entry.leaves)
+    const leaves = entries.flatMap(entry => entry.leaves.length ? entry.leaves : [entry.mesh])
     const visible = leaves.filter(leaf => leaf.visible)
     const hit = raycaster.intersectObjects(visible,false)[0]
     if (!hit) return null
-    const entry = entries.find(item => item.leaves.includes(hit.object))
+    const entry = entries.find(item => item.mesh === hit.object || item.leaves.includes(hit.object))
     if (!entry) return null
-    return {entry,distance:hit.distance}
+    return {entry,distance:hit.distance,point:hit.point}
   }
 
   const toggleDoor = entry => {

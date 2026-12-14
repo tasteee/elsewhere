@@ -1,301 +1,445 @@
 import * as T from 'three/webgpu'
-import {getInteractions,getDoorInteractions,applyLightOption} from './interactions.js'
+import {getLocalBox} from './motion.js'
+import {getInteractableSpec,getDoorSpec,lieFromSeat} from './interactions.js'
 import {createInteractUi} from './interact-ui.js'
+import {createFocusResolver} from './focusResolver.js'
+import {attachRimHighlight} from './fresnelRim.js'
 
-const objectReach = 1.8
-const doorReach = 2.8
-const showRange = 6.5
-const scanRadius = 10
-const scanInterval = .12
-const maxMarkers = 6
-const arriveMargin = .5
-const walkTimeLimit = 8
-const stallLimit = .7
-const markerLift = .35
+const scanInterval = .05
+const noActions = []
+const seatedActions = [lieFromSeat]
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 
-const getEdgeDistance = (box,feet) => {
-  const gapX = Math.max(box.min.x-feet.x,0,feet.x-box.max.x)
-  const gapZ = Math.max(box.min.z-feet.z,0,feet.z-box.max.z)
-  return Math.hypot(gapX,gapZ)
+const createSound = () => {
+  let audio = null
+
+  const unlock = () => {
+    const Audio = window.AudioContext ?? window.webkitAudioContext
+    if (!Audio) return
+    audio ??= new Audio()
+    if (audio.state === 'suspended') audio.resume().catch(() => {})
+  }
+
+  const play = id => {
+    if (audio?.state !== 'running') return
+    const isFocus = id === 'focus'
+    const isFabric = id === 'sit' || id === 'lie'
+    const duration = isFabric ? .11 : .045
+    const gain = audio.createGain()
+    const tone = audio.createOscillator()
+    const filter = audio.createBiquadFilter()
+    const now = audio.currentTime
+    filter.type = isFocus ? 'highpass' : 'lowpass'
+    filter.frequency.value = isFocus ? 650 : isFabric ? 260 : 2200
+    tone.type = isFabric ? 'sine' : 'triangle'
+    tone.frequency.setValueAtTime(isFabric ? 142 : isFocus ? 950 : 510,now)
+    tone.frequency.exponentialRampToValueAtTime(isFabric ? 56 : 210,now+duration)
+    gain.gain.setValueAtTime(isFocus ? .019 : .065,now)
+    gain.gain.exponentialRampToValueAtTime(.001,now+duration)
+    tone.connect(filter).connect(gain).connect(audio.destination)
+    tone.start(now)
+    tone.stop(now+duration)
+  }
+
+  window.addEventListener('pointerdown',unlock,{once:true})
+  window.addEventListener('keydown',unlock,{once:true})
+  return play
 }
 
-const createRing = scene => {
-  const geometry = new T.RingGeometry(.94,1,64)
-  const material = new T.MeshBasicMaterial({
-    color:'#ffffff',transparent:true,opacity:0,depthWrite:false,
-    toneMapped:false,fog:false
-  })
-  const ring = new T.Mesh(geometry,material)
-  ring.rotation.x = -Math.PI/2
-  ring.renderOrder = 6
-  ring.visible = false
-  scene.add(ring)
-  return ring
-}
-
-// Everything about using the world: what is nearby, which thing is
-// in focus, the markers and cards over them, tap-to-walk, and
-// carrying out an action. The game supplies the actions that touch
-// the player (sitting, the wardrobe).
 export const createInteraction = game => {
-  const ring = createRing(game.scene)
+  const resolver = createFocusResolver()
+  const registry = new Map()
+  const decor = new WeakMap()
+  const candidates = []
+  const propsWithRims = new Set()
+  const forward = new T.Vector3()
+  const anchor = new T.Vector3()
+  const feetLocal = new T.Vector3()
+  const approach = new T.Vector3()
+  const eye = new T.Vector3()
+  const nearbyAnchor = new T.Vector3()
   const projected = new T.Vector3()
-  let targets = []
-  let focusKey = null
-  let pinnedKey = null
-  let walk = null
+  const tapPoint = new T.Vector3()
+  const tapRay = new T.Raycaster()
+  const pointer = new T.Vector2()
+  const walkInput = {x:0,z:0}
+  const sound = createSound()
+  const frame = {
+    avatarPosition:game.avatar.position,avatarForward:forward,camera:game.camera,
+    candidates,isBlocked:(from,to) => game.getHouses().isLightBlocked(from,to,true),
+    nowMs:0,forcedTargetId:null
+  }
+  let result = null
+  let active = null
+  let forced = null
+  let walking = null
+  let elapsed = 0
   let scanTimer = 0
-  let ringShare = 0
-  let ringGoal = null
-  let clock = 0
+  let generation = 0
+  let rippleAge = Infinity
 
-  const getContext = () => ({lights:game.lights,night:game.getNight()})
-
-  const describeRecord = record => {
-    const object = game.objects.get(record.uid)
-    if (!object?.visible) return null
-    const options = getInteractions(record,getContext())
-    if (options.length === 0) return null
-    const box = new T.Box3().setFromObject(object)
-    const feet = game.avatar.position
-    const isOtherFloor = Math.abs(box.min.y-feet.y) > 2.2
-    if (isOtherFloor) return null
-    const center = box.getCenter(new T.Vector3())
-    const size = box.getSize(new T.Vector3())
-    return {
-      key:record.uid,kind:'object',record,options,
-      name:record.asset.name,reach:objectReach,
-      center,top:box.max.y,radius:Math.max(size.x,size.z)/2+.3,
-      distance:getEdgeDistance(box,feet),box
-    }
-  }
-
-  const describeDoor = entry => {
-    const feet = game.avatar.position
-    const isOtherFloor = Math.abs(entry.info.y-feet.y) > 1.8
-    if (isOtherFloor) return null
-    const isGarage = entry.port.kind === 'garage'
-    const center = new T.Vector3(entry.x,entry.info.y,entry.z)
-    return {
-      key:`door:${entry.port.id}`,kind:'door',entry,
-      options:getDoorInteractions(entry),
-      name:isGarage ? 'Garage door' : 'Door',reach:doorReach,
-      center,top:entry.info.y+2.3,radius:1.1,
-      distance:Math.hypot(entry.x-feet.x,entry.z-feet.z),box:null
-    }
-  }
-
-  const perform = (target,option) => {
-    pinnedKey = null
-    navigator.vibrate?.(8)
-    scanTimer = 0
-    if (option.id === 'wardrobe') return game.actions.openWardrobe()
-    if (option.id === 'sit') return game.actions.startSeat(target.record,'sit')
-    if (option.id === 'lie') return game.actions.startSeat(target.record,'lie')
-    if (option.id === 'door') return game.getHouses().toggleDoor(target.entry)
-    applyLightOption(target.record,option.id,game.lights)
+  const setLight = (record,schedule) => {
+    game.lights.edit(record,{schedule})
     game.save()
   }
 
-  const chooseFocus = () => {
-    const pinned = targets.find(target => target.key === pinnedKey)
-    const isPinnedValid = pinned && pinned.distance <= pinned.reach+.3
-    if (isPinnedValid) return pinned.key
-    pinnedKey = null
-    const inReach = targets.filter(target => target.distance <= target.reach)
-    const nearest = inReach[0] ?? null
-    const current = inReach.find(target => target.key === focusKey)
-    const isCurrentClose = current && nearest && current.distance <= nearest.distance+.6
-    if (isCurrentClose) return current.key
-    return nearest?.key ?? null
+  const register = (root,spec,record,door,box) => {
+    const anchorOffset = new T.Vector3()
+    if (box) {
+      box.getCenter(anchorOffset)
+      anchorOffset.y = T.MathUtils.lerp(box.min.y,box.max.y,.6)
+    }
+    if (door) {
+      anchorOffset.set(door.x,door.info.y+1.25,door.z)
+      root.worldToLocal(anchorOffset)
+    }
+    const target = {
+      root,id:spec.id,spec,record,door,box,anchorOffset,
+      interactRadius:spec.interactRadius,distance:Infinity,
+      options:[],isEnabled:false,generation,
+      hasLight:spec.actions.some(action => action.id === 'light-on'),
+      context:{
+        isLit:false,isOpen:false,
+        startSeat:stance => game.actions.startSeat(record,stance,spec.seatCount,box,spec.actions.some(action => action.id === 'lie')),
+        openWardrobe:game.actions.openWardrobe,
+        toggleDoor:() => game.getHouses().toggleDoor(door),
+        setLight:schedule => setLight(record,schedule)
+      }
+    }
+    const rimOptions = door ? {pulseAmplitude:0} : undefined
+    target.rim = attachRimHighlight(root,rimOptions)
+    const otherLeaf = door?.leaves[1]
+    if (otherLeaf) target.otherRim = attachRimHighlight(otherLeaf,rimOptions)
+    registry.set(spec.id,target)
+    return target
+  }
+
+  const getRecordTarget = record => {
+    const existing = registry.get(record.uid)
+    const needsLightUpdate = record.light?.kind && record.light.kind !== existing?.lightKind
+    if (existing && !needsLightUpdate) return existing
+    const root = game.objects.get(record.uid)
+    if (!root) return null
+    const isKnownDecor = decor.has(root) && decor.get(root) === record.light
+    if (isKnownDecor) return null
+    const light = game.lights.getLight(record)
+    const spec = getInteractableSpec(record,light)
+    if (!spec) {
+      decor.set(root,record.light)
+      return null
+    }
+    const box = getLocalBox(root)
+    if (box.isEmpty()) return null
+    existing?.rim.disposeRim()
+    propsWithRims.delete(existing)
+    const target = register(root,spec,record,null,box)
+    target.lightKind = light?.kind
+    return target
+  }
+
+  const getDoorTarget = entry => {
+    const id = 'door:'+entry.port.id
+    const existing = registry.get(id)
+    if (existing?.door === entry) return existing
+    existing?.rim?.disposeRim()
+    existing?.otherRim?.disposeRim()
+    propsWithRims.delete(existing)
+    return register(entry.mesh,getDoorSpec(entry),null,entry,null)
+  }
+
+  const getAnchor = (target,output) => {
+    const door = target.door
+    if (door) return output.set(door.x,door.info.y+1.25,door.z)
+    return target.root.localToWorld(output.copy(target.anchorOffset))
+  }
+
+  // Use the closest edge of the oriented footprint for reach.
+  const measure = target => {
+    const feet = game.avatar.position
+    const door = target.door
+    if (door) {
+      approach.set(door.x,door.info.y,door.z)
+      const isSameFloor = Math.abs(feet.y-door.info.y) < 1.25
+      return isSameFloor ? Math.hypot(feet.x-door.x,feet.z-door.z) : Infinity
+    }
+    const box = target.box
+    target.root.worldToLocal(feetLocal.copy(feet))
+    box.clampPoint(feetLocal,approach)
+    approach.y = box.min.y
+    target.root.localToWorld(approach)
+    const isSameFloor = Math.abs(feet.y-approach.y) < 1.25
+    return isSameFloor ? Math.hypot(feet.x-approach.x,feet.z-approach.z) : Infinity
+  }
+
+  const refreshOptions = target => {
+    target.distance = measure(target)
+    const context = target.context
+    context.isOpen = target.door?.open ?? false
+    const isLit = target.hasLight && game.lights.isLit(target.record,game.getNight())
+    context.isLit = Boolean(isLit)
+    target.options.length = 0
+    for (const action of target.spec.actions) {
+      const isAvailable = action.isAvailable(context)
+      if (isAvailable) target.options.push(action)
+    }
+  }
+
+  const registerCandidate = target => {
+    if (!target) return
+    target.generation = generation
+    target.isEnabled = target.root.visible && !target.root.userData.suppressed
+    if (!target.isEnabled) return
+    refreshOptions(target)
+    if (target.door) {
+      getAnchor(target,anchor)
+      target.root.worldToLocal(target.anchorOffset.copy(anchor))
+    }
+    candidates.push(target)
   }
 
   const scan = () => {
+    generation += 1
+    candidates.length = 0
     const feet = game.avatar.position
-    const found = []
     for (const record of game.getRecords()) {
-      const dx = record.x-feet.x
-      const dz = record.z-feet.z
-      const isNear = dx*dx+dz*dz <= scanRadius*scanRadius
-      if (!isNear) continue
-      const target = describeRecord(record)
-      if (target && target.distance <= showRange) found.push(target)
+      const dx = feet.x-record.x
+      const dz = feet.z-record.z
+      const isPotentiallyNear = dx*dx+dz*dz < 144
+      const target = getRecordTarget(record)
+      if (!target) continue
+      target.generation = generation
+      if (isPotentiallyNear) registerCandidate(target)
     }
-    for (const entry of game.getHouses().getDoors()) {
-      const target = describeDoor(entry)
-      if (target && target.distance <= showRange) found.push(target)
+    for (const door of game.getHouses().getDoors()) registerCandidate(getDoorTarget(door))
+    for (const [id,target] of registry) {
+      if (target.generation === generation) continue
+      target.rim?.disposeRim()
+      target.otherRim?.disposeRim()
+      propsWithRims.delete(target)
+      registry.delete(id)
     }
-    found.sort((first,second) => first.distance-second.distance)
-    targets = found.slice(0,maxMarkers)
-    focusKey = chooseFocus()
+    const yaw = game.avatar.rotation.y
+    forward.set(Math.sin(yaw),0,Math.cos(yaw))
+    frame.nowMs = elapsed*1000
+    frame.forcedTargetId = forced
+    result = resolver.resolveFocus(frame)
   }
 
-  const getState = target => {
-    if (target.key === focusKey) return 'focus'
-    const isNear = target.distance <= target.reach
-    return isNear ? 'near' : 'far'
+  const canReach = target => {
+    const distance = measure(target)
+    if (distance > target.interactRadius) return false
+    eye.copy(game.avatar.position)
+    eye.y += 1.1
+    getAnchor(target,anchor)
+    return !frame.isBlocked(eye,anchor)
   }
 
-  const toScreen = target => {
-    projected.set(target.center.x,target.top+markerLift,target.center.z)
-    projected.project(game.camera)
-    const isBehind = projected.z > 1
-    const x = (projected.x*.5+.5)*innerWidth
-    const y = (-projected.y*.5+.5)*innerHeight
-    const margin = 36
-    const isOffscreen = x < margin || x > innerWidth-margin || y < margin+40 || y > innerHeight-margin
-    if (isBehind || isOffscreen) return null
-    return {x,y}
-  }
-
-  const buildItems = () => {
-    const items = []
-    targets.forEach((target,index) => {
-      const screen = toScreen(target)
-      if (!screen) return
-      items.push({
-        key:target.key,name:target.name,options:target.options,
-        x:screen.x,y:screen.y,state:getState(target),
-        order:target.key === focusKey ? 100 : 50-index
-      })
-    })
-    return items
-  }
-
-  const findTarget = key => targets.find(target => target.key === key) ?? null
-
-  const updateRing = dt => {
-    const focus = findTarget(focusKey)
-    const goal = walk?.target ?? focus
-    const reduces = matchMedia('(prefers-reduced-motion: reduce)').matches
-    const pulse = reduces ? 0 : Math.sin(clock*3.2)*.12
-    const wanted = goal ? .55+pulse : 0
-    const ease = 1-Math.exp(-dt*12)
-    ringShare += (wanted-ringShare)*ease
-    ring.material.opacity = ringShare
-    ring.visible = ringShare > .01
-    if (goal) ringGoal = goal
-    if (!ringGoal) return
-    ring.position.set(ringGoal.center.x,(ringGoal.box?.min.y ?? ringGoal.center.y)+.04,ringGoal.center.z)
-    ring.scale.set(ringGoal.radius,ringGoal.radius,1)
-  }
-
-  const hide = () => {
-    ui.hide()
-    ring.visible = false
-    targets = []
-    focusKey = null
-    pinnedKey = null
-    ringShare = 0
-  }
-
-  const update = dt => {
-    clock += dt
-    const isActive = game.isEnabled()
-    if (!isActive) return hide()
-    scanTimer -= dt
-    if (scanTimer <= 0) {
-      scanTimer = scanInterval
-      scan()
-    }
-    ui.render(buildItems())
-    updateRing(dt)
+  const perform = (target,option) => {
+    navigator.vibrate?.(8)
+    sound(option.id)
+    scanTimer = 0
+    option.execute(target.context)
   }
 
   const activate = target => {
-    const isInReach = target.distance <= target.reach
-    const hasOneAction = target.options.length === 1
-    if (!isInReach) return startWalk(target)
-    if (hasOneAction) return perform(target,target.options[0])
-    pinnedKey = target.key
-    focusKey = target.key
-  }
-
-  const startWalk = target => {
-    walk = {target,elapsed:0,stall:0,last:target.distance}
-    pinnedKey = null
-  }
-
-  const cancelWalk = () => { walk = null }
-
-  const refreshTarget = target => {
-    const fresh = target.kind === 'door' ? describeDoor(target.entry) : describeRecord(target.record)
-    return fresh
-  }
-
-  // Steering for tap-to-walk. Returns a stick-like direction, or
-  // null when there is nowhere to go.
-  const getWalkInput = dt => {
-    if (!walk) return null
-    const target = refreshTarget(walk.target)
-    if (!target) {
-      walk = null
-      return null
-    }
-    walk.target = target
-    const arrivesAt = Math.max(.4,target.reach-arriveMargin)
-    if (target.distance <= arrivesAt) {
-      walk = null
-      activate(target)
-      return null
-    }
-    walk.elapsed += dt
-    const progress = walk.last-target.distance
-    const isSlow = progress < dt*.5
-    walk.stall = isSlow ? walk.stall+dt : 0
-    walk.last = target.distance
-    const isStuck = walk.stall > stallLimit || walk.elapsed > walkTimeLimit
-    if (isStuck) {
-      walk = null
-      game.toast('Can’t get there from here')
-      return null
-    }
-    const feet = game.avatar.position
-    const worldAngle = Math.atan2(target.center.x-feet.x,target.center.z-feet.z)
-    const stickAngle = worldAngle-game.getYaw()
-    return {x:Math.sin(stickAngle),z:Math.cos(stickAngle)}
-  }
-
-  const pickDoorHit = event => {
-    const pointer = new T.Vector2(event.clientX/innerWidth*2-1,1-event.clientY/innerHeight*2)
-    const raycaster = new T.Raycaster()
-    raycaster.setFromCamera(pointer,game.camera)
-    return game.getHouses().pickDoor(raycaster)
-  }
-
-  // A tap on the world. Walks to far things and uses near ones.
-  const tap = event => {
-    const objectHit = game.pickObjectHit(event)
-    const doorHit = pickDoorHit(event)
-    const objectDistance = objectHit?.distance ?? Infinity
-    const doorDistance = doorHit?.distance ?? Infinity
-    const isDoorCloser = doorDistance < objectDistance
-    const record = objectHit?.record
-    const recordTarget = record ? describeRecord(record) : null
-    const target = isDoorCloser ? describeDoor(doorHit.entry) : recordTarget
-    if (!target) return
-    activate(target)
-  }
-
-  const activateKey = key => {
-    const known = findTarget(key)
-    if (known) activate(known)
-  }
-
-  const pickOption = (key,option) => {
-    const target = findTarget(key)
-    if (target) perform(target,option)
-  }
-
-  const performPrimary = () => {
-    const focus = findTarget(focusKey)
-    const isReady = focus && focus.distance <= focus.reach
-    if (!isReady) return false
-    perform(focus,focus.options[0])
+    refreshOptions(target)
+    const canUse = target.options.length && canReach(target)
+    if (!canUse) return false
+    forced = target.id
+    scanTimer = 0
+    const hasImmediateAction = target.options.length === 1 && target.options[0].canTriggerFromRange
+    if (hasImmediateAction) perform(target,target.options[0])
     return true
   }
 
-  const ui = createInteractUi({onActivate:activateKey,onPick:pickOption})
+  const cancelWalk = () => {
+    walking = null
+    forced = null
+  }
+
+  const getWalkInput = dt => {
+    if (!walking) return null
+    if (!game.isEnabled()) {
+      cancelWalk()
+      return null
+    }
+    const target = walking.target
+    const hasObject = target.record ? game.objects.has(target.id) : game.getHouses().getDoors().includes(target.door)
+    if (!hasObject) {
+      cancelWalk()
+      return null
+    }
+    const didArrive = activate(target)
+    if (didArrive) {
+      walking = null
+      return null
+    }
+    const distance = measure(target)
+    const feet = game.avatar.position
+    const dx = approach.x-feet.x
+    const dz = approach.z-feet.z
+    const progress = walking.last-distance
+    const isSlow = progress < dt*.25
+    walking.stall = isSlow ? walking.stall+dt : 0
+    walking.last = distance
+    walking.age += dt
+    const isStuck = walking.stall > .7 || walking.age > 8
+    if (isStuck) {
+      cancelWalk()
+      game.toast('Can’t get there from here')
+      return null
+    }
+    const angle = Math.atan2(dx,dz)-game.getYaw()
+    const speed = Math.min(.65,Math.max(.2,(distance-target.interactRadius)*.5))
+    walkInput.x = Math.sin(angle)*speed
+    walkInput.z = Math.cos(angle)*speed
+    return walkInput
+  }
+
+  const project = point => {
+    projected.copy(point).project(game.camera)
+    const isVisible = Math.abs(projected.x) < 1 && Math.abs(projected.y) < 1 && Math.abs(projected.z) <= 1
+    projected.x = (projected.x*.5+.5)*innerWidth
+    projected.y = (.5-projected.y*.5)*innerHeight
+    return isVisible
+  }
+
+  const tap = event => {
+    if (!game.isEnabled() || game.getSeat()) return
+    const objectHit = game.pickObjectHit(event)
+    pointer.set(event.clientX/innerWidth*2-1,1-event.clientY/innerHeight*2)
+    tapRay.setFromCamera(pointer,game.camera)
+    const doorHit = game.getHouses().pickDoor(tapRay)
+    const isDoor = (doorHit?.distance ?? Infinity) < (objectHit?.distance ?? Infinity)
+    const target = isDoor ? getDoorTarget(doorHit.entry) : objectHit && getRecordTarget(objectHit.record)
+    if (!target) return
+    cancelWalk()
+    if (!reducedMotion.matches) {
+      const hit = isDoor ? doorHit : objectHit
+      tapPoint.copy(hit.point)
+      rippleAge = 0
+    }
+    const used = activate(target)
+    if (used) return
+    walking = {target,last:measure(target),age:0,stall:0}
+  }
+
+  const pickOption = (id,actionId) => {
+    if (!game.isEnabled()) return false
+    const seat = game.getSeat()
+    if (seat?.record.uid === id && seat.stance === 'sit' && seat.canLie && actionId === 'lie' && !seat.transition) {
+      const target = registry.get(id)
+      if (!target) return false
+      perform(target,lieFromSeat)
+      return true
+    }
+    if (seat || active?.id !== id || !canReach(active)) return false
+    refreshOptions(active)
+    const option = active.options.find(action => action.id === actionId)
+    if (!option) return false
+    perform(active,option)
+    return true
+  }
+
+  const ui = createInteractUi(pickOption)
+
+  const performPrimary = () => {
+    const seat = game.getSeat()
+    const id = seat?.record.uid ?? active?.id
+    const actionId = seat ? 'lie' : active?.options[0]?.id
+    if (!id || !actionId) return false
+    return pickOption(id,actionId)
+  }
+
+  const acquire = target => {
+    if (!reducedMotion.matches) {
+      target.rim.triggerPulse()
+      target.otherRim?.triggerPulse()
+    }
+    propsWithRims.add(target)
+    sound('focus')
+  }
+
+  const clearFocus = (fadeSeconds = 0) => {
+    resolver.resetFocus()
+    result = null
+    active = null
+    for (const target of propsWithRims) {
+      if (fadeSeconds > 0) {
+        const isVisible = target.rim.updateRim(false,fadeSeconds)
+        target.otherRim?.updateRim(false,fadeSeconds)
+        if (!isVisible) propsWithRims.delete(target)
+        continue
+      }
+      target.rim.clearRim()
+      target.otherRim?.clearRim()
+      propsWithRims.delete(target)
+    }
+    ui.showPip(0,0,false)
+  }
+
+  const hide = (fadeSeconds = 0) => {
+    clearFocus(fadeSeconds)
+    ui.setActions(null,noActions)
+    ui.showRipple(0,0,1,false)
+    rippleAge = Infinity
+    cancelWalk()
+    scanTimer = 0
+  }
+
+  const update = dt => {
+    elapsed += dt
+    if (!game.isEnabled()) {
+      const fade = game.isPhoto() ? dt : 0
+      hide(fade)
+      game.lookAt(null,dt)
+      return
+    }
+    const seat = game.getSeat()
+    scanTimer -= dt
+    if (!seat && scanTimer <= 0) {
+      scanTimer = scanInterval
+      scan()
+    }
+    const next = seat ? null : result?.activeTarget ?? null
+    if (next && next !== active) acquire(next)
+    active = next
+    for (const target of propsWithRims) {
+      const isFocused = target === active
+      const isVisible = target.rim.updateRim(isFocused,dt)
+      target.otherRim?.updateRim(isFocused,dt)
+      if (!isVisible && !isFocused) propsWithRims.delete(target)
+    }
+    if (active) {
+      getAnchor(active,anchor)
+      game.lookAt(anchor,dt)
+      const isVisible = project(anchor)
+      const activeX = projected.x
+      const activeY = projected.y
+      ui.showPip(activeX,activeY,isVisible)
+      let name = ''
+      for (const candidate of result.nearbyCandidates) {
+        const isSimilar = isVisible && candidate !== active && candidate.spec.displayName === active.spec.displayName
+        if (!isSimilar) continue
+        getAnchor(candidate,nearbyAnchor)
+        const isOnScreen = project(nearbyAnchor)
+        const isOverlapping = Math.hypot(projected.x-activeX,projected.y-activeY) < 40
+        if (!isOnScreen || !isOverlapping) continue
+        name = active.spec.displayName
+        break
+      }
+      ui.setActions(active.id,active.options,name)
+    }
+    if (!active) {
+      game.lookAt(null,dt)
+      ui.showPip(0,0,false)
+      const canLie = seat?.stance === 'sit' && !seat.transition && seat.canLie
+      ui.setActions(seat?.record.uid,canLie ? seatedActions : noActions)
+    }
+    rippleAge += dt
+    const isRippling = rippleAge < .15 && project(tapPoint)
+    ui.showRipple(projected.x,projected.y,rippleAge/.15,isRippling)
+  }
 
   return {update,tap,performPrimary,getWalkInput,cancelWalk,hide}
 }
