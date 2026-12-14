@@ -36,7 +36,6 @@ const batch = () => {
     geometry.computeVertexNormals()
     addOpenOcclusion(geometry)
     const mesh = new T.Mesh(geometry,material)
-    mesh.userData.softCorners = true
     mesh.castShadow = true
     mesh.receiveShadow = true
     return mesh
@@ -198,6 +197,7 @@ export const makeFloor = (cell,edge,hole) => {
   }
   const mesh = art.finish()
   mesh.position.set(x,cell.y,z)
+  mesh.userData.softCorners = true
   return mesh
 }
 
