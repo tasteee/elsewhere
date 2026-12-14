@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js'
+import {createShapePlayer} from './shapes.js'
 
 export const slotNames = ['top','bottom','feet','hands','accessory','fringe','hair']
 export const clothingSlots = ['top','bottom','feet','hands','accessory']
@@ -144,6 +145,7 @@ const toHex = color => `#${color.getHexString()}`
 export const createAvatar = (catalog,baseScene) => {
   const itemIndex = buildItemIndex(catalog)
   const root = cloneSkinned(baseScene)
+  const shapePlayer = createShapePlayer(root)
   const body = root.getObjectByName('Avatar')
   const coreNames = new Set(catalog.core)
   const skeleton = readRig(root)
@@ -328,7 +330,7 @@ export const createAvatar = (catalog,baseScene) => {
       body.add(node)
       slotNodes.set(slot,node)
     }
-    currentDyes = profile.dyes
+    shapePlayer.setShapes(profile.shapes ?? {})
     setColors(profile.colors)
     setDyes(profile.dyes)
     return true
@@ -449,6 +451,7 @@ export const createAvatar = (catalog,baseScene) => {
   }
 
   const pose = (stride = 0,tuck = 0,dt = 0) => {
+    shapePlayer.updateBlink(dt)
     if (stance === 'stand') poseStanding(stride,tuck)
     if (stance === 'sit') poseSitting()
     if (stance === 'lie') poseLying()
@@ -478,5 +481,9 @@ export const createAvatar = (catalog,baseScene) => {
   }
 
   pose(0,0)
-  return {root,setLook,setColors,setDyes,getRoles,pose,setStance,setGaze,dispose,getItemIndex:() => itemIndex}
+  return {
+    root,setLook,setColors,setDyes,getRoles,pose,setStance,setGaze,dispose,
+    setShapes:shapePlayer.setShapes,blinkNow:shapePlayer.blinkNow,
+    getItemIndex:() => itemIndex
+  }
 }

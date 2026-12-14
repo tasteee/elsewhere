@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu'
 import {createAvatar,getSource,loadCatalog} from './wardrobe.js'
-import {readProfile} from './profile.js'
+import {createProfileFromPreset,readProfile} from './profile.js'
 
 // The export is about 1.69 tall and the player is about 2.4, so
 // the imported model is scaled once and kept at that size.
@@ -16,6 +16,7 @@ export const createPlayerAvatar = game => {
 
   let avatar = null
   let isLoading = false
+  let requestedAppearance = null
   let currentStance = 'stand'
   const localTarget = new T.Vector3()
   const yaw = {value:0,velocity:0}
@@ -35,14 +36,24 @@ export const createPlayerAvatar = game => {
     isLoading = true
     try {
       const catalog = await loadCatalog()
-      const profile = getLatestProfile(catalog)
       const preset = catalog.presets.find(item => item.id === catalog.defaultPreset) ?? catalog.presets[0]
       const baseScene = await getSource(preset)
       const created = createAvatar(catalog,baseScene)
       created.root.scale.setScalar(modelScale)
-      await created.setLook(profile)
+      const profile = requestedAppearance ?? getLatestProfile(catalog)
+      try {
+        await created.setLook(profile)
+      } catch (error) {
+        console.warn('Unable to load the saved outfit',error)
+        const defaults = createProfileFromPreset(catalog,preset)
+        const fallbackLook = {...profile,slots:defaults.active.slots}
+        await created.setLook(fallbackLook)
+        game.toast('Some wardrobe pieces could not load')
+      }
       avatar = created
       show()
+      const hasNewAppearance = requestedAppearance && requestedAppearance !== profile
+      if (hasNewAppearance) await refresh(requestedAppearance)
     } catch (error) {
       console.error(error)
       game.toast('Your character could not load')
@@ -51,13 +62,11 @@ export const createPlayerAvatar = game => {
     }
   }
 
-  // Call after the wardrobe closes to pick up the saved look.
-  const refresh = async () => {
-    const isReady = Boolean(avatar)
-    if (!isReady) return start()
+  const refresh = async appearance => {
+    requestedAppearance = appearance
+    if (!avatar) return start()
     try {
-      const catalog = await loadCatalog()
-      await avatar.setLook(getLatestProfile(catalog))
+      await avatar.setLook(appearance)
     } catch (error) {
       console.error(error)
       game.toast('Your look could not be updated')
