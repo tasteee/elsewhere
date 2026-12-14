@@ -2,7 +2,7 @@
 <link rel="stylesheet" href="./hud.css">
 <link rel="stylesheet" href="./baseline.css">
 
-<link rel="stylesheet" href="./builder.css"><link rel="stylesheet" href="./skypanel.css"><link rel="stylesheet" href="./studio.css"><link rel="stylesheet" href="./avatars/fitting.css"><link rel="stylesheet" href="./interact.css"><script type="importmap">{"imports":{"three":"./vendor/three-r187/three.webgpu.js","three/webgpu":"./vendor/three-r187/three.webgpu.js","three/tsl":"./vendor/three-r187/three.tsl.js","three/addons/":"./vendor/three-r187/addons/","three-mesh-bvh":"./vendor/three-mesh-bvh/index.module.js"}}</script><script type="module" src="./zest/elements/z-button.js"></script></head><body>
+<link rel="stylesheet" href="./builder.css"><link rel="stylesheet" href="./skypanel.css"><link rel="stylesheet" href="./studio.css"><link rel="stylesheet" href="./avatars/fitting.css"><link rel="stylesheet" href="./interact.css"><link rel="stylesheet" href="./auth/gate.css"><script src="./config.js"></script><script type="importmap">{"imports":{"three":"./vendor/three-r187/three.webgpu.js","three/webgpu":"./vendor/three-r187/three.webgpu.js","three/tsl":"./vendor/three-r187/three.tsl.js","three/addons/":"./vendor/three-r187/addons/","three-mesh-bvh":"./vendor/three-mesh-bvh/index.module.js"}}</script><script type="module" src="./zest/elements/z-button.js"></script></head><body>
 <div id="notice" hidden role="alert"><section class="glass"><h1>Little Elsewhere</h1>
 <p id="reason"></p><z-button id="retry">Retry 3D</z-button></section></div>
 <div class="top">
@@ -31,6 +31,8 @@
     <div id="sceneOptions" class="glass" hidden>
       <z-button id="time" kind="ghost" aria-expanded="false" aria-controls="skySettings">Day</z-button>
       <z-button id="photo" kind="ghost" hidden>Photo</z-button>
+      <z-button id="islands" kind="ghost" hidden>Islands</z-button>
+      <z-button id="signOut" kind="ghost" hidden>Sign out</z-button>
       <button id="showGrid" aria-pressed="true" hidden>Grid</button>
     </div>
   </div>
@@ -133,6 +135,9 @@ import {createViewpoint} from './viewpoint.js'
 import {createStretch} from './stretch.js'
 import {startFollowZoom,wideDistance} from './gestures.js'
 import {bindOrbit, bindPad, stick, orbit} from './controls.js'
+import {runGate} from './auth/gate.js'
+import {clearToken} from './auth/api.js'
+import {createIslandStore} from './auth/store.js'
 const hasTouch = navigator.maxTouchPoints > 0
 const hint = document.getElementById('hint')
 if (hasTouch) hint.textContent = 'Drag to rotate · Tap objects to use them'
@@ -172,7 +177,7 @@ import {foliage,getPlant} from './plants.js'
 
 const isMobile = hasTouch || innerWidth < 800
 
-const startIsland = async () => {
+const startIsland = async islandChoice => {
 const baselineChoice = readBaseline()
 if (baselineChoice) document.body.dataset.baseline = baselineChoice.name
 const probe = baselineChoice ? trackProbe() : null
@@ -193,10 +198,17 @@ const keepIslandItem = record => {
   return !isOriginal
 }
 
+const islandStore = createIslandStore(islandChoice,message => toast(message))
+
+const readStoredRecords = () => {
+  const isCloud = islandChoice !== null
+  if (isCloud) return islandChoice.island.records
+  return JSON.parse(localStorage.getItem('elsewhere-v1'))
+}
+
 const readIsland = () => {
   try {
-    const data = localStorage.getItem('elsewhere-v1')
-    const saved = JSON.parse(data)
+    const saved = readStoredRecords()
     const valid = Array.isArray(saved)
     if (!valid) return null
     const island = saved.filter(keepIslandItem)
@@ -282,7 +294,7 @@ const getModel = async asset => {
 }
 
 let studio
-let records=[],objects=new Map(),building=false;const save=()=>{needsShadows = true;if(baseline)return;try{localStorage.setItem('elsewhere-v1',JSON.stringify(records))}catch{toast("Storage full · changes unsaved")}};const toast=s=>{$('toast').textContent=s;$('toast').style.opacity=1;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').style.opacity=0,2300)};const add=async record=>{
+let records=[],objects=new Map(),building=false;const save=()=>{needsShadows = true;if(baseline)return;islandStore.queue(records)};const toast=s=>{$('toast').textContent=s;$('toast').style.opacity=1;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').style.opacity=0,2300)};const add=async record=>{
   const coast = shore(record.x,record.z)
   record.asset = getPlant(record,coast)
   const g = await getModel(record.asset)
@@ -730,6 +742,16 @@ $('photo').onclick = () => {
   studio.cancel()
   photo.open(focus)
 }
+const leaveIsland = async shouldSignOut => {
+  await islandStore.flush()
+  if (shouldSignOut) clearToken()
+  location.reload()
+}
+const isCloudIsland = islandChoice !== null
+$('islands').hidden = !isCloudIsland
+$('signOut').hidden = !isCloudIsland
+$('islands').onclick = () => leaveIsland(false)
+$('signOut').onclick = () => leaveIsland(true)
 const sceneOptions = $('sceneOptions')
 const sceneMenu = $('sceneMenu')
 const timeButton = $('time')
@@ -1210,7 +1232,13 @@ addEventListener('resize',()=>{
 })
 }
 
-startIsland().catch(error => {
+const bootGame = async () => {
+  const isBaseline = readBaseline() !== null
+  const islandChoice = isBaseline ? null : await runGate()
+  await startIsland(islandChoice)
+}
+
+bootGame().catch(error => {
   console.error(error)
   showProblem('The 3D view could not start. Retry or open the island in Chrome.')
 })

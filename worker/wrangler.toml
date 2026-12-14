@@ -1,0 +1,13 @@
+name = "elsewhere-api"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+# Origins that may call the API and receive sign-in redirects.
+ALLOWED_ORIGINS = "https://tasteee.github.io,http://localhost:8000,http://localhost:8080"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "elsewhere"
+# The deploy workflow swaps this for the real database id.
+database_id = "REPLACE_WITH_DATABASE_ID"
