@@ -2,8 +2,11 @@ import * as T from 'three/webgpu'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js'
 
-export const slotNames = ['top','bottom','feet','hands','fringe','hair']
-export const clothingSlots = ['top','bottom','feet','hands']
+export const slotNames = ['top','bottom','feet','hands','accessory','fringe','hair']
+export const clothingSlots = ['top','bottom','feet','hands','accessory']
+
+// These slots can be left empty. Every other slot always shows a piece.
+export const optionalSlots = ['hands','accessory']
 
 const catalogUrl = new URL('./v1/catalog.json',import.meta.url)
 const loader = new GLTFLoader()
@@ -98,6 +101,8 @@ const getBone = (root,names) => {
 
 // Runtime names lose their dots, so look up both spellings.
 const findBones = root => ({
+  hips:getBone(root,['Hips']),
+  spine:getBone(root,['Spine']),
   armLeft:getBone(root,['UpperArm.L','UpperArmL']),
   armRight:getBone(root,['UpperArm.R','UpperArmR']),
   thighLeft:getBone(root,['Thigh.L','ThighL']),
@@ -107,11 +112,30 @@ const findBones = root => ({
 })
 
 const xAxis = new T.Vector3(1,0,0)
+const yAxis = new T.Vector3(0,1,0)
 const zAxis = new T.Vector3(0,0,1)
 const armLowering = 1.3
 const swingTurn = new T.Quaternion()
 const lowering = new T.Quaternion()
 const kneeBend = new T.Quaternion()
+const hipTurn = new T.Quaternion()
+const hipRollTurn = new T.Quaternion()
+const hipTwistTurn = new T.Quaternion()
+const counterTurn = new T.Quaternion()
+const narrowingTurn = new T.Quaternion()
+
+// The walk swings the legs up to this stride (see index.html).
+const strideReach = .45
+// Feminine walk: the pelvis rolls toward the leg that carries
+// the weight and twists with the forward leg, while the chest
+// counters it. Each foot also steps in toward the midline.
+const hipRoll = .09
+const hipTwist = .14
+const chestCounter = 1.2
+const stepNarrowing = .07
+const swingKneeLift = .4
+const swayEase = .3
+const hipHalfWidth = .08
 
 const toHex = color => `#${color.getHexString()}`
 
@@ -123,7 +147,10 @@ export const createAvatar = (catalog,baseScene) => {
   const skeleton = readRig(root)
   const bones = findBones(root)
   const restRotations = new Map()
+  const restHipsPosition = bones.hips?.position.clone() ?? new T.Vector3()
   const slotNodes = new Map()
+  let lastStride = 0
+  let sway = 0
   let revision = 0
   let currentDyes = {}
 
@@ -134,7 +161,8 @@ export const createAvatar = (catalog,baseScene) => {
     part.removeFromParent()
   }
 
-  for (const bone of Object.values(bones)) restRotations.set(bone,bone.quaternion.clone())
+  const foundBones = Object.values(bones).filter(Boolean)
+  for (const bone of foundBones) restRotations.set(bone,bone.quaternion.clone())
 
   const prepareMesh = (mesh,slot,itemId) => {
     mesh.frustumCulled = false
@@ -312,12 +340,51 @@ export const createAvatar = (catalog,baseScene) => {
     bone.quaternion.copy(rest).premultiply(lowering).premultiply(swingTurn)
   }
 
-  const swingLeg = (thigh,shin,angle,tuck) => {
+  // Estimates where the stride is in its cycle from the last two
+  // values. 1 means the left leg carries the weight, -1 the right.
+  const getSwayTarget = stride => {
+    const change = stride-lastStride
+    lastStride = stride
+    const isStill = stride === 0
+    if (isStill) return 0
+    const share = Math.min(1,Math.abs(stride)/strideReach)
+    const reach = Math.sqrt(1-share*share)
+    const direction = Math.sign(change)
+    return -direction*reach
+  }
+
+  const poseHips = (legStride,currentSway) => {
+    const hips = bones.hips
+    if (!hips) return
+    const rollAngle = hipRoll*currentSway
+    const twistAngle = -hipTwist*legStride/strideReach
+    hipRollTurn.setFromAxisAngle(zAxis,rollAngle)
+    hipTwistTurn.setFromAxisAngle(yAxis,twistAngle)
+    hipTurn.copy(hipTwistTurn).multiply(hipRollTurn)
+    hips.quaternion.copy(restRotations.get(hips)).premultiply(hipTurn)
+    // Dropping the pelvis keeps the weight bearing foot down.
+    const drop = hipHalfWidth*Math.abs(Math.sin(rollAngle))
+    hips.position.copy(restHipsPosition)
+    hips.position.y -= drop
+    const spine = bones.spine
+    if (!spine) return
+    hipRollTurn.setFromAxisAngle(zAxis,-rollAngle)
+    hipTwistTurn.setFromAxisAngle(yAxis,-twistAngle*chestCounter)
+    spine.quaternion.copy(restRotations.get(spine)).premultiply(hipRollTurn).premultiply(hipTwistTurn)
+  }
+
+  // Side is 1 for the left leg and -1 for the right.
+  const swingLeg = (thigh,shin,side,angle,tuck,currentSway) => {
     if (!thigh) return
     const rest = restRotations.get(thigh)
-    const bend = Math.max(0,angle)*.9+tuck*1.5
+    const swingShare = Math.min(1,Math.abs(angle)/strideReach)
+    const isSwinging = -currentSway*side > 0
+    const swingLift = isSwinging ? Math.abs(currentSway)*swingKneeLift : 0
+    const bend = Math.max(0,angle)*.9+tuck*1.5+swingLift
     swingTurn.setFromAxisAngle(xAxis,angle-tuck*1.1)
-    thigh.quaternion.copy(rest).premultiply(swingTurn)
+    narrowingTurn.setFromAxisAngle(zAxis,-side*stepNarrowing*swingShare)
+    counterTurn.copy(hipTurn).invert()
+    thigh.quaternion.copy(rest).premultiply(swingTurn).premultiply(narrowingTurn).premultiply(counterTurn)
     if (!shin) return
     kneeBend.setFromAxisAngle(xAxis,bend)
     shin.quaternion.copy(restRotations.get(shin)).multiply(kneeBend)
@@ -327,10 +394,13 @@ export const createAvatar = (catalog,baseScene) => {
   const pose = (stride = 0,tuck = 0) => {
     const spread = 1-tuck
     const legStride = stride*spread
+    const swayTarget = getSwayTarget(stride)*spread
+    sway += (swayTarget-sway)*swayEase
+    poseHips(legStride,sway)
     lowerArm(bones.armLeft,-1,legStride*.9)
     lowerArm(bones.armRight,1,-legStride*.9)
-    swingLeg(bones.thighLeft,bones.shinLeft,-legStride,tuck)
-    swingLeg(bones.thighRight,bones.shinRight,legStride,tuck)
+    swingLeg(bones.thighLeft,bones.shinLeft,1,-legStride,tuck,sway)
+    swingLeg(bones.thighRight,bones.shinRight,-1,legStride,tuck,sway)
   }
 
   const dispose = () => {

@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu'
-import {buildItemIndex,createAvatar,getSource,loadCatalog} from './wardrobe.js'
+import {buildItemIndex,clothingSlots,createAvatar,getSource,loadCatalog,optionalSlots} from './wardrobe.js'
 import {createProfileFromPreset,readProfile,writeProfile} from './profile.js'
 
 const wardrobePattern = /dresser|wardrobe/i
@@ -26,6 +26,7 @@ const tabs = [
   {id:'bottom',label:'Bottoms'},
   {id:'feet',label:'Shoes'},
   {id:'hands',label:'Gloves'},
+  {id:'accessory',label:'Extras'},
   {id:'hair',label:'Hair'},
   {id:'colors',label:'Colors'}
 ]
@@ -40,7 +41,7 @@ const colorGroups = [
   {key:'iris',label:'Eyes',palette:eyeColors}
 ]
 
-const slotTitles = {top:'Top',bottom:'Bottom',feet:'Shoes',hands:'Gloves'}
+const slotTitles = {top:'Top',bottom:'Bottom',feet:'Shoes',hands:'Gloves',accessory:'Extra'}
 
 const createElement = (tag,className,text) => {
   const element = document.createElement(tag)
@@ -77,10 +78,13 @@ const buildInterface = () => {
   return {root,stage,back,status,tray,tabRow,panel}
 }
 
+// Matches the 5 x 3 grid of presets in v1/lookbook.jpg.
+const lookbookColumns = 5
+
 const createPickCard = (label,presetIndex,cropName) => {
   const card = createElement('button','fitting-look-card')
-  card.dataset.column = String(presetIndex % 3)
-  card.dataset.row = String(Math.floor(presetIndex/3))
+  card.dataset.column = String(presetIndex % lookbookColumns)
+  card.dataset.row = String(Math.floor(presetIndex/lookbookColumns))
   card.dataset.crop = cropName
   const picture = createElement('span','fitting-look-picture')
   const name = createElement('span','fitting-look-name',label)
@@ -190,7 +194,8 @@ export const createFittingRoom = game => {
 
   const buildItemRow = (slot,cropName) => {
     const row = createElement('div','fitting-looks')
-    if (slot === 'hands') {
+    const canBeEmpty = optionalSlots.includes(slot)
+    if (canBeEmpty) {
       const none = createEmptyCard('None')
       none.dataset.slot = slot
       none.dataset.item = ''
@@ -297,7 +302,7 @@ export const createFittingRoom = game => {
     for (const group of colorGroups) {
       wrap.append(buildGroupTitle(group.label),buildPaletteRow(group))
     }
-    for (const slot of ['top','bottom','feet','hands']) {
+    for (const slot of clothingSlots) {
       const block = buildDyeBlock(slot)
       if (block) wrap.append(block)
     }

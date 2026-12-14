@@ -1,4 +1,4 @@
-import {buildItemIndex,clothingSlots,slotNames} from './wardrobe.js'
+import {buildItemIndex,clothingSlots,optionalSlots,slotNames} from './wardrobe.js'
 
 const storageKey = 'elsewhere-avatar-v1'
 const hexPattern = /^#[0-9a-f]{6}$/i
@@ -29,10 +29,12 @@ const cleanSlots = (rawSlots,fallbackSlots,itemIndex) => {
   const slots = {}
   for (const slot of slotNames) {
     const requested = rawSlots?.[slot]
-    const isEmptyHands = slot === 'hands' && requested === null
+    const isOptional = optionalSlots.includes(slot)
+    const isLeftEmpty = isOptional && requested === null
     const isKnown = itemIndex[slot].some(item => item.id === requested)
-    const isValid = isKnown || isEmptyHands
-    slots[slot] = isValid ? requested : fallbackSlots[slot]
+    const isValid = isKnown || isLeftEmpty
+    const fallback = fallbackSlots[slot] ?? null
+    slots[slot] = isValid ? requested : fallback
   }
   return slots
 }
