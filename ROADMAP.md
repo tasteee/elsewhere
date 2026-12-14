@@ -121,7 +121,7 @@ Lessons so far:
 ### Phase 4: Post chain in the game
 
 - [~] Desktop (High tier): screen AO, bloom, grade and vignette run through the post chain (`gamepost.js`), and strengthen at night. Edges are left off to keep the look.
-- [~] Phones: soft vignette overlay that deepens at night (`vignette.js`). Grade in the tone mapping step and glow from bright emissive are not done.
+- [~] Phones: soft vignette overlay that deepens at night (`vignette.js`). Night exposure lift on Medium and Low. Color grade and emissive glow are not done.
 
 ### Phase 5: Time of day and atmosphere
 
@@ -152,7 +152,7 @@ Lessons so far:
 
 - [ ] Light shafts when the sun is low (desktop).
 - [ ] Depth of field for the diorama feel (desktop).
-- [~] Fireflies at night (`fireflies.js`). Dust in light and embers are not done.
+- [~] Fireflies at night (`fireflies.js`). Embers rise from lit fires (`embers.js`, not seen clearly in headless). Dust in light is not done.
 - [ ] Water glitter path toward a low sun.
 
 ## Risks

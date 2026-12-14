@@ -80,6 +80,7 @@ import {createAtmosphere} from './atmosphere.js'
 import {createSkyPanel,formatClock} from './skypanel.js'
 import {createVignette} from './vignette.js'
 import {createFireflies} from './fireflies.js'
+import {createEmbers} from './embers.js'
 import {createGamePost} from './gamepost.js'
 import {patchMaterial,addOpenOcclusion} from './lighting/materials.js'
 import {createMotion} from './motion.js'
@@ -313,6 +314,7 @@ const lights = createLights({scene,camera,objects,avatar,settings:graphics.setti
 const daylight = createAtmosphere({scene,camera,sun,hemi,focus:avatar})
 const gamePost = graphics.settings.usesComposer ? createGamePost(renderer,scene,camera,graphics.settings,daylight) : null
 const fireflies = createFireflies(scene)
+const embers = createEmbers(scene)
 const phoneVignette = graphics.settings.usesComposer ? null : createVignette()
 const skyPanel = createSkyPanel(daylight)
 document.body.append(skyPanel.element)
@@ -450,7 +452,7 @@ selectView(activeView)
 
 studio = createStudio({
   camera,scene,surface:renderer.domElement,avatar,objects,builder,toast,uid,orbit,selectView,
-  world:[ground,meadow,ocean,pond,shadows.mesh,daylight.dome,fireflies.points],
+  world:[ground,meadow,ocean,pond,shadows.mesh,daylight.dome,fireflies.points,embers.points],
   cancelOrbit:cameraDrag.cancel,startZoom,endZoom,
   setBuilding:value=>{
     endZoom()
@@ -552,7 +554,9 @@ const tick = () => {
   softCorners.update(performance.now())
   daylight.update(dt)
   phoneVignette?.update(daylight.getNight())
+  if (!graphics.settings.usesComposer) renderer.toneMappingExposure = 1+daylight.getNight()*.2
   fireflies.update(dt,time,daylight.getNight(),avatar.position)
+  embers.update(time,lights.getFireAnchors(),camera.position)
   showTime()
   lights.update(dt,daylight.getNight())
   const updateSolids = needsShadows && !building

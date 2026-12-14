@@ -307,5 +307,11 @@ export const createLights = world => {
     return record.light
   }
 
-  return {update,edit,getLight:getRecordLight}
+  // Where lit fires are, for embers.
+  const getFireAnchors = () => {
+    const fires = [...emitters.values()].filter(emitter => emitter.light.kind === 'fire' && emitter.share >= .5)
+    return fires.map(emitter => emitter.anchor)
+  }
+
+  return {update,edit,getLight:getRecordLight,getFireAnchors}
 }
