@@ -127,10 +127,17 @@ The [baseline guide](docs/visual-baseline/README.md) has the scene links, graphi
 
 ### 3.2 Personalize the player
 
-- [ ] Establish avatar attachment points and a shared rig. Add skin, hair, eyes, clothing and accessories with independent color choices and a rotating preview.
-- [ ] Save outfits separately from island state. Test idle, walking, turning and all three jumps. Replace unavailable items with defaults while retaining saved choices.
+Follow the [avatar and wardrobe implementation plan](docs/avatar-wardrobe.md) in order. The first playable milestone is walking around the island in Track. Its profile can ship independently of furniture styling and island save migration.
 
-**Ready when** a saved outfit survives reload, movement and a visit to another island without changing collision or camera height.
+- [x] Stage [six rigged presets, their catalog and the editable wardrobe](avatars/README.md). These assets are available for integration.
+- [ ] **A · Player replacement.** Mount Track under the waist pivot. Preserve the current controller, fallback player, map marker and camera. Animate idle, walking, Jump, Flip and Boost.
+- [ ] **B · Wardrobe.** Mix tops, bottoms, footwear, optional gloves, fringes and hairstyles on one skeleton. Retain a fitted base and add accessory anchors.
+- [ ] **C · Appearance.** Change skin, hair, eyes and clothing colors independently. Add eye silhouettes, tilt and blinking.
+- [ ] **D · Fitting room.** Rotate the preview, inspect details, undo edits and save named looks independently of island data. Recover gracefully from missing pieces.
+- [ ] **E · Proportions.** Fit clothing, hair and facial features to body and head sliders. Keep every combination available without sex or gender categories.
+- [ ] **F · Release and visits.** Measure phone performance and check motion, lighting and reloads. Carry the same profile into Phase 5 visits.
+
+**Ready when** a player can save a mixed look, restart and complete the same movement route without a change in collision or camera height. Verify cross-island continuity when visits ship.
 
 ## 4. Interactive objects
 
