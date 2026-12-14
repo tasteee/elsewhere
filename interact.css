@@ -1,95 +1,55 @@
-.interact-layer {
-  position:fixed;inset:0;z-index:2;pointer-events:none;overflow:hidden
+.interact-cluster {
+  position:fixed;z-index:2;
+  right:calc(var(--jump-right) + 18px);
+  bottom:calc(var(--jump-bottom) + var(--jump-size) + 10px);
+  display:grid;justify-items:end;gap:6px;
+  opacity:0;transform:translateY(8px);pointer-events:none;
+  transition:opacity 90ms ease-out,transform 90ms ease-out
 }
-.fitting .interact-layer,.in-photo .interact-layer {display:none}
-
-.interact-anchor {
-  position:absolute;left:0;top:0;width:0;height:0;
-  transition:opacity var(--motion-base) var(--ease-enter)
+.interact-cluster.isVisible {
+  opacity:1;transform:translateY(0);pointer-events:auto;
+  transition-duration:120ms
 }
-.interact-anchor.isFar {opacity:.62}
-
-.interact-marker {
-  position:absolute;left:0;top:0;transform:translate(-50%,-50%) scale(1);
-  width:var(--control-height-md);height:var(--control-height-md);min-height:0;padding:0;
-  display:grid;place-items:center;pointer-events:auto;
-  color:var(--text-strong);background:var(--surface-overlay);
-  border:1px solid var(--border-strong);border-radius:var(--radius-full);
-  transition:transform var(--motion-base) var(--ease-enter),opacity var(--motion-fast) linear;
-  animation:interact-appear var(--motion-slow) var(--ease-enter) backwards
+.interact-actions {display:grid;justify-items:end;gap:6px}
+.interact-caption {
+  padding-inline:12px;color:#fff5e8;font-size:var(--font-size-xs);
+  text-shadow:0 1px 5px #000
 }
-.interact-anchor.isFar .interact-marker {transform:translate(-50%,-50%) scale(.78)}
-.interact-anchor.isFocused .interact-marker {opacity:0;pointer-events:none;transform:translate(-50%,-50%) scale(.6)}
-.interact-marker::before {
-  content:'';position:absolute;inset:-5px;border-radius:inherit;
-  border:1px solid var(--border-default);opacity:0
+.interact-action {
+  display:flex;align-items:center;gap:8px;
+  min-height:44px;padding-inline:14px;
+  color:#fff5e8;background:#26221edb;border:1px solid #fff2;
+  border-radius:100px;box-shadow:0 2px 8px #0003;
+  transition:transform 80ms ease-out
 }
-.interact-anchor.isNear .interact-marker::before {
-  opacity:1;animation:interact-ring 2.2s var(--ease-move) infinite
+.interact-action.isPrimary {background:#fff0d7;color:#30251a;border-color:#fff8}
+@media (hover:hover) {
+  .interact-action:enabled:hover {background:#4a4037}
+  .interact-action.isPrimary:enabled:hover {background:#ffdfad}
 }
-
+.interact-action:active {transform:scale(.94)}
 .interact-icon {display:grid;place-items:center}
 .interact-icon svg {
-  width:1.125rem;height:1.125rem;display:block;fill:none;stroke:currentColor;
+  width:18px;height:18px;fill:none;stroke:currentColor;
   stroke-width:2;stroke-linecap:round;stroke-linejoin:round
 }
-
-.interact-card {
-  position:absolute;left:0;top:0;transform:translate(-50%,-100%) translateY(-6px) scale(.92);
-  transform-origin:50% 100%;opacity:0;pointer-events:none;
-  display:flex;flex-direction:column;align-items:center;gap:var(--space-1);
-  padding:var(--space-2) var(--space-1) var(--space-1);
-  background:var(--surface-overlay);border:1px solid var(--border-strong);
-  border-radius:var(--radius-xl);
-  transition:transform var(--motion-base) var(--ease-enter),opacity var(--motion-fast) linear;
-  white-space:nowrap
-}
-.interact-anchor.isFocused .interact-card {
-  opacity:1;pointer-events:auto;transform:translate(-50%,-100%) translateY(-6px) scale(1)
-}
-.interact-caption {
-  max-width:14rem;overflow:hidden;text-overflow:ellipsis;
-  padding-inline:var(--space-2);
-  font-size:var(--font-size-xs);font-weight:var(--font-weight-medium);
-  line-height:var(--line-height-tight);color:var(--text-tertiary)
-}
-.interact-actions {display:flex;gap:var(--space-1)}
-
-.interact-action {
-  display:flex;align-items:center;gap:var(--space-2);
-  min-height:var(--control-height-md);padding-inline:var(--space-3);
-  color:var(--text-primary);background:var(--surface-subtle);
-  border-radius:var(--radius-full);
-  font-size:var(--font-size-sm);font-weight:var(--font-weight-semibold)
-}
-.interact-action.isPrimary {color:var(--text-inverse);background:var(--surface-inverse)}
-.interact-action:active {transform:scale(.96)}
 .interact-key {
-  min-width:1.25rem;padding:1px var(--space-1);text-align:center;
-  font:inherit;font-size:var(--font-size-xs);line-height:var(--line-height-snug);
-  color:inherit;border:1px solid currentColor;border-radius:var(--radius-sm);opacity:.6
+  font:inherit;font-size:var(--font-size-xs);border:1px solid currentColor;
+  border-radius:4px;padding:0 4px;opacity:.65
 }
-
-#standUp {
-  position:absolute;left:50%;transform:translateX(-50%);
-  bottom:calc(max(var(--space-3),env(safe-area-inset-bottom)) + 3.5rem);z-index:2;
-  min-height:var(--control-height-lg);padding-inline:var(--space-6);
-  color:var(--text-inverse);background:var(--surface-inverse);
-  border:0;border-radius:var(--radius-full);
-  font-size:var(--font-size-sm);font-weight:var(--font-weight-semibold);
-  animation:interact-appear var(--motion-slow) var(--ease-enter) both
+.interact-pip,.interact-ripple {
+  position:fixed;z-index:2;translate:-50% -50%;
+  border-radius:50%;pointer-events:none
 }
-.fitting #standUp {display:none}
-
-@keyframes interact-appear {
-  from {opacity:0;scale:.7}
-  to {opacity:1;scale:1}
-}
-@keyframes interact-ring {
-  0% {transform:scale(.9);opacity:.9}
-  70%,100% {transform:scale(1.35);opacity:0}
-}
-@media(prefers-reduced-motion:reduce) {
-  .interact-marker,.interact-card,#standUp {animation:none;transition:none}
-  .interact-anchor.isNear .interact-marker::before {animation:none;opacity:.6}
+.interact-pip {width:5px;height:5px;background:#ffead0;box-shadow:0 0 5px #402e2480}
+.interact-ripple {width:22px;height:22px;border:1px solid #ffead0}
+:is(.editing,.fitting,.in-photo) :is(.interact-cluster,.interact-pip,.interact-ripple) {display:none}
+#jump .jump-icon,#jump .stand-icon {grid-area:1/1;transition:opacity 120ms ease-out}
+#jump .stand-icon,#jump.isEngaged .jump-icon {opacity:0}
+#jump.isEngaged .stand-icon {opacity:1}
+#jump .jump-icons {display:grid}
+#jump.isEngaged {background:#fff0d7;color:#30251a}
+@media (prefers-reduced-motion:reduce) {
+  .interact-cluster,.interact-action,#jump svg {transition:none}
+  .interact-ripple {display:none}
 }

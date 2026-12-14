@@ -103,6 +103,8 @@ const getBone = (root,names) => {
 const findBones = root => ({
   hips:getBone(root,['Hips']),
   spine:getBone(root,['Spine']),
+  head:getBone(root,['Head']),
+  neck:getBone(root,['Neck']),
   armLeft:getBone(root,['UpperArm.L','UpperArmL']),
   armRight:getBone(root,['UpperArm.R','UpperArmR']),
   thighLeft:getBone(root,['Thigh.L','ThighL']),
@@ -421,13 +423,20 @@ export const createAvatar = (catalog,baseScene) => {
   }
 
   let stance = 'stand'
+  let stanceAge = .26
+  const poseBones = foundBones.filter(bone => bone !== bones.head && bone !== bones.neck)
+  const poseFrom = poseBones.map(bone => bone.quaternion.clone())
+  const gazeTurn = new T.Quaternion()
+  const gazeAngles = new T.Euler(0,0,0,'YXZ')
 
-  const setStance = value => { stance = value }
+  const setStance = value => {
+    if (stance === value) return
+    stance = value
+    stanceAge = 0
+    poseBones.forEach((bone,index) => poseFrom[index].copy(bone.quaternion))
+  }
 
-  // Stride swings the limbs. Tuck folds the knees mid jump.
-  const pose = (stride = 0,tuck = 0) => {
-    if (stance === 'sit') return poseSitting()
-    if (stance === 'lie') return poseLying()
+  const poseStanding = (stride,tuck) => {
     const spread = 1-tuck
     const legStride = stride*spread
     const swayTarget = getSwayTarget(stride)*spread
@@ -439,11 +448,35 @@ export const createAvatar = (catalog,baseScene) => {
     swingLeg(bones.thighRight,bones.shinRight,-1,legStride,tuck,sway)
   }
 
+  const pose = (stride = 0,tuck = 0,dt = 0) => {
+    if (stance === 'stand') poseStanding(stride,tuck)
+    if (stance === 'sit') poseSitting()
+    if (stance === 'lie') poseLying()
+    stanceAge += dt
+    const progress = Math.min(1,stanceAge/.26)
+    if (progress === 1) return
+    const share = progress*progress*(3-2*progress)
+    poseBones.forEach((bone,index) => bone.quaternion.slerp(poseFrom[index],1-share))
+  }
+
+  const turnGazeBone = (bone,yaw,pitch) => {
+    if (!bone) return
+    gazeAngles.set(pitch,yaw,0,'YXZ')
+    gazeTurn.setFromEuler(gazeAngles)
+    bone.quaternion.copy(restRotations.get(bone)).premultiply(gazeTurn)
+  }
+
+  const setGaze = (yaw,pitch) => {
+    const neckShare = bones.neck ? .35 : 0
+    turnGazeBone(bones.neck,yaw*neckShare,pitch*neckShare)
+    turnGazeBone(bones.head,yaw*(1-neckShare),pitch*(1-neckShare))
+  }
+
   const dispose = () => {
     for (const slot of slotNames) removeSlot(slot)
     for (const mesh of getMeshes()) mesh.material.dispose()
   }
 
   pose(0,0)
-  return {root,setLook,setColors,setDyes,getRoles,pose,setStance,dispose,getItemIndex:() => itemIndex}
+  return {root,setLook,setColors,setDyes,getRoles,pose,setStance,setGaze,dispose,getItemIndex:() => itemIndex}
 }

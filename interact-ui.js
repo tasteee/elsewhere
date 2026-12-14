@@ -40,80 +40,56 @@ const buildAction = (option,isPrimary,onPick) => {
   return button
 }
 
-const buildAnchor = (item,handlers) => {
-  const root = createElement('div','interact-anchor')
-  const marker = createElement('button','interact-marker')
-  marker.setAttribute('aria-label',item.name)
-  marker.onclick = event => {
-    event.stopPropagation()
-    handlers.onActivate(item.key)
-  }
-  const card = createElement('div','interact-card')
-  const caption = createElement('div','interact-caption',item.name)
+export const createInteractUi = onPick => {
+  const pip = createElement('div','interact-pip')
+  const ripple = createElement('div','interact-ripple')
+  const cluster = createElement('div','interact-cluster')
+  const caption = createElement('div','interact-caption')
   const actions = createElement('div','interact-actions')
-  card.append(caption,actions)
-  root.append(marker,card)
-  return {root,marker,card,actions,signature:'',x:-1e4,y:-1e4,state:''}
-}
+  cluster.setAttribute('role','group')
+  cluster.setAttribute('aria-label','Nearby actions')
+  cluster.inert = true
+  pip.hidden = true
+  ripple.hidden = true
+  cluster.append(caption,actions)
+  document.body.append(pip,ripple,cluster)
+  let signature = ''
 
-const refreshActions = (entry,item,handlers) => {
-  const signature = getSignature(item.options)
-  if (signature === entry.signature) return
-  entry.signature = signature
-  entry.marker.replaceChildren(createIcon(item.options[0].icon))
-  entry.actions.replaceChildren()
-  item.options.forEach((option,index) => {
-    const onPick = picked => handlers.onPick(item.key,picked)
-    entry.actions.append(buildAction(option,index === 0,onPick))
-  })
-}
-
-const placeAnchor = (entry,item) => {
-  const hasMoved = Math.abs(entry.x-item.x) > .4 || Math.abs(entry.y-item.y) > .4
-  if (!hasMoved) return
-  entry.x = item.x
-  entry.y = item.y
-  entry.root.style.transform = `translate3d(${item.x.toFixed(1)}px,${item.y.toFixed(1)}px,0)`
-}
-
-// Floating markers for things that can be used. Only the focused
-// one opens into a card with its actions.
-export const createInteractUi = handlers => {
-  const layer = createElement('div','interact-layer')
-  document.body.append(layer)
-  const entries = new Map()
-
-  const removeMissing = visibleKeys => {
-    for (const [key,entry] of entries) {
-      if (visibleKeys.has(key)) continue
-      entry.root.remove()
-      entries.delete(key)
+  const setActions = (key,options,name = '') => {
+    const isVisible = options.length > 0
+    cluster.inert = !isVisible
+    cluster.classList.toggle('isVisible',isVisible)
+    if (!isVisible) {
+      signature = ''
+      return
+    }
+    const nextSignature = key+'|'+name+'|'+getSignature(options)
+    if (signature === nextSignature) return
+    signature = nextSignature
+    caption.textContent = name
+    caption.hidden = !name
+    actions.replaceChildren()
+    for (const option of options.slice(0,3).reverse()) {
+      const isPrimary = option === options[0] && !option.requiredState
+      const pick = picked => onPick(key,picked.id)
+      actions.append(buildAction(option,isPrimary,pick))
     }
   }
 
-  const render = items => {
-    const visibleKeys = new Set(items.map(item => item.key))
-    removeMissing(visibleKeys)
-    for (const item of items) {
-      let entry = entries.get(item.key)
-      if (!entry) {
-        entry = buildAnchor(item,handlers)
-        entries.set(item.key,entry)
-        layer.append(entry.root)
-      }
-      refreshActions(entry,item,handlers)
-      placeAnchor(entry,item)
-      if (entry.state !== item.state) {
-        entry.state = item.state
-        entry.root.classList.toggle('isFar',item.state === 'far')
-        entry.root.classList.toggle('isNear',item.state === 'near')
-        entry.root.classList.toggle('isFocused',item.state === 'focus')
-      }
-      entry.root.style.zIndex = String(item.order)
-    }
+  const place = (element,x,y,isVisible) => {
+    element.hidden = !isVisible
+    if (!isVisible) return
+    element.style.left = x+'px'
+    element.style.top = y+'px'
   }
 
-  const hide = () => render([])
+  const showPip = (x,y,isVisible) => place(pip,x,y,isVisible)
+  const showRipple = (x,y,share,isVisible) => {
+    place(ripple,x,y,isVisible)
+    if (!isVisible) return
+    ripple.style.scale = String(.35+share*1.4)
+    ripple.style.opacity = String(.7*(1-share))
+  }
 
-  return {render,hide}
+  return {setActions,showPip,showRipple}
 }

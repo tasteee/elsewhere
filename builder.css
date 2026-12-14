@@ -84,3 +84,9 @@
   border: 2px solid #fff7e7;
   border-radius: 50%;
 }
+
+.placement-actions {display:flex;gap:4px;flex-shrink:0}
+.placement-actions [aria-pressed="true"] {background:var(--surface-inverse);color:var(--text-inverse)}
+@media (max-width:720px) {
+  #sizing {flex-wrap:wrap}
+}

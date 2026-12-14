@@ -42,6 +42,8 @@ export const createBuilder = game => {
   let hasShownPlaceHint = false
   let hasShownEditHint = false
   let current = null
+  let isMovingByTap = false
+  let isInspecting = false
   let chosen = null
   let drag = null
   let limit = 40
@@ -91,6 +93,8 @@ export const createBuilder = game => {
     if (!isVisible) return
     get('objectName').textContent = options.title
     get('status').textContent = options.hint
+    get('status').hidden = options.canEdit ? !isInspecting : !options.hint
+    get('moveItem').parentElement.hidden = !options.canEdit
     const canEdit = options.canEdit
     get('remove').hidden = !canEdit
     get('undoItem').hidden = !canEdit
@@ -214,7 +218,15 @@ export const createBuilder = game => {
   bindLightInput('lightGlow','glow',Number)
   bindLightInput('lightCustom','color',String)
 
+  const setMovingByTap = isMoving => {
+    isMovingByTap = isMoving
+    get('moveItem').setAttribute('aria-pressed',String(isMoving))
+  }
+
   const showSelection = record => {
+    setMovingByTap(false)
+    isInspecting = false
+    get('inspectItem').setAttribute('aria-expanded','false')
     if (record !== current) {
       editor.cancel()
       setEditingAnchor(false)
@@ -362,7 +374,7 @@ export const createBuilder = game => {
       if (owner) record = owner
     })
     if (!record) return null
-    return {record,distance:result.distance}
+    return {record,distance:result.distance,point:result.point}
   }
 
   const getObject = hit => {
@@ -390,6 +402,11 @@ export const createBuilder = game => {
       return
     }
     const hit = getHit(event)
+    if (isMovingByTap && current) {
+      const destination = getSpot(hit)
+      if (!destination) return game.toast('Choose a floor or dry ground')
+      return edit(destination)
+    }
     if (!chosen) return showSelection(getObject(hit))
     const spot = getSpot(hit)
     if (!spot) return game.toast('Choose dry land')
@@ -764,6 +781,18 @@ export const createBuilder = game => {
     } finally {
       isBusy = false
     }
+  }
+  get('moveItem').onclick = () => {
+    if (!current) return
+    setMovingByTap(!isMovingByTap)
+    if (isMovingByTap) game.toast('Tap where you want to move it')
+  }
+  get('rotateItem').onclick = () => rotate(1)
+  get('inspectItem').onclick = () => {
+    if (!current) return
+    isInspecting = !isInspecting
+    get('status').hidden = !isInspecting
+    get('inspectItem').setAttribute('aria-expanded',String(isInspecting))
   }
   get('remove').onclick = remove
   get('undo').onclick = undo
