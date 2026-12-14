@@ -106,7 +106,7 @@ import {readBaseline} from './baseline-scenes.js'
 import {createBaselineSession} from './baseline.js'
 import {createMotion} from './motion.js'
 import {createBuilder} from './builder.js'
-import {createFittingRoom,isWardrobeRecord,isWithinReach} from './avatars/fitting.js'
+import {createFittingRoom,isWardrobeRecord} from './avatars/fitting.js'
 import {createPlayerAvatar} from './avatars/player.js'
 import {createWheel} from './wheel.js'
 import {getInteractions,getDoorInteractions,applyLightOption} from './interactions.js'
@@ -374,6 +374,40 @@ let seat = null
 const standUpButton = $('standUp')
 const lieAngle = -Math.PI/2
 
+// The bed's long side is where a body lies. The taller end is the
+// headboard, so the head goes there. Returns a unit vector in the
+// furniture's own frame.
+const getHeadDirection = object => {
+  const savedYaw = object.rotation.y
+  object.rotation.y = 0
+  object.updateMatrixWorld(true)
+  const flat = new T.Box3().setFromObject(object)
+  const size = flat.getSize(new T.Vector3())
+  const isLongOnX = size.x > size.z
+  const axis = isLongOnX ? 'x' : 'z'
+  const quarter = (isLongOnX ? size.x : size.z)/4
+  const low = flat.min[axis]+quarter
+  const high = flat.max[axis]-quarter
+  let lowTop = flat.min.y
+  let highTop = flat.min.y
+  const point = new T.Vector3()
+  object.traverse(part => {
+    if (!part.isMesh) return
+    const positions = part.geometry.attributes.position
+    for (let index = 0; index < positions.count; index += 4) {
+      point.fromBufferAttribute(positions,index).applyMatrix4(part.matrixWorld)
+      if (point[axis] < low) lowTop = Math.max(lowTop,point.y)
+      if (point[axis] > high) highTop = Math.max(highTop,point.y)
+    }
+  })
+  object.rotation.y = savedYaw
+  object.updateMatrixWorld(true)
+  const sign = highTop > lowTop+.05 ? 1 : -1
+  const x = isLongOnX ? sign : 0
+  const z = isLongOnX ? 0 : sign
+  return new T.Vector2(x,z)
+}
+
 const startSeat = (record,stance) => {
   const object = objects.get(record.uid)
   if (!object) return
@@ -383,22 +417,34 @@ const startSeat = (record,stance) => {
   const isLying = stance === 'lie'
   const heightShare = isLying ? .45 : .5
   const surfaceRise = T.MathUtils.clamp(size.y*heightShare,.45,.9)
-  const surface = box.min.y+surfaceRise
   const yaw = object.rotation.y
   const forwardX = Math.sin(yaw)
   const forwardZ = Math.cos(yaw)
   const halfDepth = (Math.abs(forwardX)*size.x+Math.abs(forwardZ)*size.z)/2
   const exitDistance = halfDepth+.8
-  const hipDrop = isLying ? .27-1.05 : -1
+  // The player stays at floor level so rooms still know they are
+  // inside. Only the body is lowered onto the seat.
+  const bodyDrop = isLying ? surfaceRise+.27-1.05 : surfaceRise-1
+  let seatYaw = yaw
+  let seatX = center.x
+  let seatZ = center.z
+  if (isLying) {
+    const head = getHeadDirection(object)
+    const worldX = head.x*Math.cos(yaw)+head.y*Math.sin(yaw)
+    const worldZ = -head.x*Math.sin(yaw)+head.y*Math.cos(yaw)
+    seatYaw = Math.atan2(-worldX,-worldZ)
+    seatX = center.x-worldX*.2
+    seatZ = center.z-worldZ*.2
+  }
   seat = {
-    stance,yaw,
-    x:center.x,z:center.z,y:surface+hipDrop,
+    stance,yaw:seatYaw,
+    x:seatX,z:seatZ,y:box.min.y,bodyDrop,
     floor:box.min.y,
     exitX:center.x+forwardX*exitDistance,
     exitZ:center.z+forwardZ*exitDistance
   }
   avatar.position.set(seat.x,seat.y,seat.z)
-  avatar.rotation.y = yaw
+  avatar.rotation.y = seatYaw
   playerAvatar.setStance(stance)
   standUpButton.hidden = false
 }
@@ -406,6 +452,7 @@ const startSeat = (record,stance) => {
 const standUp = () => {
   if (!seat) return
   avatar.position.set(seat.exitX,seat.floor+.02,seat.exitZ)
+  avatar.rotation.y = seat.yaw
   waist.rotation.x = 0
   waist.position.y = 1.05
   seat = null
@@ -418,7 +465,7 @@ const holdSeat = dt => {
   const isLying = seat.stance === 'lie'
   avatar.position.set(seat.x,seat.y,seat.z)
   waist.rotation.x = isLying ? lieAngle : 0
-  waist.position.y = 1.05
+  waist.position.y = 1.05+seat.bodyDrop
   waist.scale.y = 1
   eyeHeight += (avatar.position.y-eyeHeight)*(1-Math.exp(-dt*12))
   focus.set(avatar.position.x,eyeHeight+.65,avatar.position.z)
@@ -594,13 +641,28 @@ const openFittingRoom = () => {
 }
 
 const wheel = createWheel()
-const doorReach = 6
+const doorReach = 2.8
 const doorRay = new T.Raycaster()
 const doorPointer = new T.Vector2()
 
+const seatReach = 1.8
+
+// Distance from the player to the nearest edge of the object.
+const getDistanceToObject = record => {
+  const object = objects.get(record.uid)
+  if (!object) return Infinity
+  const box = new T.Box3().setFromObject(object)
+  const feet = avatar.position
+  const gapX = Math.max(box.min.x-feet.x,0,feet.x-box.max.x)
+  const gapZ = Math.max(box.min.z-feet.z,0,feet.z-box.max.z)
+  return Math.hypot(gapX,gapZ)
+}
+
+const isCloseToObject = record => getDistanceToObject(record) <= seatReach
+
 const openWardrobe = record => {
-  const isClose = isWithinReach(record,avatar.position)
-  if (!isClose) return toast('Walk closer to open the wardrobe')
+  const isClose = isCloseToObject(record)
+  if (!isClose) return toast('Move closer to open the wardrobe')
   standUp()
   openFittingRoom()
 }
@@ -626,9 +688,9 @@ const openRecordWheel = record => {
   const options = getInteractions(record,context)
   const hasOptions = options.length > 0
   if (!hasOptions) return
-  const isClose = isWithinReach(record,avatar.position)
+  const isClose = isCloseToObject(record)
   const name = record.asset.name
-  if (!isClose) return toast(`Walk closer to ${name}`)
+  if (!isClose) return toast(`Move closer to ${name}`)
   const initial = record.asset.icon || name.slice(0,1)
   wheel.open({
     title:name,
@@ -643,7 +705,7 @@ const openDoorWheel = entry => {
   const isClose = distance <= doorReach
   const isGarage = entry.port.kind === 'garage'
   const title = isGarage ? 'Garage door' : 'Door'
-  if (!isClose) return toast(`Walk closer to the ${title.toLowerCase()}`)
+  if (!isClose) return toast(`Move closer to the ${title.toLowerCase()}`)
   const options = getDoorInteractions(entry)
   wheel.open({
     title,hubIcon:'door-open',options,
