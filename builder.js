@@ -79,6 +79,11 @@ export const createBuilder = game => {
 
   // One slim bar above the model strip. It names what is
   // selected (or about to be placed) and holds the few actions.
+  const setUndoEnabled = isEnabled => {
+    get('undo').disabled = !isEnabled
+    get('undoItem').disabled = !isEnabled
+  }
+
   const showBar = options => {
     const isVisible = Boolean(options)
     tools.hidden = !isVisible
@@ -87,6 +92,7 @@ export const createBuilder = game => {
     get('status').textContent = options.hint
     const canEdit = options.canEdit
     get('remove').hidden = !canEdit
+    get('undoItem').hidden = !canEdit
     if (!canEdit) get('lightMode').hidden = true
     if (!canEdit) get('lightRow').hidden = true
   }
@@ -164,6 +170,7 @@ export const createBuilder = game => {
   const showSelection = record => {
     current = record
     chosen = null
+    panel.classList.toggle('isSelected',Boolean(record))
     const hint = ''
     const title = record?.asset.name || 'Island object'
     showBar(record ? {title,hint,canEdit:true} : null)
@@ -187,7 +194,7 @@ export const createBuilder = game => {
 
   const remember = action => {
     history.push(action)
-    get('undo').disabled = false
+    setUndoEnabled(true)
     game.save()
   }
 
@@ -260,7 +267,7 @@ export const createBuilder = game => {
         isBusy = false
       }
     }
-    get('undo').disabled = history.length === 0
+    setUndoEnabled(history.length > 0)
     game.save()
   }
 
@@ -681,7 +688,8 @@ export const createBuilder = game => {
     items.scrollLeft = 0
   }
   const deselect = () => showSelection(null)
-  get('doneItem').onclick = deselect
+  get('backItem').onclick = deselect
+  get('undoItem').onclick = undo
 
   const cancelGesture = () => {
     clearHold()

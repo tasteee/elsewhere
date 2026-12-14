@@ -36,13 +36,16 @@
 <button id="operate" hidden>Open door</button>
 <div id="panel" class="glass panel" hidden>
   <div id="sizing" hidden>
+    <button id="backItem" class="back-button" aria-label="Back to models">
+      <svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg>
+    </button>
     <div class="selection-title">
       <strong id="objectName"></strong>
       <small id="status"></small>
     </div>
     <z-button id="lightMode" kind="soft" hidden>Light</z-button>
+    <button id="undoItem" disabled>Undo</button>
     <z-button id="remove" kind="soft" tone="danger">Delete</z-button>
-    <z-button id="doneItem">Done</z-button>
   </div>
   <div id="lightRow" hidden>
     <z-button id="lightKind" kind="ghost">Lamp</z-button>
