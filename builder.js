@@ -2,6 +2,7 @@ import {createGizmo} from './gizmo.js'
 import {createFilters} from './catalog.js'
 import * as T from 'three/webgpu'
 import {height,land} from './landscape.js'
+import {lightColors,lightStrengths,lightSchedules} from './lights.js'
 
 const get = id => document.getElementById(id)
 const turn = Math.PI/12
@@ -88,11 +89,62 @@ export const createBuilder = game => {
     get('dimensions').textContent = lift+' m · '+percent+'%'
   }
 
+  const scheduleLabels = {off:'Light: Off',night:'Light: Night',always:'Light: Always'}
+
+  const showLightControls = record => {
+    const light = record ? game.lights.getLight(record) : null
+    const schedule = light?.schedule ?? 'off'
+    const isLit = schedule !== 'off'
+    get('lightMode').hidden = !record
+    get('lightColor').hidden = !isLit
+    get('lightStrength').hidden = !isLit
+    get('lightMode').textContent = scheduleLabels[schedule]
+    if (!light) return
+    const colorMatch = lightColors.find(item => item.color === light.color)
+    const strengthMatch = lightStrengths.find(item => item.value === light.intensity)
+    get('lightColor').textContent = colorMatch?.name ?? 'Custom'
+    get('lightStrength').textContent = strengthMatch?.name ?? 'Custom'
+  }
+
+  const changeLight = change => {
+    if (!current) return
+    game.lights.edit(current,change)
+    game.save()
+    showLightControls(current)
+  }
+
+  const cycleLightMode = () => {
+    const light = game.lights.getLight(current)
+    const schedule = light?.schedule ?? 'off'
+    const index = lightSchedules.indexOf(schedule)
+    const next = lightSchedules[(index+1)%lightSchedules.length]
+    changeLight({schedule:next})
+  }
+
+  const cycleLightColor = () => {
+    const light = game.lights.getLight(current)
+    const index = lightColors.findIndex(item => item.color === light.color)
+    const next = lightColors[(index+1)%lightColors.length]
+    changeLight({color:next.color})
+  }
+
+  const cycleLightStrength = () => {
+    const light = game.lights.getLight(current)
+    const index = lightStrengths.findIndex(item => item.value === light.intensity)
+    const next = lightStrengths[(index+1)%lightStrengths.length]
+    changeLight({intensity:next.value})
+  }
+
+  get('lightMode').onclick = cycleLightMode
+  get('lightColor').onclick = cycleLightColor
+  get('lightStrength').onclick = cycleLightStrength
+
   const showSelection = record => {
     showInspector(record)
     current = record
     chosen = null
     tools.hidden = !record
+    showLightControls(record)
     gizmo.show(null)
     get('remove').disabled = !record
     get('status').textContent = 'Drag to place · Tap plants, rocks or objects to edit'
