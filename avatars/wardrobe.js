@@ -312,19 +312,43 @@ export const createAvatar = (catalog,baseScene) => {
     bone.quaternion.copy(rest).premultiply(lowering).premultiply(swingTurn)
   }
 
-  const swingLeg = (thigh,shin,angle,tuck) => {
+  const setLeg = (thigh,shin,thighAngle,kneeAngle) => {
     if (!thigh) return
-    const rest = restRotations.get(thigh)
-    const bend = Math.max(0,angle)*.9+tuck*1.5
-    swingTurn.setFromAxisAngle(xAxis,angle-tuck*1.1)
-    thigh.quaternion.copy(rest).premultiply(swingTurn)
+    swingTurn.setFromAxisAngle(xAxis,thighAngle)
+    thigh.quaternion.copy(restRotations.get(thigh)).premultiply(swingTurn)
     if (!shin) return
-    kneeBend.setFromAxisAngle(xAxis,bend)
+    kneeBend.setFromAxisAngle(xAxis,kneeAngle)
     shin.quaternion.copy(restRotations.get(shin)).multiply(kneeBend)
   }
 
+  const swingLeg = (thigh,shin,angle,tuck) => {
+    const bend = Math.max(0,angle)*.9+tuck*1.5
+    setLeg(thigh,shin,angle-tuck*1.1,bend)
+  }
+
+  // Hips and knees fold forward. Hands rest on the lap.
+  const poseSitting = () => {
+    lowerArm(bones.armLeft,-1,.55)
+    lowerArm(bones.armRight,1,.55)
+    setLeg(bones.thighLeft,bones.shinLeft,-1.5,1.5)
+    setLeg(bones.thighRight,bones.shinRight,-1.5,1.5)
+  }
+
+  const poseLying = () => {
+    lowerArm(bones.armLeft,-1,0)
+    lowerArm(bones.armRight,1,0)
+    setLeg(bones.thighLeft,bones.shinLeft,0,0)
+    setLeg(bones.thighRight,bones.shinRight,0,0)
+  }
+
+  let stance = 'stand'
+
+  const setStance = value => { stance = value }
+
   // Stride swings the limbs. Tuck folds the knees mid jump.
   const pose = (stride = 0,tuck = 0) => {
+    if (stance === 'sit') return poseSitting()
+    if (stance === 'lie') return poseLying()
     const spread = 1-tuck
     const legStride = stride*spread
     lowerArm(bones.armLeft,-1,legStride*.9)
@@ -339,5 +363,5 @@ export const createAvatar = (catalog,baseScene) => {
   }
 
   pose(0,0)
-  return {root,setLook,setColors,setDyes,getRoles,pose,dispose,getItemIndex:() => itemIndex}
+  return {root,setLook,setColors,setDyes,getRoles,pose,setStance,dispose,getItemIndex:() => itemIndex}
 }
