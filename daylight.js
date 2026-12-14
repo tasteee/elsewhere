@@ -23,6 +23,7 @@ const readNight = () => {
 
 export const createDaylight = world => {
   const daySky = world.scene.background.clone()
+  const skyNow = new T.Color()
   const dayFog = world.scene.fog.color.clone()
   const daySunIntensity = world.sun.intensity
   const dayHemiIntensity = world.hemi.intensity
@@ -35,7 +36,9 @@ export const createDaylight = world => {
     world.sun.intensity = daySunIntensity*sunShare
     world.hemi.intensity = dayHemiIntensity*hemiShare
     world.hemi.groundColor.copy(dayHemiGround).lerp(nightGround,night)
-    world.scene.background.copy(daySky).lerp(nightSky,night)
+    skyNow.copy(daySky).lerp(nightSky,night)
+    const hasBackground = world.scene.background !== null
+    if (hasBackground) world.scene.background.copy(skyNow)
     world.scene.fog.color.copy(dayFog).lerp(nightFog,night)
     nightLevel.value = night
   }
@@ -51,7 +54,8 @@ export const createDaylight = world => {
   }
 
   const getNight = () => night
+  const getSky = () => skyNow
   apply()
   scratchColor.set(0)
-  return {setNight,getNight}
+  return {setNight,getNight,getSky}
 }

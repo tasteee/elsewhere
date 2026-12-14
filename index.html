@@ -77,6 +77,7 @@ import {createStudio} from './studio.js'
 import {createSoftCorners} from './softcorners.js'
 import {createLights} from './lights.js'
 import {createDaylight} from './daylight.js'
+import {createGamePost} from './gamepost.js'
 import {patchMaterial,addOpenOcclusion} from './lighting/materials.js'
 import {createMotion} from './motion.js'
 import {createBuilder} from './builder.js'
@@ -307,6 +308,7 @@ $('jump').onclick = event => {
 const keys = new Set()
 const lights = createLights({scene,camera,objects,settings:graphics.settings,getBlockers:() => studio?.houses.root.children ?? []})
 const daylight = createDaylight({scene,sun,hemi})
+const gamePost = graphics.settings.usesComposer ? createGamePost(renderer,scene,camera,graphics.settings,daylight) : null
 const timeSteps = [{label:'Day',night:0},{label:'Dusk',night:.6},{label:'Night',night:1}]
 const getTimeStepIndex = () => {
   const night = daylight.getNight()
@@ -549,7 +551,8 @@ const tick = () => {
   sun.shadow.intensity = graphics.settings.usesShadows && !isOverview ? 1 : 0
   builder.update()
   scenery.update(isOverview,builder.getSelection())
-  renderer.render(scene,camera)
+  if (gamePost) gamePost.render()
+  if (!gamePost) renderer.render(scene,camera)
 }
 
 let lastFrame = -Infinity
@@ -577,6 +580,7 @@ addEventListener('resize',()=>{
   camera.aspect = innerWidth/innerHeight
   camera.updateProjectionMatrix()
   renderer.setSize(innerWidth,innerHeight)
+  gamePost?.resize()
 })
 }
 
