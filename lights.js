@@ -26,6 +26,10 @@ const nightThreshold = .35
 // A lamp inside a house is dimmer when you stand outside, because
 // the walls do not block light.
 const outsideShare = .3
+// Walls do not block light on phones, so a lamp inside a house
+// is kept short enough to stay mostly inside its room.
+const indoorRange = 5
+const shadowMapSize = 512
 
 export const lightColors = [
   {name:'Warm',color:'#ffc98f'},
@@ -129,7 +133,13 @@ export const createLights = world => {
 
   const createSlot = () => {
     const light = new T.PointLight(warmWhite,0,lightRange,lightDecay)
-    light.castShadow = false
+    const isShadowSlot = slots.length === 0 && world.settings.usesShadows === true
+    light.castShadow = isShadowSlot
+    if (isShadowSlot) {
+      light.shadow.mapSize.set(shadowMapSize,shadowMapSize)
+      light.shadow.bias = -.002
+      light.shadow.camera.near = .2
+    }
     world.scene.add(light)
     return {light,emitterId:null,level:0,color:new T.Color(warmWhite),kind:null,seed:Math.random()*10}
   }
@@ -165,8 +175,16 @@ export const createLights = world => {
       const owner = cell?.owner
       const isIndoor = owner !== undefined
       const share = isIndoor && owner !== playerOwner ? outsideShare : 1
+      hideLampShadow(object)
       emitters.set(record.uid,{id:record.uid,light,anchor,isIndoor,share})
     }
+  }
+
+  // A lamp must not shadow itself, so its own meshes cast none.
+  const hideLampShadow = object => {
+    if (object.userData.lampShadowHidden) return
+    object.userData.lampShadowHidden = true
+    object.traverse(part => { if (part.isMesh) part.castShadow = false })
   }
 
   const getImportance = emitter => {
@@ -202,6 +220,27 @@ export const createLights = world => {
     }
   }
 
+  // On High, slot 0 casts real shadows, so it goes to the best
+  // indoor lamp. That is where light leaking through walls shows.
+  const giveShadowToIndoorLamp = () => {
+    const shadowSlot = slots[0]
+    const isShadowSlot = shadowSlot.light.castShadow
+    if (!isShadowSlot) return
+    const heldSlots = slots.filter(slot => emitters.has(slot.emitterId))
+    const indoorSlots = heldSlots.filter(slot => emitters.get(slot.emitterId).isIndoor)
+    const hasIndoorLamp = indoorSlots.length > 0
+    if (!hasIndoorLamp) return
+    const isAlreadyIndoor = indoorSlots.includes(shadowSlot)
+    if (isAlreadyIndoor) return
+    const swapSlot = indoorSlots[0]
+    const swapId = swapSlot.emitterId
+    const swapLevel = swapSlot.level
+    swapSlot.emitterId = shadowSlot.emitterId
+    swapSlot.level = shadowSlot.level
+    shadowSlot.emitterId = swapId
+    shadowSlot.level = swapLevel
+  }
+
   const fadeSlot = (slot,dt) => {
     const emitter = emitters.get(slot.emitterId)
     const target = emitter ? emitter.share : 0
@@ -214,7 +253,8 @@ export const createLights = world => {
       slot.light.position.copy(emitter.anchor)
       slot.color.set(emitter.light.color)
       slot.light.color.copy(slot.color)
-      slot.light.distance = kind.range
+      const rangeCap = emitter.isIndoor ? indoorRange : kind.range
+      slot.light.distance = Math.min(kind.range,rangeCap)
       slot.kind = kind
       slot.light.userData.power = kind.power*emitter.light.intensity
     }
@@ -232,6 +272,7 @@ export const createLights = world => {
     if (isRefreshFrame) {
       collectEmitters(night)
       assignSlots()
+      giveShadowToIndoorLamp()
       const hasIndoorLamp = [...emitters.values()].some(emitter => emitter.isIndoor)
       windowGoal = night > nightThreshold && hasIndoorLamp ? 1 : 0
     }
