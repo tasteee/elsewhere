@@ -1,9 +1,7 @@
 import * as T from 'three/webgpu'
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js'
+import {buildItemIndex,createAvatar,getSource,loadCatalog} from './wardrobe.js'
+import {createProfileFromPreset,readProfile,writeProfile} from './profile.js'
 
-const catalogUrl = new URL('./v1/catalog.json',import.meta.url)
-const storageKey = 'elsewhere-avatar-v1'
 const wardrobePattern = /dresser|wardrobe/i
 const maxReach = 5.5
 
@@ -22,89 +20,84 @@ export const isWithinReach = (record,position) => {
   return distance <= maxReach
 }
 
-const readSavedPreset = () => {
-  try {
-    const text = localStorage.getItem(storageKey)
-    const saved = JSON.parse(text)
-    const isCurrent = saved?.version === 1
-    if (!isCurrent) return null
-    return saved.active?.preset ?? null
-  } catch (error) {
-    console.warn('Unable to read saved look',error)
-  }
-  return null
-}
+const tabs = [
+  {id:'looks',label:'Looks'},
+  {id:'top',label:'Tops'},
+  {id:'bottom',label:'Bottoms'},
+  {id:'feet',label:'Shoes'},
+  {id:'hands',label:'Gloves'},
+  {id:'hair',label:'Hair'},
+  {id:'colors',label:'Colors'}
+]
 
-const writeSavedPreset = (catalog,preset,canSave) => {
-  if (!canSave) return
-  const profile = {
-    version:1,
-    rig:catalog.rig,
-    active:{preset:preset.id,slots:preset.slots,colors:preset.colors},
-    looks:[]
-  }
-  try {
-    localStorage.setItem(storageKey,JSON.stringify(profile))
-  } catch (error) {
-    console.warn('Unable to save look',error)
-  }
-}
+const skinTones = ['#ffe0c8','#ffd0b0','#ffbe98','#e9a77f','#c88a62','#a56a45','#7d4a2e','#55301f']
+const hairColors = ['#2a2337','#34263d','#502932','#7c4038','#a8643c','#d9a86a','#f1dfa6','#dbd7f1','#efacce','#b94c6b','#6eaeef','#5bbd8a']
+const eyeColors = ['#304eb1','#3288bd','#197e7f','#5aa469','#9e4631','#73549d','#ab395e','#3d3a3a']
 
-const createCard = (preset,index) => {
-  const column = index % 3
-  const row = Math.floor(index/3)
-  const card = document.createElement('button')
-  card.className = 'fitting-look-card'
-  card.dataset.column = String(column)
-  card.dataset.row = String(row)
-  card.dataset.preset = preset.id
-  card.setAttribute('aria-pressed','false')
-  const picture = document.createElement('span')
-  picture.className = 'fitting-look-picture'
-  const name = document.createElement('span')
-  name.className = 'fitting-look-name'
-  name.textContent = preset.label
-  card.append(picture,name)
-  return card
+const colorGroups = [
+  {key:'skin',label:'Skin',palette:skinTones},
+  {key:'hair',label:'Hair',palette:hairColors},
+  {key:'iris',label:'Eyes',palette:eyeColors}
+]
+
+const slotTitles = {top:'Top',bottom:'Bottom',feet:'Shoes',hands:'Gloves'}
+
+const createElement = (tag,className,text) => {
+  const element = document.createElement(tag)
+  if (className) element.className = className
+  if (text) element.textContent = text
+  return element
 }
 
 const buildInterface = () => {
-  const root = document.createElement('div')
-  root.className = 'fitting-room'
+  const root = createElement('div','fitting-room')
   root.hidden = true
   root.setAttribute('role','dialog')
   root.setAttribute('aria-label','Wardrobe')
 
-  const stage = document.createElement('div')
-  stage.className = 'fitting-stage'
+  const stage = createElement('div','fitting-stage')
 
-  const back = document.createElement('button')
-  back.className = 'fitting-back-button'
+  const back = createElement('button','fitting-back-button')
   back.setAttribute('aria-label','Back to the island')
   back.innerHTML = '<svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg>'
 
-  const title = document.createElement('div')
-  title.className = 'fitting-title'
-  const heading = document.createElement('strong')
-  heading.textContent = 'Wardrobe'
-  const status = document.createElement('small')
-  status.className = 'fitting-status'
+  const title = createElement('div','fitting-title')
+  const heading = createElement('strong','','Wardrobe')
+  const status = createElement('small','fitting-status')
   title.append(heading,status)
 
-  const tray = document.createElement('div')
-  tray.className = 'fitting-tray'
-  const looks = document.createElement('div')
-  looks.className = 'fitting-looks'
-  tray.append(looks)
+  const tray = createElement('div','fitting-tray')
+  const tabRow = createElement('div','fitting-tabs')
+  tabRow.setAttribute('role','tablist')
+  const panel = createElement('div','fitting-panel')
+  tray.append(tabRow,panel)
 
   root.append(stage,back,title,tray)
   document.body.append(root)
-  return {root,stage,back,status,tray,looks}
+  return {root,stage,back,status,tray,tabRow,panel}
+}
+
+const createPickCard = (label,presetIndex,cropName) => {
+  const card = createElement('button','fitting-look-card')
+  card.dataset.column = String(presetIndex % 3)
+  card.dataset.row = String(Math.floor(presetIndex/3))
+  card.dataset.crop = cropName
+  const picture = createElement('span','fitting-look-picture')
+  const name = createElement('span','fitting-look-name',label)
+  card.append(picture,name)
+  return card
+}
+
+const createEmptyCard = label => {
+  const card = createElement('button','fitting-look-card isEmpty')
+  const picture = createElement('span','fitting-look-picture')
+  const name = createElement('span','fitting-look-name',label)
+  card.append(picture,name)
+  return card
 }
 
 export const createFittingRoom = game => {
   const ui = buildInterface()
-  const loader = new GLTFLoader()
   const scene = new T.Scene()
   scene.background = new T.Color('#e4e8f2')
   const camera = new T.PerspectiveCamera(28,1,.1,50)
@@ -125,126 +118,42 @@ export const createFittingRoom = game => {
   scene.add(floor)
 
   let catalog = null
-  let catalogLoad = null
-  let cards = []
+  let itemIndex = null
+  let profile = null
+  let avatar = null
+  let activeTab = 'looks'
   let isOpen = false
-  let revision = 0
-  let shownId = null
-  let shownModel = null
   let spin = .35
   let dragPointer = null
   let lastDragX = 0
-  const sources = new Map()
+  let requestCount = 0
 
-  const loadCatalog = async () => {
-    const response = await fetch(catalogUrl)
-    if (!response.ok) throw new Error('Wardrobe catalog is missing')
-    return response.json()
+  const showStatus = text => { ui.status.textContent = text }
+
+  const getPresetIndex = presetId => catalog.presets.findIndex(preset => preset.id === presetId)
+
+  const saveProfile = () => {
+    if (!game.canSave) return
+    writeProfile(profile)
   }
 
-  const getCatalog = () => {
-    if (!catalogLoad) catalogLoad = loadCatalog()
-    return catalogLoad
+  const isLookSelected = preset => {
+    const slots = profile.active.slots
+    return Object.keys(preset.slots).every(slot => (preset.slots[slot] ?? null) === (slots[slot] ?? null))
   }
 
-  const loadPreset = async preset => {
-    const url = new URL(`./v1/${preset.file}`,import.meta.url).href
-    const gltf = await loader.loadAsync(url)
-    return gltf.scene
-  }
-
-  const getPreset = preset => {
-    let pending = sources.get(preset.id)
-    if (!pending) {
-      pending = loadPreset(preset)
-      sources.set(preset.id,pending)
-    }
-    return pending
-  }
-
-  const forgetPreset = preset => sources.delete(preset.id)
-
-  // The files open in a T-pose. Lower each arm toward the hip so
-  // the character stands the way the lookbook shows it.
-  const poseArms = model => {
-    // The loader strips dots from node names, so look up both forms.
-    const names = [['UpperArm.L','UpperArmL'],['UpperArm.R','UpperArmR']]
-    const sides = [-1,1]
-    names.forEach((name,index) => {
-      const bone = model.getObjectByName(name[0]) ?? model.getObjectByName(name[1])
-      if (!bone) return
-      const side = sides[index]
-      const lower = new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),side*1.3)
-      bone.quaternion.premultiply(lower)
-    })
-  }
-
-  const prepareModel = source => {
-    const model = cloneSkinned(source)
-    model.traverse(part => {
-      if (!part.isMesh) return
-      part.frustumCulled = false
-    })
-    poseArms(model)
-    return model
-  }
-
-  const markSelected = presetId => {
+  const refreshSelection = () => {
+    const cards = ui.panel.querySelectorAll('.fitting-look-card')
     for (const card of cards) {
-      const isSelected = card.dataset.preset === presetId
+      const slot = card.dataset.slot
+      const itemId = card.dataset.item
+      const isLook = slot === 'look'
+      const preset = isLook ? catalog.presets.find(item => item.id === itemId) : null
+      const current = profile.active.slots[slot] ?? ''
+      const isSelected = isLook ? isLookSelected(preset) : current === itemId
       card.classList.toggle('isSelected',isSelected)
       card.setAttribute('aria-pressed',String(isSelected))
     }
-  }
-
-  const keepCardVisible = presetId => {
-    const card = cards.find(item => item.dataset.preset === presetId)
-    card?.scrollIntoView({block:'nearest',inline:'center'})
-  }
-
-  const showPreset = async preset => {
-    const isShown = shownId === preset.id
-    if (isShown) return
-    const ticket = ++revision
-    markSelected(preset.id)
-    ui.status.textContent = 'Loading…'
-    try {
-      const source = await getPreset(preset)
-      const isStale = ticket !== revision
-      if (isStale) return
-      const model = prepareModel(source)
-      if (shownModel) turntable.remove(shownModel)
-      turntable.add(model)
-      shownModel = model
-      shownId = preset.id
-      ui.status.textContent = preset.label
-      writeSavedPreset(catalog,preset,game.canSave)
-    } catch (error) {
-      console.error(error)
-      forgetPreset(preset)
-      const isStale = ticket !== revision
-      if (isStale) return
-      markSelected(shownId)
-      ui.status.textContent = 'Could not load this look'
-      game.toast('That look could not load')
-    }
-  }
-
-  const buildCards = () => {
-    ui.looks.replaceChildren()
-    cards = catalog.presets.map(createCard)
-    catalog.presets.forEach((preset,index) => {
-      const card = cards[index]
-      card.onclick = () => showPreset(preset)
-      ui.looks.append(card)
-    })
-  }
-
-  const getStartingPreset = () => {
-    const savedId = readSavedPreset()
-    const saved = catalog.presets.find(preset => preset.id === savedId)
-    if (saved) return saved
-    return catalog.presets.find(preset => preset.id === catalog.defaultPreset) ?? catalog.presets[0]
   }
 
   const resize = () => {
@@ -263,6 +172,215 @@ export const createFittingRoom = game => {
     camera.clearViewOffset()
     camera.setViewOffset(width,height,0,Math.round(lift),width,height)
     camera.updateProjectionMatrix()
+  }
+
+  const buildGroupTitle = text => createElement('div','fitting-group-title',text)
+
+  const buildLookRow = () => {
+    const row = createElement('div','fitting-looks')
+    catalog.presets.forEach((preset,index) => {
+      const card = createPickCard(preset.label,index,'look')
+      card.dataset.slot = 'look'
+      card.dataset.item = preset.id
+      card.onclick = () => chooseLook(preset)
+      row.append(card)
+    })
+    return row
+  }
+
+  const buildItemRow = (slot,cropName) => {
+    const row = createElement('div','fitting-looks')
+    if (slot === 'hands') {
+      const none = createEmptyCard('None')
+      none.dataset.slot = slot
+      none.dataset.item = ''
+      none.onclick = () => chooseItem(slot,null)
+      row.append(none)
+    }
+    for (const item of itemIndex[slot]) {
+      const presetIndex = getPresetIndex(item.presetId)
+      const card = createPickCard(item.label,presetIndex,cropName)
+      card.dataset.slot = slot
+      card.dataset.item = item.id
+      card.onclick = () => chooseItem(slot,item.id)
+      row.append(card)
+    }
+    return row
+  }
+
+  const buildSwatch = (hex,isCurrent,onPick) => {
+    const swatch = createElement('button','fitting-swatch')
+    swatch.dataset.color = hex
+    swatch.style.setProperty('--swatch',hex)
+    swatch.setAttribute('aria-label',hex)
+    swatch.classList.toggle('isSelected',isCurrent)
+    swatch.onclick = onPick
+    return swatch
+  }
+
+  const buildColorInput = (hex,label,onInput,onChange) => {
+    const field = createElement('label','fitting-color-field')
+    const input = createElement('input','fitting-color-input')
+    input.type = 'color'
+    input.value = hex
+    input.oninput = () => onInput(input.value)
+    input.onchange = () => onChange(input.value)
+    const name = createElement('span','fitting-color-name',label)
+    field.append(input,name)
+    return field
+  }
+
+  const applyAppearance = (key,hex) => {
+    profile.active.colors[key] = hex
+    avatar.setColors(profile.active.colors)
+  }
+
+  const buildPaletteRow = group => {
+    const row = createElement('div','fitting-palette')
+    const current = profile.active.colors[group.key]
+    const pickColor = hex => {
+      applyAppearance(group.key,hex)
+      saveProfile()
+      renderPanel()
+    }
+    for (const hex of group.palette) {
+      const isCurrent = hex === current
+      const swatch = buildSwatch(hex,isCurrent,() => pickColor(hex))
+      row.append(swatch)
+    }
+    const custom = buildColorInput(current,'Custom',hex => applyAppearance(group.key,hex),pickColor)
+    row.append(custom)
+    return row
+  }
+
+  const setDye = (slot,itemId,role,hex) => {
+    const dyes = profile.active.dyes
+    dyes[slot] = dyes[slot] ?? {}
+    dyes[slot][itemId] = dyes[slot][itemId] ?? {}
+    dyes[slot][itemId][role] = hex
+    avatar.setDyes(dyes)
+  }
+
+  const resetDye = (slot,itemId) => {
+    const dyes = profile.active.dyes
+    if (dyes[slot]) delete dyes[slot][itemId]
+    avatar.setDyes(dyes)
+    saveProfile()
+    renderPanel()
+  }
+
+  const buildDyeBlock = slot => {
+    const itemId = profile.active.slots[slot]
+    if (!itemId) return null
+    const roles = avatar.getRoles(slot)
+    const block = createElement('div','fitting-dye-block')
+    const itemLabel = itemIndex[slot].find(item => item.id === itemId)?.label ?? ''
+    const heading = buildGroupTitle(`${slotTitles[slot]} · ${itemLabel}`)
+    const fields = createElement('div','fitting-palette')
+    for (const role of roles) {
+      const previewDye = hex => setDye(slot,itemId,role.role,hex)
+      const saveDye = hex => {
+        setDye(slot,itemId,role.role,hex)
+        saveProfile()
+      }
+      fields.append(buildColorInput(role.color,role.role,previewDye,saveDye))
+    }
+    const reset = createElement('button','fitting-reset-button','Reset')
+    reset.onclick = () => resetDye(slot,itemId)
+    fields.append(reset)
+    block.append(heading,fields)
+    return block
+  }
+
+  const buildColorsPanel = () => {
+    const wrap = createElement('div','fitting-colors')
+    for (const group of colorGroups) {
+      wrap.append(buildGroupTitle(group.label),buildPaletteRow(group))
+    }
+    for (const slot of ['top','bottom','feet','hands']) {
+      const block = buildDyeBlock(slot)
+      if (block) wrap.append(block)
+    }
+    return wrap
+  }
+
+  const buildHairPanel = () => {
+    const wrap = createElement('div','fitting-colors')
+    wrap.append(buildGroupTitle('Fringe'),buildItemRow('fringe','hair'))
+    wrap.append(buildGroupTitle('Style'),buildItemRow('hair','hair'))
+    return wrap
+  }
+
+  const buildPanel = () => {
+    if (activeTab === 'looks') return buildLookRow()
+    if (activeTab === 'hair') return buildHairPanel()
+    if (activeTab === 'colors') return buildColorsPanel()
+    return buildItemRow(activeTab,activeTab)
+  }
+
+  function renderPanel() {
+    const scroll = ui.panel.scrollTop
+    ui.panel.replaceChildren(buildPanel())
+    ui.panel.scrollTop = scroll
+    refreshSelection()
+    resize()
+  }
+
+  // Looks, items and colors all go through here. The preview only
+  // changes once the new pieces are ready, and a failure rolls back.
+  async function requestLook(mutate) {
+    const ticket = ++requestCount
+    const before = structuredClone(profile.active)
+    mutate(profile.active)
+    refreshSelection()
+    showStatus('Loading…')
+    try {
+      const wasShown = await avatar.setLook(profile.active)
+      const isStale = ticket !== requestCount
+      if (isStale) return
+      if (!wasShown) return
+      saveProfile()
+      showStatus('Saved')
+      if (activeTab === 'colors') renderPanel()
+    } catch (error) {
+      console.error(error)
+      const isStale = ticket !== requestCount
+      if (isStale) return
+      profile.active = before
+      refreshSelection()
+      showStatus('Could not load that piece')
+      game.toast('That piece could not load')
+    }
+  }
+
+  const chooseItem = (slot,itemId) => requestLook(active => { active.slots[slot] = itemId })
+
+  const chooseLook = preset => requestLook(active => {
+    const fresh = createProfileFromPreset(catalog,preset).active
+    active.slots = fresh.slots
+    active.colors = fresh.colors
+    active.dyes = {}
+  })
+
+  const selectTab = tabId => {
+    activeTab = tabId
+    for (const button of ui.tabRow.children) {
+      const isSelected = button.dataset.tab === tabId
+      button.classList.toggle('isSelected',isSelected)
+      button.setAttribute('aria-selected',String(isSelected))
+    }
+    renderPanel()
+  }
+
+  const buildTabs = () => {
+    ui.tabRow.replaceChildren()
+    for (const tab of tabs) {
+      const button = createElement('button','fitting-tab',tab.label)
+      button.dataset.tab = tab.id
+      button.setAttribute('role','tab')
+      button.onclick = () => selectTab(tab.id)
+      ui.tabRow.append(button)
+    }
   }
 
   const handleKey = event => {
@@ -292,37 +410,50 @@ export const createFittingRoom = game => {
     dragPointer = null
   }
 
+  const prepareAvatar = async () => {
+    catalog = await loadCatalog()
+    itemIndex = buildItemIndex(catalog)
+    profile = readProfile(catalog)
+    if (avatar) return
+    const preset = catalog.presets.find(item => item.id === catalog.defaultPreset) ?? catalog.presets[0]
+    const baseScene = await getSource(preset)
+    avatar = createAvatar(catalog,baseScene)
+  }
+
+  const showAvatar = async () => {
+    const wasShown = await avatar.setLook(profile.active)
+    if (!wasShown) return
+    const isAttached = avatar.root.parent === turntable
+    if (!isAttached) turntable.add(avatar.root)
+    showStatus('Saved')
+  }
+
   const open = async () => {
     if (isOpen) return
     isOpen = true
     document.body.classList.add('fitting')
     ui.root.hidden = false
-    resize()
+    showStatus('Loading…')
     addEventListener('keydown',handleKey)
     addEventListener('resize',resize)
     try {
-      catalog = await getCatalog()
+      await prepareAvatar()
+      const wasClosed = !isOpen
+      if (wasClosed) return
+      buildTabs()
+      selectTab(activeTab)
+      await showAvatar()
     } catch (error) {
       console.error(error)
-      catalogLoad = null
       close()
       game.toast('The wardrobe could not open')
-      return
     }
-    const wasClosed = !isOpen
-    if (wasClosed) return
-    buildCards()
-    const preset = getStartingPreset()
-    markSelected(preset.id)
-    keepCardVisible(preset.id)
-    resize()
-    await showPreset(preset)
   }
 
-  const close = () => {
+  function close() {
     if (!isOpen) return
     isOpen = false
-    revision += 1
+    requestCount += 1
     dragPointer = null
     document.body.classList.remove('fitting')
     ui.root.hidden = true

@@ -106,6 +106,7 @@ import {createBaselineSession} from './baseline.js'
 import {createMotion} from './motion.js'
 import {createBuilder} from './builder.js'
 import {createFittingRoom,isWardrobeRecord,isWithinReach} from './avatars/fitting.js'
+import {createPlayerAvatar} from './avatars/player.js'
 import {createViewpoint} from './viewpoint.js'
 import {createStretch} from './stretch.js'
 import {startFollowZoom,wideDistance} from './gestures.js'
@@ -343,11 +344,16 @@ for (const side of [-1, 1]) {
 // Rotate the visible character around the waist, keeping feet physics upright.
 const waist = new T.Group()
 waist.position.y = 1.05
+const fallbackVisual = new T.Group()
 for (const part of [...avatar.children]) {
   part.position.y -= waist.position.y
-  waist.add(part)
+  fallbackVisual.add(part)
 }
+waist.add(fallbackVisual)
 avatar.add(waist)
+const playerAvatar = createPlayerAvatar({waist,fallback:fallbackVisual,toast})
+// Baseline runs keep the deterministic procedural player.
+if (!baseline) playerAvatar.start()
 const placeBaselinePlayer = share => {
   const x = T.MathUtils.lerp(baseline.start[0],baseline.end[0],share)
   const z = T.MathUtils.lerp(baseline.start[1],baseline.end[1],share)
@@ -372,6 +378,7 @@ const animateJump = (grounded,stride) => {
   waist.scale.y = 1-.16*tuck
   legs[0].rotation.x = stride*(1-tuck)-tuck*1.28
   legs[1].rotation.x = -stride*(1-tuck)-tuck*1.28
+  playerAvatar.animate(stride,tuck)
   const baseLabel = pose.canFlip ? 'Flip' : 'Jump'
   const label = pose.canBoost ? 'Boost' : baseLabel
   const isReady = pose.canFlip || pose.canBoost
@@ -511,7 +518,10 @@ const fittingRoom = createFittingRoom({
   renderer,
   toast,
   canSave:!baseline,
-  onClose:() => keys.clear()
+  onClose:() => {
+    keys.clear()
+    playerAvatar.refresh()
+  }
 })
 
 const openFittingRoom = () => {
