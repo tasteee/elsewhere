@@ -91,3 +91,14 @@ button:enabled:active {opacity:.78}
   mix-blend-mode:multiply;background:var(--grade-tint,rgb(255 255 255))
 }
 .editing .screen-grade {display:none}
+
+.in-photo :is(.top,#hint,#pad,#jump,#operate,#toast,.sky-panel,#panel,#handles) {display:none!important}
+.photo-panel {position:fixed;z-index:9;bottom:16px;left:50%;transform:translateX(-50%);width:min(440px,94vw);padding:10px;max-height:62dvh;overflow:auto}
+.photo-actions {display:flex;justify-content:space-between;gap:6px}
+.photo-panel details {margin-top:8px;font-size:13px}
+.photo-panel label {display:grid;grid-template-columns:1fr 1.2fr;gap:9px;align-items:center;margin:6px 0}
+.photo-panel input,.photo-panel select {min-width:0}
+.photo-panel output {display:block;margin:5px 0}
+.photo-guides {position:fixed;inset:12%;pointer-events:none;z-index:3;border:1px solid #fff8;background:linear-gradient(90deg,transparent 33%,#fff8 33.2%,transparent 33.5%,transparent 66%,#fff8 66.2%,transparent 66.5%),linear-gradient(transparent 33%,#fff8 33.2%,transparent 33.5%,transparent 66%,#fff8 66.2%,transparent 66.5%)}
+.top {justify-content:flex-start;gap:5px;padding-inline:8px}
+.top #build {position:static;margin-left:auto}

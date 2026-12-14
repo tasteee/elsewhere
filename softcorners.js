@@ -1,6 +1,6 @@
+import {createBakeService} from './lighting/bake-service.js'
 import * as T from 'three/webgpu'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
-import {bakeOcclusion,prepareReceiver} from './lighting/occlusion.js'
 import {addOpenOcclusion,sharedUniforms} from './lighting/materials.js'
 import {readBake,writeBake,pruneBakes,packOcclusion,unpackOcclusion} from './bakecache.js'
 import {height} from './landscape.js'
@@ -14,7 +14,7 @@ import {height} from './landscape.js'
 // Everything runs in short slices so frames keep drawing, and
 // finished bakes are cached by signature (see bakecache.js).
 
-const bakeVersion = 'v5'
+const bakeVersion = 'v6'
 const reach = .55
 const settleMs = 700
 const houseSettleMs = 1500
@@ -118,6 +118,7 @@ export const createSoftCorners = game => {
   const tessellationEdge = settings.tessellationEdge*1.3
   const rays = settings.occlusionRays
   const queue = []
+  const bakeService = createBakeService()
   const tracked = new Set()
   const stats = {lastError:'',baked:0,cached:0,vertices:0,milliseconds:0,cachedMilliseconds:0,pending:0,isRunning:false}
   let running = null
@@ -131,7 +132,7 @@ export const createSoftCorners = game => {
 
   const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve))
 
-  const wasCancelled = job => job.cancelled === true
+  const wasCancelled = job => job.cancelled === true || job.isStale?.() === true
 
   // ---- one job: prepare, try the cache, otherwise bake -------------
 
@@ -146,8 +147,9 @@ export const createSoftCorners = game => {
       const isSmallEnough = mesh.geometry.attributes.position.count < vertexLimit
       const shouldSplit = canTessellate(mesh) && job.shouldTessellate && isSmallEnough
       const edge = job.edge ?? tessellationEdge
-      if (shouldSplit) prepareReceiver(mesh,edge)
-      if (!shouldSplit) addOpenOcclusion(mesh.geometry)
+      if (shouldSplit) await bakeService.prepare(mesh,edge,() => wasCancelled(job))
+      const hasAttribute = Boolean(mesh.geometry.attributes.bakedOcclusion)
+      if (!hasAttribute) addOpenOcclusion(mesh.geometry)
       await nextFrame()
     }
   }
@@ -179,8 +181,9 @@ export const createSoftCorners = game => {
     if (!hasMeshes) return
     const lookupStart = performance.now()
     await prepareMeshes(job,meshes)
-    if (wasCancelled(job)) return
+    if (wasCancelled(job)) return job.onCancel?.()
     const cached = await readBake(job.signature)
+    if (wasCancelled(job)) return job.onCancel?.()
     const hasCached = cached !== null
     const wasApplied = hasCached && applyCached(meshes,cached)
 
@@ -196,7 +199,7 @@ export const createSoftCorners = game => {
     const neighbors = job.getNeighbors?.() ?? []
     const start = performance.now()
 
-    const result = await bakeOcclusion(meshes,{
+    const result = await bakeService.bake(meshes,{
       rays,
       radius:reach,
       contrast:1.25,
@@ -205,10 +208,13 @@ export const createSoftCorners = game => {
       occluders:[ground,...neighbors],
       isHiddenFacing:isUnderside,
       isCancelled:() => wasCancelled(job)
-    },() => {})
+    })
 
     ground.geometry.dispose()
-    if (result.wasCancelled) return
+    if (result.wasCancelled) {
+      job.onCancel?.()
+      return
+    }
     stats.baked += 1
     stats.vertices += result.vertices
     stats.milliseconds += performance.now()-start
@@ -359,6 +365,10 @@ const bakeObject = object => {
 
     enqueue({
       id:'object:'+record?.uid,
+      isStale:() => !object.parent || getObjectKey(object) !== objectKey,
+      onCancel:() => {
+        if (object.userData.bakedKey === objectKey) object.userData.bakedKey = undefined
+      },
       signature,
       shouldTessellate:true,
       getMeshes:() => getReceivers(object),
@@ -375,7 +385,9 @@ const bakeObject = object => {
   // own bake. Call once, right after a model is cloned for placing.
   const prepareObject = object => {
     object.traverse(part => {
-      const canBake = part.isMesh && part.material?.userData?.softCorners === true
+      const materials = Array.isArray(part.material) ? part.material : [part.material]
+      const hasReceivers = materials.some(material => material?.userData?.softCorners === true)
+      const canBake = part.isMesh && hasReceivers
       if (!canBake) return
       part.geometry = part.geometry.clone()
       addOpenOcclusion(part.geometry)

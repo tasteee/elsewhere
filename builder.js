@@ -1,8 +1,9 @@
 import {createGizmo} from './gizmo.js'
 import {createFilters} from './catalog.js'
 import * as T from 'three/webgpu'
+import {createAnchorEditor} from './lighting/anchor-editor.js'
 import {height,land} from './landscape.js'
-import {lightColors,lightStrengths,lightSchedules,lightKinds,lightKindIds} from './lights.js'
+import {lightColors,lightSchedules,lightKinds,lightKindIds} from './lights.js'
 
 const get = id => document.getElementById(id)
 const turn = Math.PI/12
@@ -93,6 +94,7 @@ export const createBuilder = game => {
     const canEdit = options.canEdit
     get('remove').hidden = !canEdit
     get('undoItem').hidden = !canEdit
+    get('duplicateItem').hidden = !canEdit
     if (!canEdit) get('lightMode').hidden = true
     if (!canEdit) get('lightRow').hidden = true
   }
@@ -114,10 +116,13 @@ export const createBuilder = game => {
     get('lightMode').textContent = scheduleLabels[schedule]
     if (!light) return
     const colorMatch = lightColors.find(item => item.color === light.color)
-    const strengthMatch = lightStrengths.find(item => item.value === light.intensity)
+
     get('lightColor').textContent = colorMatch?.name ?? 'Custom'
     get('lightKind').textContent = (lightKinds[light.kind] ?? lightKinds.lamp).label
-    get('lightStrength').textContent = strengthMatch?.name ?? 'Custom'
+    if (document.activeElement !== get('lightStrength')) get('lightStrength').value = light.intensity
+    if (document.activeElement !== get('lightGlow')) get('lightGlow').value = light.glow ?? (light.kind === 'screen' || light.kind === 'ring' ? .32 : .8)
+    get('lightCustom').value = light.color
+    get('resetAnchor').disabled = !light.anchor
   }
 
   const changeLight = change => {
@@ -155,19 +160,66 @@ export const createBuilder = game => {
     changeLight({color:next.color})
   }
 
-  const cycleLightStrength = () => {
-    const light = game.lights.getLight(current)
-    const index = lightStrengths.findIndex(item => item.value === light.intensity)
-    const next = lightStrengths[(index+1)%lightStrengths.length]
-    changeLight({intensity:next.value})
+  const getLight = () => current ? game.lights.getLight(current) : null
+  let isEditingAnchor = false
+  let isNightPreview = false
+
+  const setNightPreview = enabled => {
+    isNightPreview = enabled
+    get('nightPreview').setAttribute('aria-pressed',String(enabled))
+    game.previewNight(enabled)
+  }
+
+  const setEditingAnchor = enabled => {
+    isEditingAnchor = enabled
+    get('editAnchor').setAttribute('aria-pressed',String(enabled))
+  }
+
+  const editor = createAnchorEditor({
+    camera,marker:get('lightAnchorHandle'),
+    getObject:() => current ? objects.get(current.uid) : null,
+    getLight,
+    isOpen:() => isEditingAnchor && !panel.hidden && !get('lightRow').hidden,
+    preview:anchor => game.lights.edit(current,{anchor}),
+    commit:anchor => changeLight({anchor})
+  })
+
+  const bindLightInput = (id,property,readValue) => {
+    const control = get(id)
+    let original = null
+    control.oninput = () => {
+      if (!current) return
+      if (!original) original = {record:current,light:current.light}
+      game.lights.edit(current,{[property]:readValue(control.value)})
+    }
+    const commit = () => {
+      if (!original) return
+      const record = original.record
+      const previousLight = original.light
+      original = null
+      remember({type:'light',record,previousLight})
+      showLightControls(current)
+    }
+    control.onchange = commit
+    control.onblur = commit
   }
 
   get('lightMode').onclick = cycleLightMode
   get('lightColor').onclick = cycleLightColor
   get('lightKind').onclick = cycleLightKind
-  get('lightStrength').onclick = cycleLightStrength
+  get('editAnchor').onclick = () => setEditingAnchor(!isEditingAnchor)
+  get('resetAnchor').onclick = () => changeLight({anchor:undefined})
+  get('nightPreview').onclick = () => setNightPreview(!isNightPreview)
+  bindLightInput('lightStrength','intensity',Number)
+  bindLightInput('lightGlow','glow',Number)
+  bindLightInput('lightCustom','color',String)
 
   const showSelection = record => {
+    if (record !== current) {
+      editor.cancel()
+      setEditingAnchor(false)
+      if (isNightPreview) setNightPreview(false)
+    }
     current = record
     chosen = null
     panel.classList.toggle('isSelected',Boolean(record))
@@ -188,6 +240,7 @@ export const createBuilder = game => {
   }
 
   const update = () => {
+    editor.update()
     if (!current || drag) return
     gizmo.update()
   }
@@ -679,6 +732,27 @@ export const createBuilder = game => {
     drawItems()
     items.scrollLeft = 0
   })
+  get('duplicateItem').onclick = async () => {
+    if (!current || isBusy) return
+    const record = structuredClone(current)
+    record.uid = game.uid()
+    const proposedX = record.x+.75
+    const hasFloor = game.floorAt(proposedX,record.z,record.storey ?? 0) !== undefined
+    const canOffset = record.storey ? hasFloor : land(proposedX,record.z)
+    if (canOffset) record.x = proposedX
+    isBusy = true
+    try {
+      await game.add(record)
+      game.appendRecord(record)
+      remember({type:'add',record})
+      showSelection(record)
+    } catch (error) {
+      console.warn(error)
+      game.toast('Could not duplicate model')
+    } finally {
+      isBusy = false
+    }
+  }
   get('remove').onclick = remove
   get('undo').onclick = undo
   get('build').onclick = toggle

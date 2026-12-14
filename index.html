@@ -16,6 +16,7 @@
   </div>
   <span id="mapHint" role="status" hidden></span>
   <z-button id="time" kind="ghost">Day</z-button>
+  <z-button id="photo" kind="ghost">Photo</z-button>
   <z-button id="build">Build</z-button>
 </div>
 <div id="hint" class="hint">WASD to walk · Space to jump · Click scenery to edit</div><div id="toast" class="toast"></div><button id="jump" aria-label="Jump"><svg viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M16 24V5M7 14l9-9 9 9M6 28h20"/></svg><span id="jumpLabel">Jump</span></button>
@@ -46,12 +47,18 @@
     </div>
     <z-button id="lightMode" kind="soft" hidden>Light</z-button>
     <button id="undoItem" disabled>Undo</button>
+    <button id="duplicateItem">Duplicate</button>
     <z-button id="remove" kind="soft" tone="danger">Delete</z-button>
   </div>
   <div id="lightRow" hidden>
     <z-button id="lightKind" kind="ghost">Lamp</z-button>
     <z-button id="lightColor" kind="ghost">Warm</z-button>
-    <z-button id="lightStrength" kind="ghost">Medium</z-button>
+    <label>Dimmer <input id="lightStrength" type="range" min="0" max="3" step=".01"></label>
+    <label>Glow <input id="lightGlow" type="range" min="0" max="2" step=".01"></label>
+    <label>Custom <input id="lightCustom" type="color" value="#ffc98f"></label>
+    <button id="editAnchor" aria-pressed="false">Anchor</button>
+    <button id="resetAnchor">Reset anchor</button>
+    <button id="nightPreview" aria-pressed="false">Preview night</button>
   </div>
   <div class="row">
     <input id="search" placeholder="Search models" type="search" aria-label="Search models">
@@ -65,6 +72,7 @@
   </div>
   <div id="items" class="items"></div>
 </div>
+<button id="lightAnchorHandle" aria-label="Drag light anchor" hidden>✦</button>
 <div id="handles" hidden>
   <button id="lift" aria-label="Drag vertically to lift" title="Drag up or down">
     <svg viewBox="0 0 24 24"><path d="M12 2v20M6 8l6-6 6 6M6 16l6 6 6-6"/></svg>
@@ -82,13 +90,16 @@ import {createScenery,bakePlant} from './scenery.js'
 import {createStudio} from './studio.js'
 import {createSoftCorners} from './softcorners.js'
 import {createLights} from './lights.js'
+import {createPhotoMode} from './photo.js'
+import {createWeather} from './weather.js'
 import {createAtmosphere} from './atmosphere.js'
 import {createSkyPanel,formatClock} from './skypanel.js'
 import {createVignette} from './vignette.js'
 import {createFireflies,createDust} from './fireflies.js'
 import {createEmbers} from './embers.js'
 import {createGamePost} from './gamepost.js'
-import {patchMaterial,addOpenOcclusion} from './lighting/materials.js'
+import {prepareCatalogModel,setCatalogPalette} from './lighting/materials.js'
+import {createEnvironment} from './lighting/environment.js'
 import {trackProbe} from './probe.js'
 import {readBaseline} from './baseline-scenes.js'
 import {createBaselineSession} from './baseline.js'
@@ -141,7 +152,7 @@ const readIsland = () => {
   }
   return null
 }
-const scenery = createScenery({renderer,scene,camera,sun,hemi})
+const scenery = createScenery({renderer,scene,camera,sun,hemi,bakePlant:(...args) => softCorners.bakeShared(...args)})
 const saved = baselineChoice ? null : readIsland()
 const terrain = createGround(saved ?? [])
 const baseline = baselineChoice ? {...baselineChoice,...baselineChoice.buildScene()} : null
@@ -153,7 +164,7 @@ scene.add(meadow)
 const shadows = createShadows(scene)
 const softCorners = createSoftCorners({settings:graphics.settings,isMobile,camera})
 window.softCornerStats = softCorners.stats
-const baselineSession = baseline ? createBaselineSession(baseline,graphics,softCorners,probe) : null
+const baselineSession = baseline ? createBaselineSession(baseline,graphics,softCorners,probe,() => lights.getStats()) : null
 if (location.search.includes('debug')) {
   const panel = document.createElement('pre')
   panel.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99;margin:0;padding:6px;font:11px monospace;color:#fff;background:#000a;pointer-events:none;max-width:60vw;white-space:pre-wrap'
@@ -181,7 +192,41 @@ const getBase = asset => {
   return base
 }
 
-const loader=new GLTFLoader();const cache=new Map();const getModel=async asset=>{if(!asset.model)return make(asset.id);const path=asset.model;let promise=cache.get(path);if(!promise){promise=loader.loadAsync(new URL(path,getBase(asset)).href).then(gltf=>{const model=gltf.scene;if(asset.local)return bakePlant(model);model.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.receiveShadow=true;const convert=m=>{const next=patchMaterial(new T.MeshLambertNodeMaterial({color:m.color||0xffffff,map:m.map||null,transparent:m.transparent,opacity:m.opacity,alphaTest:m.alphaTest,side:m.side,vertexColors:m.vertexColors}));next.userData.softCorners=true;return next};addOpenOcclusion(o.geometry);o.material=Array.isArray(o.material)?o.material.map(convert):convert(o.material)});model.scale.setScalar(furnitureScale);const b=new T.Box3().setFromObject(model);model.position.y-=b.min.y;const g=new T.Group();g.add(model);return g});cache.set(path,promise);promise.catch(()=>cache.delete(path))}return (await promise).clone(true)};
+const loader = new GLTFLoader()
+const models = new Map()
+const loadModel = async asset => {
+  const url = new URL(asset.model,getBase(asset)).href
+  const gltf = await loader.loadAsync(url)
+  const model = gltf.scene
+  if (asset.local) return bakePlant(model)
+  prepareCatalogModel(model,asset,graphics.settings.usesEnvironment)
+  setCatalogPalette(paletteStrength)
+  model.scale.setScalar(furnitureScale)
+  const bounds = new T.Box3().setFromObject(model)
+  model.position.y -= bounds.min.y
+  const group = new T.Group()
+  group.add(model)
+  return group
+}
+
+const getModel = async asset => {
+  if (!asset.model) return make(asset.id)
+  const url = new URL(asset.model,getBase(asset)).href
+  let pending = models.get(url)
+  if (!pending) {
+    pending = loadModel(asset)
+    models.set(url,pending)
+  }
+
+  try {
+    const model = await pending
+    return model.clone(true)
+  } catch (error) {
+    if (models.get(url) === pending) models.delete(url)
+    throw error
+  }
+}
+
 let studio
 let records=[],objects=new Map(),building=false;const save=()=>{needsShadows = true;if(baseline)return;try{localStorage.setItem('elsewhere-v1',JSON.stringify(records))}catch{toast("Storage full · changes unsaved")}};const toast=s=>{$('toast').textContent=s;$('toast').style.opacity=1;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').style.opacity=0,2300)};const add=async record=>{
   const coast = shore(record.x,record.z)
@@ -345,16 +390,78 @@ $('jump').onclick = event => {
   if (keyboard) jump()
 }
 const keys = new Set()
-const lights = createLights({scene,camera,objects,avatar,settings:graphics.settings,getBlockers:() => studio?.houses.root.children ?? [],locate:position => studio?.houses.locate(position),getWindows:() => studio?.houses.windows})
-const daylight = createAtmosphere({scene,camera,sun,hemi,focus:avatar},baseline?.hours)
-const gamePost = graphics.settings.usesComposer ? createGamePost(renderer,scene,camera,graphics.settings,daylight) : null
+const lights = createLights({
+  scene,camera,objects,avatar,settings:graphics.settings,
+  locate:position => studio?.houses.locate(position),
+  getWindows:() => studio?.houses.windows,
+  getLightWalls:() => studio?.houses.getLightWalls(),
+  isLightOpening:wall => studio?.houses.isLightOpening(wall),
+  isLightBlocked:(from,to) => studio?.houses.isLightBlocked(from,to)
+})
+const daylight = createAtmosphere({scene,camera,sun,hemi,focus:avatar,settings:graphics.settings},baseline?.hours)
+if (baseline?.mood) daylight.setMood(baseline.mood)
+if (graphics.settings.usesEnvironment) {
+  const environment = createEnvironment(renderer)
+  scene.environment = environment.build({top:'#add6e5',horizon:'#e6d7bc',bottom:'#957962'})
+}
+
 const fireflies = createFireflies(scene)
 const dust = createDust(scene)
 const embers = createEmbers(scene)
-const usesPhoneVignette = !graphics.settings.usesComposer && baseline?.overrides.post !== false
+const weather = createWeather({
+  scene,isMobile,isBaseline:Boolean(baseline),
+  isSheltered:position => Boolean(studio?.houses.floorAt(position.x,position.z,0) !== undefined || studio?.houses.floorAt(position.x,position.z,1) !== undefined),
+  getPlants:() => scenery.getPlants(avatar.position)
+})
+const qualityParams = new URLSearchParams(location.search)
+const canUseBloom = graphics.tier === 'medium' && baseline?.overrides.post !== false
+const hasBloom = canUseBloom && qualityParams.get('bloom') === 'on'
+const usesPost = graphics.settings.usesComposer || hasBloom
+const postSettings = {...graphics.settings,selectiveBloom:hasBloom}
+const gamePost = usesPost ? createGamePost(renderer,scene,camera,postSettings,daylight) : null
+const usesPhoneVignette = !usesPost && baseline?.overrides.post !== false
 const phoneVignette = usesPhoneVignette ? createVignette() : null
-const skyPanel = createSkyPanel(daylight)
+let paletteStrength = 0
+try {
+  if (!baseline) paletteStrength = Number(localStorage.getItem('elsewhere-palette') ?? 0)
+} catch (error) {
+  console.warn('Palette preference unavailable',error)
+}
+if (!Number.isFinite(paletteStrength)) paletteStrength = 0
+paletteStrength = T.MathUtils.clamp(paletteStrength,0,1)
+const skyPanel = createSkyPanel(daylight,weather,{
+  canUseBloom,hasBloom,getPalette:() => paletteStrength,
+  setPalette:strength => {
+    paletteStrength = strength
+    setCatalogPalette(strength)
+    try {
+      if (!baseline) localStorage.setItem('elsewhere-palette',String(strength))
+    } catch (error) {
+      console.warn('Palette preference could not be saved',error)
+    }
+  },
+  setBloom:enabled => {
+    const url = new URL(location.href)
+    url.searchParams.set('bloom',enabled ? 'on' : 'off')
+    location.assign(url.href)
+  }
+})
 document.body.append(skyPanel.element)
+let photoEffects = null
+const photo = createPhotoMode({
+  camera,renderer,sky:daylight,weather,canFocus:graphics.settings.usesComposer,
+  setEffects:value => {
+    photoEffects = value
+    gamePost?.setPhoto(value)
+  }
+})
+$('photo').onclick = () => {
+  if (building || baseline) return
+  skyPanel.close()
+  keys.clear()
+  cameraDrag.cancel()
+  photo.open(focus)
+}
 const timeNames = [{label:'Dawn',hours:6.5},{label:'Day',hours:12},{label:'Dusk',hours:17.6},{label:'Night',hours:0}]
 const getTimeLabel = () => {
   const hours = daylight.getTime()
@@ -381,7 +488,8 @@ $('time').onclick = () => {
 }
 showTime()
 const builder = createBuilder({
-  lights,camera,scene,ground,objects,scenery,save,toast,uid,add,starter,getModel,getBase,surface:renderer.domElement,cancelCamera:() => cameraDrag?.cancel(),
+  lights,camera,scene,ground,objects,scenery,save,toast,uid,add,starter,getModel,getBase,
+  previewNight:enabled => daylight.setPreviewTime(enabled ? 0 : null),surface:renderer.domElement,cancelCamera:() => cameraDrag?.cancel(),
   inspect: record => studio.inspect(record),
   level: () => studio.level(),
   floorAt: (x,z,f) => studio.houses.floorAt(x,z,f),
@@ -406,7 +514,7 @@ const handleTap = event => {
 }
 const cameraDrag = bindOrbit(renderer.domElement,()=>{},handleTap,()=>building)
 addEventListener('keydown',event => {
-  if (baseline) return
+  if (baseline || photo.isOpen()) return
   const isTyping = event.target === $('search')
   if (isTyping) return
   const key = event.key.toLowerCase()
@@ -556,7 +664,7 @@ const halo = createLocator(1,'#fff9e8',10)
 const dot = createLocator(.63,'#c4442d',11)
 
 const updateLocator = () => {
-  const isMap = !building && activeView === 'map' && mapBlend > .7
+  const isMap = !photo.isOpen() && !building && activeView === 'map' && mapBlend > .7
   const size = distance*7/innerHeight
   for (const marker of [halo,dot]) {
     marker.visible = isMap
@@ -584,8 +692,9 @@ const updateCamera = dt => {
   const pitch = orbit.pitch+rise*tension
   const facing = {yaw:orbit.yaw,pitch}
   const arm = positionCamera(focus,facing,distance,mapBlend,building,speed)
-  scene.fog.near = arm+25+mapBlend*130
-  scene.fog.far = arm+115+mapBlend*130
+  const clouds = weather.getState().cloud
+  scene.fog.near = arm+25+mapBlend*130-clouds*14
+  scene.fog.far = arm+115+mapBlend*130-clouds*29
 }
 
 const fitBaselineCamera = () => {
@@ -614,20 +723,26 @@ const tick = frameTime => {
   const dt = Math.min(clock.getDelta(),.05)
   const time = clock.elapsedTime
   softCorners.update(performance.now())
+  weather.update(dt,time,avatar.position,daylight.getNight())
+  daylight.setWeather(weather.getState())
   daylight.update(dt)
+  scene.environmentIntensity = .12+(1-daylight.getNight())*.32
   phoneVignette?.update(daylight.getNight(),daylight.getSunColor())
-  if (!graphics.settings.usesComposer) renderer.toneMappingExposure = 1+daylight.getNight()*.2
+  if (!gamePost) renderer.toneMappingExposure = photoEffects?.exposure ?? 1+daylight.getNight()*.2
   const nightGlow = Math.max(0,(daylight.getNight()-.55)/.45)
   const sunShare = daylight.getSunHeightShare()
   const isSunUp = sunShare > .02
   const lowSunShare = isSunUp ? 1-Math.min(1,sunShare/.6) : 0
   const dustGlow = isSunUp ? .25+lowSunShare*.75 : 0
-  fireflies.update(time,nightGlow,avatar.position)
-  dust.update(time,dustGlow,avatar.position)
+  const weatherState = weather.getState()
+  const ambientMotion = weather.get().isReduced ? .25 : 1
+  const available = (1-weatherState.rain*.84)*ambientMotion
+  fireflies.update(time,nightGlow*available,avatar.position)
+  dust.update(time,dustGlow*available,avatar.position)
   embers.update(time,lights.getFireAnchors(),camera.position)
   showTime()
   const sunHeightShare = daylight.getSunHeightShare()
-  const sunForLights = {direction:daylight.getCurrentSunDirection(),share:Math.max(0,sunHeightShare),color:daylight.getSunColor()}
+  const sunForLights = {direction:daylight.getCurrentSunDirection(),share:Math.max(0,sunHeightShare)*(1-weather.getState().cloud*.8),color:daylight.getSunColor()}
   lights.update(dt,daylight.getNight(),sunForLights)
   const updateSolids = needsShadows && !building
   if (updateSolids) motion.refresh(objects,studio.houses.solids)
@@ -639,11 +754,12 @@ const tick = frameTime => {
     animateJump(true,share > 0 ? Math.sin(time*12)*.45 : 0)
   }
 
-  if (!baselineSession) {
+  if (!baselineSession && !photo.isOpen()) {
     movePlayer(dt,time)
     studio.aim(focus)
     updateCamera(dt)
   }
+  photo.update()
   updateLocator()
   if (needsShadows) {
     shadows.refresh(objects)
@@ -656,9 +772,10 @@ const tick = frameTime => {
   shadows.mesh.visible = !isOverview && ground.visible
   sun.shadow.intensity = graphics.settings.usesShadows && !isOverview ? 1 : 0
   builder.update()
-  scenery.update(isOverview,builder.getSelection())
+  scenery.update(isOverview,builder.getSelection(),time)
   if (gamePost) gamePost.render()
   if (!gamePost) renderer.render(scene,camera)
+  photo.saveShot()
 }
 
 let lastFrame = -Infinity

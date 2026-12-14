@@ -1,3 +1,5 @@
+import {weatherPresets} from './weather.js'
+import {moodExamples,readMoods,storeMood} from './mood-library.js'
 import {skyMoods,skyMoodOrder} from './atmosphere-moods.js'
 
 // The sky panel: time slider, cycle speed, mood chips and two
@@ -52,7 +54,126 @@ const createSlider = (label,min,max,step) => {
 
 const setActive = (chip,isActive) => chip.classList.toggle('isActive',isActive)
 
-export const createSkyPanel = sky => {
+const addOptions = (select,choices) => {
+  for (const entry of choices) {
+    const option = createElement('option',null,entry[1])
+    option.value = entry[0]
+    select.append(option)
+  }
+}
+
+const createSelect = (label,choices) => {
+  const row = createElement('label','sky-option')
+  const select = createElement('select')
+  select.setAttribute('aria-label',label)
+  row.append(label,select)
+  addOptions(select,choices)
+  return {row,select}
+}
+
+const createCheck = (label,initial,pick) => {
+  const row = createElement('label','sky-option')
+  const input = createElement('input')
+  input.type = 'checkbox'
+  input.checked = initial
+  input.onchange = async () => {
+    const value = await pick(input.checked)
+    if (typeof value === 'boolean') input.checked = value
+  }
+  row.append(input,label)
+  return row
+}
+
+const createWeatherControls = weather => {
+  const group = createElement('details')
+  group.append(createElement('summary',null,'Weather'))
+  const state = weather.get()
+  const sky = createSelect('Conditions',Object.entries(weatherPresets).map(([id,choice]) => [id,choice.label]))
+  sky.select.value = state.mode
+  sky.select.onchange = () => weather.setMode(sky.select.value)
+  const season = createSelect('Foliage',weather.seasons.map(item => [item,item]))
+  season.select.value = state.season
+  season.select.onchange = () => weather.setSeason(season.select.value)
+  const wind = createSlider('Wind direction',0,359,1)
+  wind.input.value = state.direction
+  wind.value.textContent = state.direction+'°'
+  wind.input.oninput = () => {
+    const direction = Number(wind.input.value)
+    wind.value.textContent = direction+'°'
+    weather.setDirection(direction)
+  }
+  group.append(sky.row,season.row,wind.row,
+    createCheck('Lightning flashes',state.hasFlashes,weather.setFlashes),
+    createCheck('Reduce motion',state.isReduced,weather.setReduced),
+    createCheck('Rain sound',state.isSoundOn,weather.setSound)
+  )
+  return group
+}
+
+const createMoodEditor = sky => {
+  const group = createElement('details')
+  group.append(createElement('summary',null,'Saved moods'))
+  const saved = createSelect('Load mood',[])
+  const updateList = () => {
+    saved.select.replaceChildren()
+    addOptions(saved.select,[['','Choose…'],...Object.entries(moodExamples).map(([id,mood]) => [id,mood.label]),
+      ...readMoods().map(item => ['custom:'+item.name,item.name])])
+  }
+  updateList()
+  saved.select.onchange = () => sky.setMood(saved.select.value)
+
+  const name = createElement('input')
+  name.placeholder = 'Mood name'
+  name.setAttribute('aria-label','Mood name')
+  name.maxLength = 40
+  const skyTint = createElement('input')
+  skyTint.type = 'color'
+  skyTint.setAttribute('aria-label','Sky tint')
+  const lightTint = createElement('input')
+  lightTint.type = 'color'
+  lightTint.setAttribute('aria-label','Light tint')
+  let edited = null
+
+  const reflect = () => {
+    edited = sky.getMoodData()
+    skyTint.value = edited.sky.color
+    lightTint.value = edited.light.color
+  }
+
+  group.ontoggle = () => { if (group.open) reflect() }
+  const copy = createChip('Copy current mood',reflect)
+  const state = createElement('output')
+  const save = createChip('Save mood',() => {
+    const title = name.value.trim()
+    if (!title) {
+      state.textContent = 'Enter a name'
+      return
+    }
+    const mood = edited ?? sky.getMoodData()
+    mood.label = title
+    if (skyTint.value !== mood.sky.color) mood.sky = {color:skyTint.value,amount:Math.max(.35,mood.sky.amount)}
+    if (lightTint.value !== mood.light.color) mood.light = {color:lightTint.value,amount:Math.max(.4,mood.light.amount)}
+    const stored = storeMood(title,mood)
+    if (!stored) {
+      state.textContent = 'Could not save mood'
+      return
+    }
+    sky.setCustomMood(title,mood)
+    updateList()
+    saved.select.value = 'custom:'+title
+    state.textContent = 'Mood saved'
+  })
+  const reset = createChip('Reset mood',() => {
+    sky.resetMood()
+    reflect()
+    saved.select.value = ''
+  })
+
+  group.append(saved.row,copy,name,skyTint,lightTint,save,reset,state)
+  return group
+}
+
+export const createSkyPanel = (sky,weather,visuals) => {
   const panel = createElement('div','sky-panel')
   panel.hidden = true
 
@@ -107,7 +228,17 @@ export const createSkyPanel = sky => {
   panel.append(header,timeSlider.row,presetRow)
   addSection('Day length',cycleRow)
   addSection('Mood',moodRow)
-  panel.append(moodSlider.row,lightSlider.row)
+  const palette = createSlider('Palette correction',0,1,.01)
+  palette.input.value = visuals.getPalette()
+  palette.value.textContent = Math.round(visuals.getPalette()*100)+'%'
+  palette.input.oninput = () => {
+    const strength = Number(palette.input.value)
+    palette.value.textContent = Math.round(strength*100)+'%'
+    visuals.setPalette(strength)
+  }
+  panel.append(moodSlider.row,lightSlider.row,palette.row)
+  panel.append(createMoodEditor(sky),createWeatherControls(weather))
+  if (visuals.canUseBloom) panel.append(createCheck('Selective bloom (reload)',visuals.hasBloom,visuals.setBloom))
 
   const getNearestPresetIndex = hours => {
     const gaps = timePresets.map(preset => {

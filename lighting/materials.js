@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu'
-import {attribute,uniform,float,mix,max,vec4,varying,materialColor} from 'three/tsl'
+import {attribute,uniform,float,mix,max,vec4,varying,materialColor,materialAO} from 'three/tsl'
 import {harmonizeColor} from './palette.js'
 
 // One uniforms object shared by every material. Setting a value
@@ -45,7 +45,7 @@ const buildBounceVarying = () => {
 export const patchMaterial = material => {
   const shadedColor = materialColor.rgb.mul(buildDirectVarying())
   material.colorNode = vec4(shadedColor,materialColor.a)
-  material.aoNode = buildBounceVarying()
+  material.aoNode = materialAO.mul(buildBounceVarying())
   return material
 }
 
@@ -58,34 +58,94 @@ export const addOpenOcclusion = geometry => {
   geometry.setAttribute('bakedOcclusion',attribute)
 }
 
-const getCraftedRoughness = source => {
-  const isAuthoredShiny = source.roughness < .35
-  if (isAuthoredShiny) return T.MathUtils.clamp(source.roughness,.2,.4)
-  return Math.max(source.roughness,.74)
+const finishes = {
+  fabric:{roughness:.93,metalness:0},
+  wood:{roughness:.68,metalness:0},
+  paint:{roughness:.78,metalness:0},
+  tile:{roughness:.32,metalness:0},
+  metal:{roughness:.39,metalness:.72},
+  glass:{roughness:.19,metalness:0},
+  display:{roughness:.27,metalness:.04},
+  matte:{roughness:.85,metalness:0}
 }
 
-const getCraftedMetalness = (source,canReflect) => {
-  if (canReflect) return Math.min(source.metalness,.85)
-  return Math.min(source.metalness,.1)
+const finishPatterns = [
+  ['display',/screen|display|monitor|tv[_ -]?panel/],
+  ['glass',/glass|window.?pane/],
+  ['metal',/brass|chrome|steel|copper|alumini?um|metal|hardware|gold/],
+  ['fabric',/fabric|linen|cotton|cloth|rug|velvet|upholster|leather/],
+  ['wood',/wood|oak|walnut|plywood|timber|cedar|pine/],
+  ['tile',/polished|glaze|ceramic|tile|porcelain/],
+  ['paint',/paint|enamel|lacquer/]
+]
+
+export const getFinish = (source,asset) => {
+  const explicit = asset?.materialFinishes?.[source.name] ?? source.userData?.finish ?? asset?.finish
+  if (Object.hasOwn(finishes,explicit)) return explicit
+  const name = source.name.toLowerCase()
+  const match = finishPatterns.find(entry => entry[1].test(name))
+  if (match) return match[0]
+  const isMetal = source.metalness >= .5
+  if (isMetal) return 'metal'
+  const isGlass = source.transmission > .05
+  if (isGlass) return 'glass'
+  return 'matte'
 }
 
-const createCrafted = (source,canReflect) => {
-  const material = new T.MeshStandardNodeMaterial({
-    color:source.color.clone(),
-    map:source.map,
-    vertexColors:source.vertexColors,
-    roughness:getCraftedRoughness(source),
-    metalness:getCraftedMetalness(source,canReflect),
-    transparent:source.transparent,
-    opacity:source.opacity,
-    alphaTest:source.alphaTest,
-    side:source.side,
-    emissive:source.emissive.clone(),
-    emissiveIntensity:source.emissiveIntensity
-  })
+const createCrafted = (source,canReflect,asset) => {
+  if (source.isMeshBasicMaterial) {
+    const material = new T.MeshBasicNodeMaterial()
+    T.MeshBasicMaterial.prototype.copy.call(material,source)
+    return patchMaterial(material)
+  }
 
-  material.name = source.name
+  const isPhysical = source.isMeshPhysicalMaterial
+  const Type = isPhysical ? T.MeshPhysicalNodeMaterial : T.MeshStandardNodeMaterial
+  const Base = isPhysical ? T.MeshPhysicalMaterial : T.MeshStandardMaterial
+  const material = new Type()
+  Base.prototype.copy.call(material,source)
+  const finish = getFinish(source,asset)
+  const target = finishes[finish]
+  const mixAmount = finish === 'matte' ? .3 : .72
+  material.roughness = T.MathUtils.lerp(source.roughness,target.roughness,mixAmount)
+  const authoredMetal = Math.max(source.metalness,target.metalness)
+  material.metalness = canReflect ? authoredMetal : authoredMetal*.24
+  material.userData.finish = finish
   return patchMaterial(material)
+}
+
+const catalogMaterials = new Map()
+
+export const prepareCatalogModel = (model,asset,canReflect) => {
+  model.traverse(mesh => {
+    if (!mesh.isMesh) return
+    const convert = source => {
+      const name = getFinish(source,asset)
+      const key = [source.uuid,name,canReflect].join('/')
+      const known = catalogMaterials.get(key)
+      if (known) return known
+      const material = createCrafted(source,canReflect,asset)
+      rememberOriginal(material,source)
+      material.userData.softCorners = true
+      catalogMaterials.set(key,material)
+      return material
+    }
+
+    addOpenOcclusion(mesh.geometry)
+    const isMulti = Array.isArray(mesh.material)
+    mesh.material = isMulti ? mesh.material.map(convert) : convert(mesh.material)
+    mesh.castShadow = true
+    mesh.receiveShadow = true
+  })
+}
+
+export const setCatalogPalette = strength => {
+  for (const material of catalogMaterials.values()) {
+    if (material.map) continue
+    const original = material.userData.originalColor
+    harmonizeColor(original,material.color)
+    material.color.lerp(original,1-strength)
+  }
 }
 
 const createFlat = source => {

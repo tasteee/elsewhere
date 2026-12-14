@@ -71,29 +71,39 @@ const findRooms = (walls,f,owner,rooms) => {
   const width = Math.max(...xs)-left+2
   const depth = Math.max(...zs)-top+2
   const blocked = new Set(edges.map(key))
-  const outside = new Set([0])
-  const visit = (index,x,z,v) => {
-    const boundary = key({x,z,f,v})
-    const pass = !blocked.has(boundary)
-    if (pass) outside.add(index)
+  const assigned = new Set()
+  const flood = start => {
+    const cells = new Set([start])
+    const visit = (index,x,z,v) => {
+      const boundary = key({x,z,f,v})
+      if (!blocked.has(boundary)) cells.add(index)
+    }
+
+    for (const index of cells) {
+      const col = index%width
+      const row = Math.floor(index/width)
+      const x = left+col
+      const z = top+row
+      if (col>0) visit(index-1,x,z,1)
+      if (col<width-1) visit(index+1,x+1,z,1)
+      if (row>0) visit(index-width,x,z,0)
+      if (row<depth-1) visit(index+width,x,z+1,0)
+    }
+    return cells
   }
-  for (const index of outside) {
-    const col = index%width
-    const row = Math.floor(index/width)
-    const x = left+col
-    const z = top+row
-    if (col>0) visit(index-1,x,z,1)
-    if (col<width-1) visit(index+1,x+1,z,1)
-    if (row>0) visit(index-width,x,z,0)
-    if (row<depth-1) visit(index+width,x,z+1,0)
-  }
+
+  for (const index of flood(0)) assigned.add(index)
+  const y = elevation(edges[0])
+
   for (const index of Array.from({length:width*depth}).keys()) {
-    const open = outside.has(index)
-    if (open) continue
-    const x = left+index%width
-    const z = top+Math.floor(index/width)
-    const id = tile(x,z,f)
-    rooms.set(id,{x,z,f,owner,y:elevation(edges[0])})
+    if (assigned.has(index)) continue
+    const room = tile(left+index%width,top+Math.floor(index/width),f)
+    for (const member of flood(index)) {
+      assigned.add(member)
+      const x = left+member%width
+      const z = top+Math.floor(member/width)
+      rooms.set(tile(x,z,f),{x,z,f,owner,y,room})
+    }
   }
 }
 

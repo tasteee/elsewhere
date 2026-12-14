@@ -2,13 +2,22 @@ import * as T from 'three/webgpu'
 import {tile,key,neighbors,elevation,story} from './plan.js'
 import {height} from './landscape.js'
 import {patchMaterial,addOpenOcclusion} from './lighting/materials.js'
-import {vec3} from 'three/tsl'
-import {windowGlow} from './lighting/display.js'
+import {vec3,vec4,uniform,positionLocal,smoothstep} from 'three/tsl'
 
 const material = patchMaterial(new T.MeshLambertNodeMaterial({vertexColors:true,side:T.FrontSide}))
-// Window glass is its own mesh so it can glow at night.
-const glassMaterial = new T.MeshLambertNodeMaterial({vertexColors:true})
-glassMaterial.emissiveNode = vec3(1,.78,.45).mul(windowGlow).mul(1.2)
+const wallMaterial = patchMaterial(new T.MeshLambertNodeMaterial({vertexColors:true,side:T.FrontSide}))
+const wallBase = wallMaterial.colorNode
+const wallContact = smoothstep(.025,.46,positionLocal.y).mul(.12).add(.88)
+wallMaterial.colorNode = vec4(wallBase.rgb.mul(wallContact),wallBase.a)
+
+const createGlassMaterial = () => {
+  const material = new T.MeshPhysicalNodeMaterial({
+    vertexColors:true,roughness:.24,metalness:.06,transparent:true,opacity:.25,depthWrite:false,side:T.DoubleSide
+  })
+  const glow = uniform(0)
+  material.emissiveNode = vec3(1,.73,.4).mul(glow)
+  return {material,glow}
+}
 const cube = new T.BoxGeometry(1,1,1).toNonIndexed().attributes.position
 const colors = new Map()
 const getColor = shade => {
@@ -39,7 +48,7 @@ const batch = (batchMaterial = material) => {
     geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
     geometry.setAttribute('color',new T.Float32BufferAttribute(shades,3))
     geometry.computeVertexNormals()
-    const needsOcclusion = batchMaterial === material
+    const needsOcclusion = batchMaterial === material || batchMaterial === wallMaterial
     if (needsOcclusion) addOpenOcclusion(geometry)
     const mesh = new T.Mesh(geometry,batchMaterial)
     mesh.castShadow = true
@@ -111,8 +120,9 @@ export const wallInfo = (edge,plan) => {
 }
 
 export const makeWall = (edge,info) => {
-  const art = batch()
-  const glassArt = batch(glassMaterial)
+  const art = batch(wallMaterial)
+  const pane = edge.port?.kind === 'window' ? createGlassMaterial() : null
+  const glassArt = pane ? batch(pane.material) : null
   const box = art.box
   const outside = edge.outer || 'Plaster'
   const inside = edge.inner || 'Linen'
@@ -139,7 +149,7 @@ export const makeWall = (edge,info) => {
       panel(0,bottom/2,2,bottom)
       const middle = (top+bottom)/2
       glassArt.box(0,middle,0,2,top-bottom,.045,'#82cbd3')
-      glassArt.box(0,top-.12,.03,1.98,.10,.08,'#b0e6e5')
+      box(0,top-.12,.03,1.98,.10,.08,'#b0e6e5')
       box(0,bottom,0,2,.11,.37,trim)
       if (port.style==='Divided') {
         box(0,middle,0,2,.065,.14,trim)
@@ -155,7 +165,9 @@ export const makeWall = (edge,info) => {
   mesh.position.set(info.x,info.y,info.z)
   mesh.rotation.y = info.axis
   mesh.userData.id = key(edge)
-  return mesh
+  const glass = glassArt?.finish() ?? null
+  if (glass) glass.castShadow = false
+  return {mesh,glass,glow:pane?.glow ?? null}
 }
 
 export const makeDoor = (port,info) => {
@@ -273,3 +285,5 @@ export const makeRoofs = (cells,style) => {
   }
   return roofs
 }
+
+export const getWallColor = style => skins[style] ?? trim
