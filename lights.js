@@ -372,5 +372,11 @@ export const createLights = world => {
     return fires.map(emitter => emitter.anchor)
   }
 
-  return {update,edit,getLight:getRecordLight,getFireAnchors,getStats:() => ({...stats})}
+  const isLit = (record,night) => {
+    const light = getRecordLight(record)
+    if (!light) return false
+    return isLightOn(light,night)
+  }
+
+  return {update,edit,isLit,getLight:getRecordLight,getFireAnchors,getStats:() => ({...stats})}
 }

@@ -373,25 +373,61 @@ export const createAvatar = (catalog,baseScene) => {
     spine.quaternion.copy(restRotations.get(spine)).premultiply(hipRollTurn).premultiply(hipTwistTurn)
   }
 
-  // Side is 1 for the left leg and -1 for the right.
+  // Sitting and lying start from level hips with no sway.
+  const resetHips = () => {
+    sway = 0
+    lastStride = 0
+    poseHips(0,0)
+  }
+
+  const setLeg = (thigh,shin,thighAngle,kneeAngle) => {
+    if (!thigh) return
+    swingTurn.setFromAxisAngle(xAxis,thighAngle)
+    thigh.quaternion.copy(restRotations.get(thigh)).premultiply(swingTurn)
+    if (!shin) return
+    kneeBend.setFromAxisAngle(xAxis,kneeAngle)
+    shin.quaternion.copy(restRotations.get(shin)).multiply(kneeBend)
+  }
+
+  // Side is 1 for the left leg and -1 for the right. The swinging
+  // leg steps in toward the middle and lifts its knee a little.
   const swingLeg = (thigh,shin,side,angle,tuck,currentSway) => {
     if (!thigh) return
-    const rest = restRotations.get(thigh)
     const swingShare = Math.min(1,Math.abs(angle)/strideReach)
     const isSwinging = -currentSway*side > 0
     const swingLift = isSwinging ? Math.abs(currentSway)*swingKneeLift : 0
     const bend = Math.max(0,angle)*.9+tuck*1.5+swingLift
-    swingTurn.setFromAxisAngle(xAxis,angle-tuck*1.1)
+    setLeg(thigh,shin,angle-tuck*1.1,bend)
     narrowingTurn.setFromAxisAngle(zAxis,-side*stepNarrowing*swingShare)
     counterTurn.copy(hipTurn).invert()
-    thigh.quaternion.copy(rest).premultiply(swingTurn).premultiply(narrowingTurn).premultiply(counterTurn)
-    if (!shin) return
-    kneeBend.setFromAxisAngle(xAxis,bend)
-    shin.quaternion.copy(restRotations.get(shin)).multiply(kneeBend)
+    thigh.quaternion.premultiply(narrowingTurn).premultiply(counterTurn)
   }
+
+  // Hips and knees fold forward. Hands rest on the lap.
+  const poseSitting = () => {
+    resetHips()
+    lowerArm(bones.armLeft,-1,.55)
+    lowerArm(bones.armRight,1,.55)
+    setLeg(bones.thighLeft,bones.shinLeft,-1.5,1.5)
+    setLeg(bones.thighRight,bones.shinRight,-1.5,1.5)
+  }
+
+  const poseLying = () => {
+    resetHips()
+    lowerArm(bones.armLeft,-1,0)
+    lowerArm(bones.armRight,1,0)
+    setLeg(bones.thighLeft,bones.shinLeft,0,0)
+    setLeg(bones.thighRight,bones.shinRight,0,0)
+  }
+
+  let stance = 'stand'
+
+  const setStance = value => { stance = value }
 
   // Stride swings the limbs. Tuck folds the knees mid jump.
   const pose = (stride = 0,tuck = 0) => {
+    if (stance === 'sit') return poseSitting()
+    if (stance === 'lie') return poseLying()
     const spread = 1-tuck
     const legStride = stride*spread
     const swayTarget = getSwayTarget(stride)*spread
@@ -409,5 +445,5 @@ export const createAvatar = (catalog,baseScene) => {
   }
 
   pose(0,0)
-  return {root,setLook,setColors,setDyes,getRoles,pose,dispose,getItemIndex:() => itemIndex}
+  return {root,setLook,setColors,setDyes,getRoles,pose,setStance,dispose,getItemIndex:() => itemIndex}
 }

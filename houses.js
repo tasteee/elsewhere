@@ -289,6 +289,24 @@ export const createHouses = game => {
   }
   action.onclick = operate
 
+  // Doors can be tapped directly. The nearest hit wins.
+  const pickDoor = raycaster => {
+    const leaves = entries.flatMap(entry => entry.leaves)
+    const visible = leaves.filter(leaf => leaf.visible)
+    const hit = raycaster.intersectObjects(visible,false)[0]
+    if (!hit) return null
+    const entry = entries.find(item => item.leaves.includes(hit.object))
+    if (!entry) return null
+    return {entry,distance:hit.distance}
+  }
+
+  const toggleDoor = entry => {
+    const feet = game.avatar.position
+    const isInDoorway = entry.open && entry.block.touches(feet.x,feet.z)
+    if (isInDoorway) return game.toast('Step clear to close')
+    entry.open = !entry.open
+  }
+
   const update = (dt,mode,f,preview,center,isOverview=false) => {
     const player = game.avatar.position
     const playing = mode==='play'
@@ -383,5 +401,5 @@ export const createHouses = game => {
     const label = verb+' '+kind
     if (action.textContent!==label) action.textContent = label
   }
-  return {root,anchorObject,rebuild,highlight,pick,locate,floorAt,operate,update,solids,floors,windows,getLightWalls,isLightBlocked,isLightOpening}
+  return {root,anchorObject,rebuild,highlight,pick,locate,floorAt,operate,pickDoor,toggleDoor,update,solids,floors,windows,getLightWalls,isLightBlocked,isLightOpening}
 }
