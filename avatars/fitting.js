@@ -60,7 +60,7 @@ const buildInterface = () => {
   return {root,stage,back,status,tray,tabRow,panel}
 }
 
-// Matches the 5 x 3 grid of presets in v1/lookbook.jpg.
+// Both wardrobe sheets use five columns in catalog order.
 const lookbookColumns = 5
 
 const createPickCard = (label,presetIndex,cropName) => {

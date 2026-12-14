@@ -355,6 +355,121 @@
       "primitives": 33,
       "bytes": 2582752,
       "sha256": "18f2638557e2a0100967dde831dfbfd97614315662c2f9badafd387566dc92b2"
+    },
+    {
+      "id": "orbit",
+      "label": "Orbit",
+      "file": "Orbit.glb",
+      "slots": {
+        "top": "Top_Orbit",
+        "bottom": "Bottom_Star_Pleats",
+        "feet": "Feet_Orbit",
+        "hands": null,
+        "accessory": "Accessory_Star_Drops",
+        "fringe": "Hair_Sweep",
+        "hair": "Hair_Bun"
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#304eb1",
+        "hair": "#9a788f"
+      },
+      "triangles": 24244,
+      "primitives": 31,
+      "bytes": 2146276,
+      "sha256": "1d5142c479c00ea7ba9813010b68b974bd4b6826199c16625b4e06eeea29cd80"
+    },
+    {
+      "id": "ballet",
+      "label": "Ballet",
+      "file": "Ballet.glb",
+      "slots": {
+        "top": "Top_Ballet_Knit",
+        "bottom": "Bottom_Petal_Tiers",
+        "feet": "Feet_Pearl_Bow",
+        "hands": "Hands_Ribbon_Cuffs",
+        "accessory": "Accessory_Pearl_Band",
+        "fringe": "Hair_Sweep",
+        "hair": "Hair_Bun"
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#304eb1",
+        "hair": "#cc826c"
+      },
+      "triangles": 28024,
+      "primitives": 29,
+      "bytes": 2353356,
+      "sha256": "8235e1e2f28e26b86664cd58b8ca3303df1626a7eac788431964013cdbe636fe"
+    },
+    {
+      "id": "rosette",
+      "label": "Rosette",
+      "file": "Rosette.glb",
+      "slots": {
+        "top": "Top_Rose_Bell",
+        "bottom": "Bottom_Ribbon_Flares",
+        "feet": "Feet_Cloud",
+        "hands": null,
+        "accessory": "Accessory_Nova_Drops",
+        "fringe": "Hair_Sweep",
+        "hair": "Hair_Bun"
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#304eb1",
+        "hair": "#674441"
+      },
+      "triangles": 32032,
+      "primitives": 32,
+      "bytes": 2730884,
+      "sha256": "8cf56a441a781c82973deb9a4235ea6786e2370b17cdd26d193f5ee1c89db81c"
+    },
+    {
+      "id": "heartbreak",
+      "label": "Heartbreak",
+      "file": "Heartbreak.glb",
+      "slots": {
+        "top": "Top_Heart_Stripe",
+        "bottom": "Bottom_Heart_Pleats",
+        "feet": "Feet_Heart_Highs",
+        "hands": null,
+        "accessory": "Accessory_Heart_Drops",
+        "fringe": "Hair_Sweep",
+        "hair": "Hair_Bun"
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#304eb1",
+        "hair": "#fa86aa"
+      },
+      "triangles": 25576,
+      "primitives": 30,
+      "bytes": 2286504,
+      "sha256": "f64997e26b446dc5e62281044020ced1727a0c50d340140e5b90526acf7c9175"
+    },
+    {
+      "id": "encore",
+      "label": "Encore",
+      "file": "Encore.glb",
+      "slots": {
+        "top": "Top_Argyle",
+        "bottom": "Bottom_Studded_Tiers",
+        "feet": "Feet_Punk_Lace",
+        "hands": null,
+        "accessory": "Accessory_Star_Cap",
+        "fringe": "Hair_Sweep",
+        "hair": "Hair_Low_Bun"
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#304eb1",
+        "hair": "#342739"
+      },
+      "triangles": 28880,
+      "primitives": 32,
+      "bytes": 2684832,
+      "sha256": "59e0e0100b3c8e57190223a36ee0c1e8d93aa6a477d8eb913ed3596f915afb9e"
     }
   ],
   "joints": [
