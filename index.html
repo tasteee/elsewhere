@@ -78,6 +78,8 @@ import {createSoftCorners} from './softcorners.js'
 import {createLights} from './lights.js'
 import {createAtmosphere} from './atmosphere.js'
 import {createSkyPanel,formatClock} from './skypanel.js'
+import {createVignette} from './vignette.js'
+import {createFireflies} from './fireflies.js'
 import {createGamePost} from './gamepost.js'
 import {patchMaterial,addOpenOcclusion} from './lighting/materials.js'
 import {createMotion} from './motion.js'
@@ -99,7 +101,7 @@ const startIsland = async () => {
 const graphics = await createGraphics(isMobile)
 if (!graphics) return
 const renderer = graphics.renderer
-const camera=new T.PerspectiveCamera(43,innerWidth/innerHeight,.1,1600);const hemi=new T.HemisphereLight('#fff9eb','#9cb5ba',1.6);scene.add(hemi);const sun=new T.DirectionalLight('#fff4db',2.3);sun.position.set(-79,78,32);sun.castShadow=graphics.settings.usesShadows;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-98,right:98,top:98,bottom:-98,far:240});sun.shadow.bias=-.0005;scene.add(sun);const gradient=new T.DataTexture(new Uint8Array([100,165,220,255]),4,1,T.RedFormat);gradient.minFilter=gradient.magFilter=T.NearestFilter;gradient.needsUpdate=true;const mat=c=>new T.MeshToonMaterial({color:c,gradientMap:gradient});const palette={grass:mat('#86bd78'),sand:mat('#f5d59a'),wood:mat('#a46c47'),cream:mat('#fff0ce'),roof:mat('#dc796a'),leaf:mat('#4eaa7b'),pink:mat('#ed9aaa'),dark:mat('#405c59'),stone:mat('#a6b6ae')};const mesh=(g,m,x=0,y=0,z=0,parent=scene)=>{const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o};const box=(p,x,y,z,w,h,d,m)=>mesh(new T.BoxGeometry(w,h,d),m,x,y,z,p);const ball=(p,x,y,z,r,m,sy=1)=>{const o=mesh(new T.IcosahedronGeometry(r,1),m,x,y,z,p);o.scale.y=sy;return o};
+const camera=new T.PerspectiveCamera(43,innerWidth/innerHeight,.1,1600);const hemi=new T.HemisphereLight('#fff9eb','#9cb5ba',1.6);scene.add(hemi);const sun=new T.DirectionalLight('#fff4db',2.3);sun.position.set(-79,78,32);sun.castShadow=graphics.settings.usesShadows;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-70,right:70,top:70,bottom:-70,far:240});sun.shadow.bias=-.0005;scene.add(sun,sun.target);const gradient=new T.DataTexture(new Uint8Array([100,165,220,255]),4,1,T.RedFormat);gradient.minFilter=gradient.magFilter=T.NearestFilter;gradient.needsUpdate=true;const mat=c=>new T.MeshToonMaterial({color:c,gradientMap:gradient});const palette={grass:mat('#86bd78'),sand:mat('#f5d59a'),wood:mat('#a46c47'),cream:mat('#fff0ce'),roof:mat('#dc796a'),leaf:mat('#4eaa7b'),pink:mat('#ed9aaa'),dark:mat('#405c59'),stone:mat('#a6b6ae')};const mesh=(g,m,x=0,y=0,z=0,parent=scene)=>{const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o};const box=(p,x,y,z,w,h,d,m)=>mesh(new T.BoxGeometry(w,h,d),m,x,y,z,p);const ball=(p,x,y,z,r,m,sy=1)=>{const o=mesh(new T.IcosahedronGeometry(r,1),m,x,y,z,p);o.scale.y=sy;return o};
 const defaults = new Set(['cottage/-5/-5/0.3','bench/-1/-4/0.2','lamp/-3/-2/0'])
 
 const keepIslandItem = record => {
@@ -308,8 +310,10 @@ $('jump').onclick = event => {
 }
 const keys = new Set()
 const lights = createLights({scene,camera,objects,avatar,settings:graphics.settings,getBlockers:() => studio?.houses.root.children ?? [],locate:position => studio?.houses.locate(position)})
-const daylight = createAtmosphere({scene,camera,sun,hemi})
+const daylight = createAtmosphere({scene,camera,sun,hemi,focus:avatar})
 const gamePost = graphics.settings.usesComposer ? createGamePost(renderer,scene,camera,graphics.settings,daylight) : null
+const fireflies = createFireflies(scene)
+const phoneVignette = graphics.settings.usesComposer ? null : createVignette()
 const skyPanel = createSkyPanel(daylight)
 document.body.append(skyPanel.element)
 const timeNames = [{label:'Dawn',hours:6.5},{label:'Day',hours:12},{label:'Dusk',hours:17.6},{label:'Night',hours:0}]
@@ -446,7 +450,7 @@ selectView(activeView)
 
 studio = createStudio({
   camera,scene,surface:renderer.domElement,avatar,objects,builder,toast,uid,orbit,selectView,
-  world:[ground,meadow,ocean,pond,shadows.mesh,daylight.dome],
+  world:[ground,meadow,ocean,pond,shadows.mesh,daylight.dome,fireflies.points],
   cancelOrbit:cameraDrag.cancel,startZoom,endZoom,
   setBuilding:value=>{
     endZoom()
@@ -547,6 +551,8 @@ const tick = () => {
   const time = clock.elapsedTime
   softCorners.update(performance.now())
   daylight.update(dt)
+  phoneVignette?.update(daylight.getNight())
+  fireflies.update(dt,time,daylight.getNight(),avatar.position)
   showTime()
   lights.update(dt,daylight.getNight())
   const updateSolids = needsShadows && !building

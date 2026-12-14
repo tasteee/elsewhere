@@ -165,6 +165,34 @@ export const createAtmosphere = world => {
 
   world.scene.add(dome.mesh)
 
+  // The sun's shadow map follows the player. The focus point is
+  // snapped to whole shadow texels in light space, so shadow
+  // edges do not shimmer while walking.
+  const currentLightDirection = new T.Vector3(0,1,0)
+  const shadowFocus = new T.Vector3()
+  const lightRight = new T.Vector3()
+  const lightUp = new T.Vector3()
+  const worldUp = new T.Vector3(0,1,0)
+  const shadowSpan = 70
+  const shadowTexel = shadowSpan*2/2048
+
+  const placeSun = () => {
+    const hasTarget = world.focus !== undefined
+    const focus = hasTarget ? world.focus.position : shadowFocus.set(0,0,0)
+    lightRight.crossVectors(worldUp,currentLightDirection).normalize()
+    lightUp.crossVectors(currentLightDirection,lightRight)
+    const rightShift = Math.round(focus.dot(lightRight)/shadowTexel)*shadowTexel
+    const upShift = Math.round(focus.dot(lightUp)/shadowTexel)*shadowTexel
+    const depthShift = focus.dot(currentLightDirection)
+    shadowFocus.set(0,0,0)
+      .addScaledVector(lightRight,rightShift)
+      .addScaledVector(lightUp,upShift)
+      .addScaledVector(currentLightDirection,depthShift)
+    world.sun.target.position.copy(shadowFocus)
+    world.sun.target.updateMatrixWorld()
+    world.sun.position.copy(currentLightDirection).multiplyScalar(lightDistance).add(shadowFocus)
+  }
+
   const apply = () => {
     const sunHeight = getSunHeight(hours)
     const normalizedHeight = sunHeight/noonHeight
@@ -183,7 +211,8 @@ export const createAtmosphere = world => {
     const lightShare = smoothstepNumber(0,.12,lightHeight)
     const power = isSun ? sunPower : moonPower
 
-    world.sun.position.copy(lightDirection).multiplyScalar(lightDistance)
+    currentLightDirection.copy(lightDirection)
+    placeSun()
     world.sun.color.copy(state.light)
     world.sun.intensity = power*lightShare*powerScale*lightStrength
     world.hemi.color.copy(state.hemiSky)
@@ -205,7 +234,10 @@ export const createAtmosphere = world => {
     skyLight.value.setRGB(ratioRed,ratioGreen,ratioBlue)
     const twilightShare = 1-smoothstepNumber(.04,.4,Math.abs(sunHeight))
     waterTint.value.copy(whiteTint).lerp(state.light,twilightShare*.6)
-    glintBoost.value = twilightShare
+    const moonGlint = night*.55
+    glintBoost.value = Math.max(twilightShare,moonGlint)
+    state.fog.lerp(state.light,twilightShare*.3)
+    world.scene.fog.color.copy(state.fog)
     dome.uniforms.sky.value.copy(state.sky)
     dome.uniforms.horizon.value.copy(state.horizon)
     dome.uniforms.sunDirection.value.copy(direction)
@@ -238,6 +270,7 @@ export const createAtmosphere = world => {
 
   const update = dt => {
     dome.mesh.position.copy(world.camera.position)
+    placeSun()
     const isFading = moodShare < 1
     if (isFading && !isCycling) {
       advanceMood(dt)

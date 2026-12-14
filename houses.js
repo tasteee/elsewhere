@@ -286,7 +286,10 @@ export const createHouses = game => {
       const near = mesh.position.distanceToSquared(targetPoint)<180
       const toward = (mesh.position.x-targetPoint.x)*(game.camera.position.x-targetPoint.x)+(mesh.position.z-targetPoint.z)*(game.camera.position.z-targetPoint.z)
       const low = cut && active && near && toward>0
-      mesh.scale.y = low ? .16 : 1
+      const goal = low ? .16 : 1
+      const eased = T.MathUtils.damp(mesh.scale.y,goal,14,dt)
+      const isSettled = Math.abs(eased-goal) < .004
+      mesh.scale.y = isSettled ? goal : eased
     }
     nearest = null
     let closest = 3.6

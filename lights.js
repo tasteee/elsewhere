@@ -47,7 +47,11 @@ export const lightStrengths = [
 export const lightKinds = {
   lamp:{label:'Lamp',range:9,power:14,flicker:0},
   fire:{label:'Fire',range:8,power:16,flicker:.28},
-  glow:{label:'Glow',range:13,power:9,flicker:0}
+  glow:{label:'Glow',range:13,power:9,flicker:0},
+  // A low, soft wash, like an LED strip under a shelf.
+  strip:{label:'Strip',range:6,power:8,flicker:0},
+  // A screen throws a cool light that shimmers a little.
+  screen:{label:'Screen',range:5,power:6,flicker:.08}
 }
 
 export const lightKindIds = Object.keys(lightKinds)
