@@ -193,3 +193,29 @@
   width:10rem;padding:var(--space-2);border-radius:var(--radius-md);
   color:var(--text-primary);background:var(--surface-subtle)
 }
+
+.fitting-look-card[data-row='4'] {
+  --lookbook-rows:1;
+  --row:0
+}
+.fitting-look-card[data-row='4'] .fitting-look-picture {
+  background-image:url('./v1/velvet.jpg')
+}
+.fitting-look-card[data-row='4'][data-crop='dress'] .fitting-look-picture {
+  background-size:calc(var(--lookbook-columns)*125%) auto;
+  background-position:
+    calc((var(--column)*1.25 + .125)/(var(--lookbook-columns)*1.25 - 1)*100%)
+    46%
+}
+.fitting-look-card[data-row='4'][data-crop='hosiery'] {
+  --crop-y:.56
+}
+.fitting-look-card[data-row='4'][data-crop='hands'] {
+  --crop-y:.4
+}
+.fitting-look-card[data-row='4'][data-crop='hands'] .fitting-look-picture {
+  background-position-x:calc((var(--column)*2 + .1)/(var(--lookbook-columns)*2 - 1)*100%)
+}
+.fitting-look-card[data-row='4'][data-crop='accessory'] {
+  --crop-y:.19
+}

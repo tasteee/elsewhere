@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu'
-import {buildItemIndex,clothingSlots,createAvatar,getSource,loadCatalog,optionalSlots} from './wardrobe.js'
+import {buildItemIndex,clothingSlots,createAvatar,getSource,getWornSlots,loadCatalog,optionalSlots} from './wardrobe.js'
 import {createDefaultProfile,maxLookNameLength,maxSavedLooks,readProfile,writeProfile} from './profile.js'
 import {eyeShapes,eyeTilt,shapeControls} from './shapes.js'
 
@@ -13,12 +13,17 @@ const tabs = [
 ]
 
 const clothingCategories = [
+  {id:'dress',label:'Dresses'},
+  {id:'hosiery',label:'Hosiery'},
+  {id:'hat',label:'Hats'},
   {id:'top',label:'Tops'},
   {id:'bottom',label:'Bottoms'},
   {id:'feet',label:'Shoes'},
   {id:'hands',label:'Gloves'},
   {id:'accessory',label:'Extras'}
 ]
+
+const headAccessories = new Set(['Accessory_Star_Cap','Accessory_Pearl_Band'])
 
 const skinTones = ['#ffe0c8','#ffd0b0','#ffbe98','#e9a77f','#c88a62','#a56a45','#7d4a2e','#55301f']
 const hairColors = ['#2a2337','#34263d','#502932','#7c4038','#a8643c','#d9a86a','#f1dfa6','#dbd7f1','#efacce','#b94c6b','#6eaeef','#5bbd8a']
@@ -29,7 +34,7 @@ const colorGroups = [
   {key:'hair',label:'Hair',palette:hairColors}
 ]
 
-const slotTitles = {top:'Top',bottom:'Bottom',feet:'Shoes',hands:'Gloves',accessory:'Extra'}
+const slotTitles = {dress:'Dress',hosiery:'Hosiery',hat:'Hat',top:'Top',bottom:'Bottom',feet:'Shoes',hands:'Gloves',accessory:'Extra'}
 
 const createElement = (tag,className,text) => {
   const element = document.createElement(tag)
@@ -76,7 +81,7 @@ const buildInterface = () => {
   return {root,stage,back,status,tray,tabRow,panel,view,front,undo,apply,session}
 }
 
-// Both wardrobe sheets use five columns in catalog order.
+// Wardrobe sheets use five columns in catalog order.
 const lookbookColumns = 5
 const maxUndoSteps = 24
 
@@ -125,7 +130,7 @@ export const createFittingRoom = game => {
   let profile = null
   let avatar = null
   let activeTab = 'looks'
-  let clothesCategory = 'top'
+  let clothesCategory = 'dress'
   let isOpen = false
   let spin = .35
   let dragPointer = null
@@ -200,7 +205,7 @@ export const createFittingRoom = game => {
   }
 
   const isLookSelected = preset => {
-    const slots = profile.active.slots
+    const slots = getWornSlots(profile.active.slots)
     return clothingSlots.every(slot => {
       const wanted = preset.slots[slot] ?? null
       const current = slots[slot] ?? null
@@ -209,13 +214,14 @@ export const createFittingRoom = game => {
   }
 
   const refreshSelection = () => {
+    const worn = getWornSlots(profile.active.slots)
     const cards = ui.panel.querySelectorAll('.fitting-look-card')
     for (const card of cards) {
       const slot = card.dataset.slot
       const itemId = card.dataset.item
       const isLook = slot === 'look'
       const preset = isLook ? catalog.presets.find(item => item.id === itemId) : null
-      const current = profile.active.slots[slot] ?? ''
+      const current = worn[slot] ?? ''
       const isSelected = isLook ? isLookSelected(preset) : current === itemId
       card.classList.toggle('isSelected',isSelected)
       card.setAttribute('aria-pressed',String(isSelected))
@@ -607,11 +613,26 @@ export const createFittingRoom = game => {
   }
 
   const chooseItem = (slot,itemId) => requestLook(draft => {
-    draft.active.slots[slot] = itemId
+    const slots = draft.active.slots
+    const isSeparate = slot === 'top' || slot === 'bottom'
+    if (isSeparate) slots.dress = null
+    const wantsHighBun = slot === 'hair' && itemId === 'Hair_Bun'
+    const wantsHeadAccessory = slot === 'accessory' && headAccessories.has(itemId)
+    const shouldRemoveHat = wantsHighBun || wantsHeadAccessory
+    if (shouldRemoveHat) slots.hat = null
+    const hasHeadAccessory = headAccessories.has(slots.accessory)
+    const shouldRemoveAccessory = slot === 'hat' && itemId && hasHeadAccessory
+    if (shouldRemoveAccessory) slots.accessory = null
+    slots[slot] = itemId
   })
 
   const chooseLook = preset => requestLook(draft => {
-    for (const slot of clothingSlots) draft.active.slots[slot] = preset.slots[slot] ?? null
+    for (const slot of clothingSlots) {
+      const isSeparate = slot === 'top' || slot === 'bottom'
+      const shouldKeep = preset.slots.dress && isSeparate
+      if (shouldKeep) continue
+      draft.active.slots[slot] = preset.slots[slot] ?? null
+    }
   })
 
   const applyPresetAppearance = () => {
