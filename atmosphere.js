@@ -5,6 +5,7 @@ import {
 } from 'three/tsl'
 import {toSceneColor} from './lighting/display.js'
 import {nightLevel,waterTint,glintBoost,skyLight} from './lighting/display.js'
+import {skyMoods,createMoodState,blendMoods} from './atmosphere-moods.js'
 
 // Time of day and the sky.
 //
@@ -17,7 +18,9 @@ import {nightLevel,waterTint,glintBoost,skyLight} from './lighting/display.js'
 // opposite side of the sky. Both are dark at the handoff, so
 // the swap is invisible.
 
-const storageKey = 'elsewhere-time'
+const storageKey = 'elsewhere-atmosphere-v1'
+const legacyTimeKey = 'elsewhere-time'
+const moodFadeSeconds = 2.5
 const noonHeight = .78
 const noonAzimuth = Math.atan2(32,-79)
 const lightDistance = 120
@@ -41,13 +44,27 @@ const noonLight = new T.Color(noonFrame.hemiSky).multiplyScalar(noonFrame.hemi)
 const lightFloor = .05
 const scratchLight = new T.Color()
 
-const readTime = () => {
+const defaultSaved = {hours:12,mood:'natural',moodStrength:1,lightStrength:1,secondsPerDay:300}
+
+const readSaved = () => {
+  const saved = {...defaultSaved}
   try {
-    const saved = Number(localStorage.getItem(storageKey))
-    const isValid = localStorage.getItem(storageKey) !== null && saved >= 0 && saved < 24
-    return isValid ? saved : 12
+    const text = localStorage.getItem(storageKey)
+    const legacy = Number(localStorage.getItem(legacyTimeKey))
+    const hasLegacy = localStorage.getItem(legacyTimeKey) !== null && legacy >= 0 && legacy < 24
+    if (hasLegacy) saved.hours = legacy
+    if (!text) return saved
+    const parsed = JSON.parse(text)
+    const isHoursValid = parsed.hours >= 0 && parsed.hours < 24
+    if (isHoursValid) saved.hours = parsed.hours
+    const isMoodKnown = skyMoods[parsed.mood] !== undefined
+    if (isMoodKnown) saved.mood = parsed.mood
+    if (parsed.moodStrength >= 0 && parsed.moodStrength <= 1) saved.moodStrength = parsed.moodStrength
+    if (parsed.lightStrength >= .4 && parsed.lightStrength <= 1.6) saved.lightStrength = parsed.lightStrength
+    if (parsed.secondsPerDay >= 10 && parsed.secondsPerDay <= 3600) saved.secondsPerDay = parsed.secondsPerDay
+    return saved
   } catch {
-    return 12
+    return saved
   }
 }
 
@@ -132,18 +149,60 @@ export const createAtmosphere = world => {
   const dome = createDome()
   const state = createState()
   const direction = new T.Vector3()
-  let hours = readTime()
+  const saved = readSaved()
+  const mood = createMoodState()
+  let hours = saved.hours
   let isCycling = false
   let night = 0
-  let secondsPerDay = 300
+  let secondsPerDay = saved.secondsPerDay
+  let moodStrength = saved.moodStrength
+  let lightStrength = saved.lightStrength
+  let fromMood = skyMoods[saved.mood]
+  let toMood = skyMoods[saved.mood]
+  let moodShare = 1
+  let moodId = saved.mood
   const whiteTint = new T.Color(1,1,1)
 
   world.scene.add(dome.mesh)
+
+  // The sun's shadow map follows the player. The focus point is
+  // snapped to whole shadow texels in light space, so shadow
+  // edges do not shimmer while walking.
+  const currentLightDirection = new T.Vector3(0,1,0)
+  const shadowFocus = new T.Vector3()
+  const lightRight = new T.Vector3()
+  const lightUp = new T.Vector3()
+  const worldUp = new T.Vector3(0,1,0)
+  const shadowSpan = 70
+  const shadowTexel = shadowSpan*2/2048
+
+  const placeSun = () => {
+    const hasTarget = world.focus !== undefined
+    const focus = hasTarget ? world.focus.position : shadowFocus.set(0,0,0)
+    lightRight.crossVectors(worldUp,currentLightDirection).normalize()
+    lightUp.crossVectors(currentLightDirection,lightRight)
+    const rightShift = Math.round(focus.dot(lightRight)/shadowTexel)*shadowTexel
+    const upShift = Math.round(focus.dot(lightUp)/shadowTexel)*shadowTexel
+    const depthShift = focus.dot(currentLightDirection)
+    shadowFocus.set(0,0,0)
+      .addScaledVector(lightRight,rightShift)
+      .addScaledVector(lightUp,upShift)
+      .addScaledVector(currentLightDirection,depthShift)
+    world.sun.target.position.copy(shadowFocus)
+    world.sun.target.updateMatrixWorld()
+    world.sun.position.copy(currentLightDirection).multiplyScalar(lightDistance).add(shadowFocus)
+  }
 
   const apply = () => {
     const sunHeight = getSunHeight(hours)
     const normalizedHeight = sunHeight/noonHeight
     blendKeyframes(normalizedHeight,state)
+    blendMoods(fromMood,toMood,moodShare,mood)
+    for (const key of ['sky','horizon','fog']) state[key].lerp(mood[key].color,mood[key].amount*moodStrength)
+    state.light.lerp(mood.light.color,mood.light.amount*moodStrength)
+    const powerScale = 1+(mood.power-1)*moodStrength
+    const hemiScale = 1+(mood.hemi-1)*moodStrength
+    state.hemi *= hemiScale
     getSunDirection(hours,direction)
 
     const isSun = sunHeight >= 0
@@ -152,9 +211,10 @@ export const createAtmosphere = world => {
     const lightShare = smoothstepNumber(0,.12,lightHeight)
     const power = isSun ? sunPower : moonPower
 
-    world.sun.position.copy(lightDirection).multiplyScalar(lightDistance)
+    currentLightDirection.copy(lightDirection)
+    placeSun()
     world.sun.color.copy(state.light)
-    world.sun.intensity = power*lightShare
+    world.sun.intensity = power*lightShare*powerScale*lightStrength
     world.hemi.color.copy(state.hemiSky)
     world.hemi.groundColor.copy(state.hemiGround)
     world.hemi.intensity = state.hemi
@@ -174,7 +234,10 @@ export const createAtmosphere = world => {
     skyLight.value.setRGB(ratioRed,ratioGreen,ratioBlue)
     const twilightShare = 1-smoothstepNumber(.04,.4,Math.abs(sunHeight))
     waterTint.value.copy(whiteTint).lerp(state.light,twilightShare*.6)
-    glintBoost.value = twilightShare
+    const moonGlint = night*.55
+    glintBoost.value = Math.max(twilightShare,moonGlint)
+    state.fog.lerp(state.light,twilightShare*.3)
+    world.scene.fog.color.copy(state.fog)
     dome.uniforms.sky.value.copy(state.sky)
     dome.uniforms.horizon.value.copy(state.horizon)
     dome.uniforms.sunDirection.value.copy(direction)
@@ -182,36 +245,94 @@ export const createAtmosphere = world => {
     dome.uniforms.night.value = night
   }
 
+  const save = () => {
+    const data = {hours,mood:moodId,moodStrength,lightStrength,secondsPerDay}
+    try {
+      localStorage.setItem(storageKey,JSON.stringify(data))
+    } catch {
+      // Storage is optional for the sky.
+    }
+  }
+
   const setTime = value => {
     hours = ((value%24)+24)%24
     apply()
-    try {
-      localStorage.setItem(storageKey,String(hours))
-    } catch {
-      // Storage is optional for the clock.
-    }
+    save()
+  }
+
+  const advanceMood = dt => {
+    const isFading = moodShare < 1
+    if (!isFading) return
+    moodShare = Math.min(1,moodShare+dt/moodFadeSeconds)
+    const wasDone = moodShare >= 1
+    if (wasDone) fromMood = toMood
   }
 
   const update = dt => {
     dome.mesh.position.copy(world.camera.position)
+    placeSun()
+    const isFading = moodShare < 1
+    if (isFading && !isCycling) {
+      advanceMood(dt)
+      apply()
+    }
     if (!isCycling) return
     hours = (hours+dt*24/secondsPerDay)%24
+    advanceMood(dt)
     apply()
   }
 
-  const setSecondsPerDay = value => { secondsPerDay = value }
+  const setSecondsPerDay = value => {
+    secondsPerDay = value
+    save()
+  }
+
   const toggleCycling = () => {
     isCycling = !isCycling
     if (!isCycling) setTime(hours)
     return isCycling
   }
 
+  // Starts easing from what is on screen now toward the new mood.
+  const setMood = id => {
+    const isKnown = skyMoods[id] !== undefined
+    if (!isKnown) return
+    const current = createMoodState()
+    blendMoods(fromMood,toMood,moodShare,current)
+    fromMood = current
+    toMood = skyMoods[id]
+    moodShare = 0
+    moodId = id
+    save()
+  }
+
+  const setMoodStrength = value => {
+    moodStrength = T.MathUtils.clamp(value,0,1)
+    apply()
+    save()
+  }
+
+  const setLightStrength = value => {
+    lightStrength = T.MathUtils.clamp(value,.4,1.6)
+    apply()
+    save()
+  }
+
   const getTime = () => hours
+  const getMood = () => moodId
+  const getMoodStrength = () => moodStrength
+  const getLightStrength = () => lightStrength
+  const getSecondsPerDay = () => secondsPerDay
+  const getIsCycling = () => isCycling
   const getNight = () => night
   const getSky = () => state.horizon
 
   apply()
-  return {dome:dome.mesh,update,setTime,getTime,getNight,getSky,setSecondsPerDay,toggleCycling}
+  return {
+    dome:dome.mesh,update,setTime,getTime,getNight,getSky,setSecondsPerDay,toggleCycling,
+    setMood,getMood,setMoodStrength,getMoodStrength,setLightStrength,getLightStrength,
+    getSecondsPerDay,getIsCycling
+  }
 }
 
 const smoothstepNumber = (low,high,value) => {

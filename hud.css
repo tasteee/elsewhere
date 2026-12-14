@@ -80,3 +80,8 @@ button:enabled:active {opacity:.78}
   border-radius:var(--radius-full);color:var(--text-primary)
 }
 @media(max-width:510px){#mapTarget{flex:1}}
+.screen-vignette {
+  position:fixed;inset:0;pointer-events:none;z-index:1;
+  background:radial-gradient(ellipse at center,transparent 55%,rgb(0 0 0 / var(--vignette-strength,.14)) 100%)
+}
+.editing .screen-vignette {display:none}

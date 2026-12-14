@@ -1,0 +1,31 @@
+.sky-panel {
+  position:absolute;top:calc(max(12px,env(safe-area-inset-top)) + 56px);left:50%;
+  transform:translateX(-50%);width:min(360px,94vw);z-index:4;
+  display:flex;flex-direction:column;gap:var(--space-2);padding:var(--space-3);
+  background:var(--surface-overlay);border:1px solid var(--border-default);
+  border-radius:var(--radius-xl)
+}
+.sky-panel[hidden] {display:none}
+.sky-header {display:flex;align-items:baseline;justify-content:space-between}
+.sky-heading {
+  color:var(--text-secondary);font-size:var(--font-size-xs);
+  font-weight:var(--font-weight-medium);margin-top:var(--space-1)
+}
+.sky-clock {font-size:var(--font-size-lg);font-weight:var(--font-weight-semibold)}
+.sky-chip-row {display:flex;flex-wrap:wrap;gap:var(--space-1-5)}
+.sky-chip {
+  flex:1;min-width:0;padding:0 var(--space-1-5);font-size:var(--font-size-xs);min-height:var(--control-height-md);
+  background:var(--surface-subtle);color:var(--text-primary);
+  border:1px solid var(--border-default);border-radius:var(--radius-md)
+}
+.sky-chip.isActive,
+.sky-chip.isActive:enabled:hover {
+  background:var(--surface-selection);color:var(--text-selection);
+  border-color:var(--border-strong)
+}
+.sky-slider-row {
+  display:grid;grid-template-columns:1fr auto;gap:var(--space-1);
+  color:var(--text-secondary);font-size:var(--font-size-xs)
+}
+.sky-slider {grid-column:1 / -1;width:100%;accent-color:var(--accent-primary)}
+.editing .sky-panel {display:none!important}

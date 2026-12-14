@@ -128,7 +128,12 @@ export const createBuilder = game => {
     const light = game.lights.getLight(current)
     const index = lightKindIds.indexOf(light.kind)
     const next = lightKindIds[(index+1)%lightKindIds.length]
-    changeLight({kind:next})
+    const isScreen = next === 'screen'
+    const wasScreen = light.kind === 'screen'
+    const screenColor = '#a9c8ff'
+    const warmColor = '#ffc98f'
+    const colorChange = isScreen ? {color:screenColor} : wasScreen ? {color:warmColor} : {}
+    changeLight({kind:next,...colorChange})
   }
 
   const cycleLightColor = () => {

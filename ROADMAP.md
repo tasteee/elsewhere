@@ -110,7 +110,7 @@ Lessons so far:
 ### Phase 3: Light sources
 
 - [x] Record schema (first cut): `record.light = {kind, color, intensity, schedule}`, saved with the island. `glow` and `anchor` come later.
-- [ ] Kinds: lamp, fire (flicker) and glow (wide, soft) are in. Strip and screen are not.
+- [x] Kinds: lamp, fire (flicker), glow (wide, soft), strip (low, soft) and screen (cool, shimmer).
 - [x] Fixed light pool (high 16, medium 8, low 4), assigned by brightness and distance, with fades (`lights.js`).
 - [x] Placement: anchor from the object's own height, pushed out of wall boxes (no hot circles).
 - [x] Light controls in the object panel: schedule, color, strength. Kind and glow are not there yet.
@@ -121,17 +121,17 @@ Lessons so far:
 ### Phase 4: Post chain in the game
 
 - [~] Desktop (High tier): screen AO, bloom, grade and vignette run through the post chain (`gamepost.js`), and strengthen at night. Edges are left off to keep the look.
-- [ ] Phones: grade in the tone mapping step, vignette overlay, glow from bright emissive only (unless the probe clears bloom).
+- [~] Phones: soft vignette overlay that deepens at night (`vignette.js`). Night exposure lift on Medium and Low. Color grade and emissive glow are not done.
 
 ### Phase 5: Time of day and atmosphere
 
-- [~] Atmosphere state: time and cycle on/off are in (`atmosphere.js`, Auto button). Cycle speed is fixed at 5 minutes per day, no game mode yet.
+- [x] Atmosphere state: time, cycle on/off and day length (10 s to 1 h in code; 5, 2 or 1 min in the panel). No game mode yet.
 - [x] Keyframes by sun height: night, twilight, golden, day.
 - [x] Sky dome: gradient, sun disk and halo, horizon glow, moon, stars.
 - [x] One shadow-casting sky light that hands off from sun to moon.
-- [ ] Camera-following shadow map with texel snapping.
-- [ ] Height fog with warm tint toward the sun.
-- [~] Ocean and pond tint toward the low sun and sparkle more at dusk and dawn. Moon glints and a sun path are not done.
+- [x] Camera-following sun shadow map (2048, 140 m wide) with texel snapping. Not checked while walking on a real GPU.
+- [~] Fog warms toward the sun's color at low sun. Real height fog is not done.
+- [~] Ocean and pond tint toward the low sun and sparkle more at dusk and dawn. Sparkle also rises at night (moon glint, simple). A sun path is not done.
 
 **Done when:** scrubbing the time moves everything together, and dawn and dusk look their best.
 
@@ -140,19 +140,19 @@ Lessons so far:
 - [x] Window glass glows at night when lamps inside are on (not checked up close yet).
 - [ ] Daylight through windows: real shadow on desktop, spot light on phones.
 - [~] Indoor lights are 30% as strong when you stand outside that house. High tier: one lamp casts real shadows, so walls block it. Medium and low: range capped at 5 m, so some light can still leak. Not checked on a phone.
-- [ ] Cutaway: walls facing the camera fade out.
+- [x] Cutaway: walls facing the camera lower smoothly when you are inside.
 
 ### Phase 7: Moods and authoring
 
-- [ ] Mood presets saved, loaded and blended (plain data, blended in linear color).
-- [ ] Sky panel: time scrubber, cycle speed, mood chips, advanced sliders.
-- [ ] Scene save key: `elsewhere-atmosphere-v1`.
+- [x] Mood presets (Natural, Golden, Dreamy, Misty, Moonlit): plain data, saved, blended over 2.5 s (`atmosphere-moods.js`).
+- [x] Sky panel: time scrubber, day length, mood chips, mood and light strength sliders (`skypanel.js`).
+- [x] Scene save key: `elsewhere-atmosphere-v1`.
 
 ### Phase 8: Polish
 
 - [ ] Light shafts when the sun is low (desktop).
 - [ ] Depth of field for the diorama feel (desktop).
-- [ ] Particles: dust in light, embers, fireflies.
+- [~] Fireflies at night (`fireflies.js`). Embers rise from lit fires (`embers.js`, not seen clearly in headless). Dust in light is not done.
 - [ ] Water glitter path toward a low sun.
 
 ## Risks
