@@ -4,6 +4,7 @@
   import { gameState, type CameraView } from '../state/game.svelte'
   import { editorState } from '../state/editor.svelte'
   import { wardrobeState } from '../state/wardrobe.svelte'
+  import { leaveIsland, sessionState, signOut } from '../state/session.svelte'
   import Icon from './Icon.svelte'
   import GraphicsNotice from './GraphicsNotice.svelte'
   import PlayControls from './PlayControls.svelte'
@@ -23,6 +24,7 @@
   let sceneOptionsEl = $state<HTMLDivElement | null>(null)
 
   let isEditing = $derived(editorState.mode !== 'play')
+  let isCloudPlay = $derived(sessionState.playMode === 'cloud')
   let isBuild = $derived(editorState.mode === 'build')
   let floorIcon = $derived(editorState.storey ? 'Second floor' : 'First floor')
   let floorLabel = $derived(`${floorIcon} · Switch floor`)
@@ -182,6 +184,12 @@
       >
         Photo
       </z-button>
+      {#if isCloudPlay}
+        <z-button id="islands" kind="ghost" onclick={leaveIsland}>Islands</z-button>
+        <z-button id="signOut" kind="ghost" onclick={signOut}>Sign out</z-button>
+      {:else}
+        <z-button id="signIn" kind="ghost" onclick={leaveIsland}>Sign in</z-button>
+      {/if}
       <button
         id="showGrid"
         type="button"

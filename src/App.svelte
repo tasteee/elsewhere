@@ -12,6 +12,8 @@
   import { gameState } from './lib/state/game.svelte'
   import IslandScene from './lib/scene/IslandScene.svelte'
   import HudShell from './lib/ui/HudShell.svelte'
+  import GateScreen from './lib/ui/GateScreen.svelte'
+  import { loadSession, sessionState, watchBackButton } from './lib/state/session.svelte'
 
   const baselineChoice = readBaseline()
   if (baselineChoice?.name) {
@@ -23,6 +25,10 @@
 
   onMount(() => {
     let cancelled = false
+    watchBackButton()
+    // Baseline test scenes skip sign-in.
+    if (baselineChoice) sessionState.screen = 'playing'
+    if (!baselineChoice) loadSession()
     resolveGraphicsConfigAsync(gameState.isMobile, baselineChoice?.overrides).then(config => {
       if (!cancelled) graphicsConfig = config
     })
@@ -38,6 +44,9 @@
     })
 </script>
 
+{#if sessionState.screen !== 'playing'}
+  <GateScreen />
+{:else}
 <div class="viewport-root">
   {#if graphicsConfig}
     <Canvas
@@ -54,3 +63,4 @@
 </div>
 
 <HudShell />
+{/if}

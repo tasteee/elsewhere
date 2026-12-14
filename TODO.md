@@ -1,5 +1,19 @@
 # Elsewhere TODO
 
+## Auth: wired (this PR)
+
+Done: sign-in screen, island list (create / enter / delete), `islands`
+endpoints on the Worker (old single save is moved into a first island on
+first list), local-first autosave with a 30s debounce and 2 min max wait,
+flush on tab hide / page hide / leaving, 409 on stale revision, Back button
+leaves the island, guests can still play locally and upload their browser
+island to an account.
+
+Still open: rename island, thumbnails, a conflict chooser (today the cloud
+copy wins and the older local copy is kept under
+`elsewhere.island.<id>.conflict`), a visible Saving/Saved indicator, and a
+manual save button.
+
 ## Auth (backend is live, game wiring is not)
 
 The backend side is already done and verified (Dec 14, 2026):
