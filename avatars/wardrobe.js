@@ -1,0 +1,343 @@
+import * as T from 'three/webgpu'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js'
+
+export const slotNames = ['top','bottom','feet','hands','fringe','hair']
+export const clothingSlots = ['top','bottom','feet','hands']
+
+const catalogUrl = new URL('./v1/catalog.json',import.meta.url)
+const loader = new GLTFLoader()
+
+const skinRoles = {Skin:0,Ear:.35,Blush:.3}
+const skinWarmth = new T.Color('#ff6a48')
+const hairRoles = {Hair:0,HairLight:.22,HairDark:-.45}
+const irisRoles = {Iris:0,IrisLight:.62}
+const white = new T.Color('#ffffff')
+const black = new T.Color('#000000')
+
+let catalogPromise = null
+const sourcePromises = new Map()
+
+const fetchCatalog = async () => {
+  const response = await fetch(catalogUrl)
+  if (!response.ok) throw new Error('Avatar catalog is missing')
+  return response.json()
+}
+
+export const loadCatalog = () => {
+  if (catalogPromise) return catalogPromise
+  catalogPromise = fetchCatalog()
+  catalogPromise.catch(() => { catalogPromise = null })
+  return catalogPromise
+}
+
+const readRig = scene => {
+  let rig = null
+  scene.traverse(part => {
+    const isFirst = !rig && part.isSkinnedMesh
+    if (isFirst) rig = part.skeleton
+  })
+  return rig
+}
+
+const loadSource = async preset => {
+  const url = new URL(`./v1/${preset.file}`,import.meta.url).href
+  const gltf = await loader.loadAsync(url)
+  const rig = readRig(gltf.scene)
+  const hasRig = Boolean(rig)
+  if (!hasRig) throw new Error(`${preset.label} has no skeleton`)
+  return gltf.scene
+}
+
+// Every GLB is downloaded once and shared by every avatar.
+export const getSource = preset => {
+  let pending = sourcePromises.get(preset.id)
+  if (pending) return pending
+  pending = loadSource(preset)
+  sourcePromises.set(preset.id,pending)
+  pending.catch(() => sourcePromises.delete(preset.id))
+  return pending
+}
+
+const getItemLabel = nodeName => nodeName.split('_').slice(1).join(' ')
+
+// The first preset that owns a node is its default source.
+export const buildItemIndex = catalog => {
+  const index = {}
+  for (const slot of slotNames) index[slot] = []
+  for (const preset of catalog.presets) {
+    for (const slot of slotNames) {
+      const itemId = preset.slots[slot]
+      if (!itemId) continue
+      const isKnown = index[slot].some(item => item.id === itemId)
+      if (isKnown) continue
+      index[slot].push({id:itemId,label:getItemLabel(itemId),presetId:preset.id})
+    }
+  }
+  return index
+}
+
+const isSameRig = (first,second) => {
+  const firstNames = first.bones.map(bone => bone.name)
+  const secondNames = second.bones.map(bone => bone.name)
+  const hasSameOrder = firstNames.join() === secondNames.join()
+  if (!hasSameOrder) return false
+  return first.boneInverses.every((matrix,index) => {
+    const other = second.boneInverses[index]
+    return matrix.elements.every((value,position) => Math.abs(value-other.elements[position]) < 1e-3)
+  })
+}
+
+const getBone = (root,names) => {
+  for (const name of names) {
+    const bone = root.getObjectByName(name)
+    if (bone) return bone
+  }
+  return null
+}
+
+// Runtime names lose their dots, so look up both spellings.
+const findBones = root => ({
+  armLeft:getBone(root,['UpperArm.L','UpperArmL']),
+  armRight:getBone(root,['UpperArm.R','UpperArmR']),
+  thighLeft:getBone(root,['Thigh.L','ThighL']),
+  thighRight:getBone(root,['Thigh.R','ThighR']),
+  shinLeft:getBone(root,['Shin.L','ShinL']),
+  shinRight:getBone(root,['Shin.R','ShinR'])
+})
+
+const xAxis = new T.Vector3(1,0,0)
+const zAxis = new T.Vector3(0,0,1)
+const armLowering = 1.3
+const swingTurn = new T.Quaternion()
+const lowering = new T.Quaternion()
+const kneeBend = new T.Quaternion()
+
+const toHex = color => `#${color.getHexString()}`
+
+export const createAvatar = (catalog,baseScene) => {
+  const itemIndex = buildItemIndex(catalog)
+  const root = cloneSkinned(baseScene)
+  const body = root.getObjectByName('Avatar')
+  const coreNames = new Set(catalog.core)
+  const skeleton = readRig(root)
+  const bones = findBones(root)
+  const restRotations = new Map()
+  const slotNodes = new Map()
+  let revision = 0
+  let currentDyes = {}
+
+  for (const part of [...body.children]) {
+    const isCore = coreNames.has(part.name)
+    const isBone = part.isBone
+    if (isCore || isBone) continue
+    part.removeFromParent()
+  }
+
+  for (const bone of Object.values(bones)) restRotations.set(bone,bone.quaternion.clone())
+
+  const prepareMesh = (mesh,slot,itemId) => {
+    mesh.frustumCulled = false
+    mesh.castShadow = true
+    mesh.receiveShadow = false
+    const source = mesh.material
+    mesh.material = source.clone()
+    mesh.userData.role = source.name
+    mesh.userData.slot = slot
+    mesh.userData.item = itemId
+    mesh.userData.baseColor = source.color.clone()
+  }
+
+  const getMeshes = () => {
+    const meshes = []
+    root.traverse(part => {
+      if (part.isSkinnedMesh) meshes.push(part)
+    })
+    return meshes
+  }
+
+  for (const mesh of getMeshes()) {
+    const owner = mesh.parent?.name
+    const isCoreGroup = coreNames.has(owner) && owner !== 'Avatar'
+    const slot = coreNames.has(mesh.name) || isCoreGroup ? 'core' : 'unknown'
+    prepareMesh(mesh,slot,mesh.name)
+  }
+
+  const getSlotMeshes = slot => {
+    const node = slotNodes.get(slot)
+    const meshes = []
+    node?.traverse(part => {
+      if (part.isSkinnedMesh) meshes.push(part)
+    })
+    return meshes
+  }
+
+  const getColorMeshes = () => {
+    const meshes = getMeshes().filter(mesh => mesh.userData.slot === 'core')
+    return [...meshes,...getSlotMeshes('fringe'),...getSlotMeshes('hair')]
+  }
+
+  const paintRoles = (meshes,roles,base,toward) => {
+    const color = new T.Color(base)
+    for (const mesh of meshes) {
+      const strength = roles[mesh.userData.role]
+      const hasRole = strength !== undefined
+      if (!hasRole) continue
+      const isDarker = strength < 0
+      const target = isDarker ? black : toward
+      mesh.material.color.copy(color).lerp(target,Math.abs(strength))
+    }
+  }
+
+  const setColors = colors => {
+    const meshes = getColorMeshes()
+    paintRoles(meshes,skinRoles,colors.skin,skinWarmth)
+    paintRoles(meshes,hairRoles,colors.hair,white)
+    paintRoles(meshes,irisRoles,colors.iris,white)
+  }
+
+  const paintDyes = slot => {
+    const node = slotNodes.get(slot)
+    if (!node) return
+    const itemId = node.name
+    const itemDyes = currentDyes[slot]?.[itemId] ?? {}
+    for (const mesh of getSlotMeshes(slot)) {
+      const dye = itemDyes[mesh.userData.role]
+      if (dye) mesh.material.color.set(dye)
+      if (!dye) mesh.material.color.copy(mesh.userData.baseColor)
+    }
+  }
+
+  const setDyes = dyes => {
+    currentDyes = dyes
+    for (const slot of clothingSlots) paintDyes(slot)
+  }
+
+  const getRoles = slot => {
+    const roles = new Map()
+    for (const mesh of getSlotMeshes(slot)) {
+      const role = mesh.userData.role
+      const isKnown = roles.has(role)
+      if (isKnown) continue
+      roles.set(role,{role,color:toHex(mesh.material.color),original:toHex(mesh.userData.baseColor)})
+    }
+    return [...roles.values()]
+  }
+
+  const prepareItem = async (slot,itemId) => {
+    const entry = itemIndex[slot].find(item => item.id === itemId)
+    if (!entry) throw new Error(`Unknown ${slot} ${itemId}`)
+    const preset = catalog.presets.find(item => item.id === entry.presetId)
+    const source = await getSource(preset)
+    const donor = cloneSkinned(source)
+    const donorRig = readRig(donor)
+    const isCompatible = isSameRig(skeleton,donorRig)
+    if (!isCompatible) throw new Error(`${itemId} does not match the rig`)
+    const node = donor.getObjectByName(itemId)
+    if (!node) throw new Error(`${itemId} is missing from ${preset.file}`)
+    node.removeFromParent()
+    node.traverse(part => {
+      if (!part.isSkinnedMesh) return
+      part.bind(skeleton,part.bindMatrix)
+      prepareMesh(part,slot,itemId)
+    })
+    return node
+  }
+
+  const removeSlot = slot => {
+    const node = slotNodes.get(slot)
+    if (!node) return
+    node.removeFromParent()
+    node.traverse(part => {
+      if (part.isSkinnedMesh) part.material.dispose()
+    })
+    slotNodes.delete(slot)
+  }
+
+  const discardNodes = nodes => {
+    for (const node of nodes.values()) {
+      node.traverse(part => {
+        if (part.isSkinnedMesh) part.material.dispose()
+      })
+    }
+  }
+
+  const getChangedSlots = slots => {
+    return slotNames.filter(slot => {
+      const wanted = slots[slot] ?? null
+      const shown = slotNodes.get(slot)?.name ?? null
+      return wanted !== shown
+    })
+  }
+
+  // Stage every change first, then swap them together. A newer
+  // request makes this one quit before anything is shown.
+  const setLook = async profile => {
+    const ticket = ++revision
+    const changed = getChangedSlots(profile.slots)
+    const staged = new Map()
+    try {
+      for (const slot of changed) {
+        const itemId = profile.slots[slot]
+        if (!itemId) continue
+        staged.set(slot,await prepareItem(slot,itemId))
+      }
+    } catch (error) {
+      discardNodes(staged)
+      throw error
+    }
+    const isStale = ticket !== revision
+    if (isStale) {
+      discardNodes(staged)
+      return false
+    }
+    for (const slot of changed) {
+      removeSlot(slot)
+      const node = staged.get(slot)
+      if (!node) continue
+      body.add(node)
+      slotNodes.set(slot,node)
+    }
+    currentDyes = profile.dyes
+    setColors(profile.colors)
+    setDyes(profile.dyes)
+    return true
+  }
+
+  const lowerArm = (bone,side,swing) => {
+    if (!bone) return
+    const rest = restRotations.get(bone)
+    lowering.setFromAxisAngle(zAxis,side*armLowering)
+    swingTurn.setFromAxisAngle(xAxis,swing)
+    bone.quaternion.copy(rest).premultiply(lowering).premultiply(swingTurn)
+  }
+
+  const swingLeg = (thigh,shin,angle,tuck) => {
+    if (!thigh) return
+    const rest = restRotations.get(thigh)
+    const bend = Math.max(0,angle)*.9+tuck*1.5
+    swingTurn.setFromAxisAngle(xAxis,angle-tuck*1.1)
+    thigh.quaternion.copy(rest).premultiply(swingTurn)
+    if (!shin) return
+    kneeBend.setFromAxisAngle(xAxis,bend)
+    shin.quaternion.copy(restRotations.get(shin)).multiply(kneeBend)
+  }
+
+  // Stride swings the limbs. Tuck folds the knees mid jump.
+  const pose = (stride = 0,tuck = 0) => {
+    const spread = 1-tuck
+    const legStride = stride*spread
+    lowerArm(bones.armLeft,-1,legStride*.9)
+    lowerArm(bones.armRight,1,-legStride*.9)
+    swingLeg(bones.thighLeft,bones.shinLeft,-legStride,tuck)
+    swingLeg(bones.thighRight,bones.shinRight,legStride,tuck)
+  }
+
+  const dispose = () => {
+    for (const slot of slotNames) removeSlot(slot)
+    for (const mesh of getMeshes()) mesh.material.dispose()
+  }
+
+  pose(0,0)
+  return {root,setLook,setColors,setDyes,getRoles,pose,dispose,getItemIndex:() => itemIndex}
+}
