@@ -200,9 +200,15 @@ export const makeFloor = (cell,edge,hole) => {
   const x = cell.x*2+1
   const z = cell.z*2+1
   const depth = Math.max(.13,cell.y-height(x,z))
+  const finishes = {
+    Oak:['#dca873','#b4afa1'],
+    Stone:['#a7a8a3','#929794'],
+    Clay:['#be8e77','#a87560']
+  }
+  const boards = finishes[edge.floorFinish] ?? finishes.Oak
   if (!hole) {
     art.box(0,-.10,0,2,.19,2,'#77513e')
-    for (const row of count(7)) art.box(0,-.02,-1+(row+.5)*2/7,2,.04,.28,row%2 ? '#dca873' : '#e4b681')
+    for (const row of count(7)) art.box(0,-.02,-1+(row+.5)*2/7,2,.04,.28,boards[row%2])
   }
   if (!cell.f && depth>.16) {
     const concrete = edge.support==='Slab'

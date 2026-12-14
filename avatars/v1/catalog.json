@@ -355,6 +355,251 @@
       "primitives": 34,
       "bytes": 2880240,
       "sha256": "15a75143113a5d3a0922185ce5efa021ffb7bc6037b9948f664361e42d695805"
+    },
+    {
+      "id": "orbit",
+      "label": "Orbit",
+      "file": "Orbit.glb",
+      "slots": {
+        "top": "Top_Orbit",
+        "bottom": "Bottom_Star_Pleats",
+        "feet": "Feet_Orbit",
+        "hands": null,
+        "accessory": "Accessory_Star_Drops",
+        "fringe": "Hair_Sweep",
+        "hair": "Hair_Bun"
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#304eb1",
+        "hair": "#9a788f"
+      },
+      "triangles": 24244,
+      "primitives": 31,
+      "bytes": 2146276,
+      "sha256": "1d5142c479c00ea7ba9813010b68b974bd4b6826199c16625b4e06eeea29cd80"
+    },
+    {
+      "id": "ballet",
+      "label": "Ballet",
+      "file": "Ballet.glb",
+      "slots": {
+        "top": "Top_Ballet_Knit",
+        "bottom": "Bottom_Petal_Tiers",
+        "feet": "Feet_Pearl_Bow",
+        "hands": "Hands_Ribbon_Cuffs",
+        "accessory": "Accessory_Pearl_Band",
+        "fringe": "Hair_Sweep",
+        "hair": "Hair_Bun"
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#304eb1",
+        "hair": "#cc826c"
+      },
+      "triangles": 28024,
+      "primitives": 29,
+      "bytes": 2353356,
+      "sha256": "8235e1e2f28e26b86664cd58b8ca3303df1626a7eac788431964013cdbe636fe"
+    },
+    {
+      "id": "rosette",
+      "label": "Rosette",
+      "file": "Rosette.glb",
+      "slots": {
+        "top": "Top_Rose_Bell",
+        "bottom": "Bottom_Ribbon_Flares",
+        "feet": "Feet_Cloud",
+        "hands": null,
+        "accessory": "Accessory_Nova_Drops",
+        "fringe": "Hair_Sweep",
+        "hair": "Hair_Bun"
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#304eb1",
+        "hair": "#674441"
+      },
+      "triangles": 32032,
+      "primitives": 32,
+      "bytes": 2730884,
+      "sha256": "8cf56a441a781c82973deb9a4235ea6786e2370b17cdd26d193f5ee1c89db81c"
+    },
+    {
+      "id": "heartbreak",
+      "label": "Heartbreak",
+      "file": "Heartbreak.glb",
+      "slots": {
+        "top": "Top_Heart_Stripe",
+        "bottom": "Bottom_Heart_Pleats",
+        "feet": "Feet_Heart_Highs",
+        "hands": null,
+        "accessory": "Accessory_Heart_Drops",
+        "fringe": "Hair_Sweep",
+        "hair": "Hair_Bun"
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#304eb1",
+        "hair": "#fa86aa"
+      },
+      "triangles": 25576,
+      "primitives": 30,
+      "bytes": 2286504,
+      "sha256": "f64997e26b446dc5e62281044020ced1727a0c50d340140e5b90526acf7c9175"
+    },
+    {
+      "id": "encore",
+      "label": "Encore",
+      "file": "Encore.glb",
+      "slots": {
+        "top": "Top_Argyle",
+        "bottom": "Bottom_Studded_Tiers",
+        "feet": "Feet_Punk_Lace",
+        "hands": null,
+        "accessory": "Accessory_Star_Cap",
+        "fringe": "Hair_Sweep",
+        "hair": "Hair_Low_Bun"
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#304eb1",
+        "hair": "#342739"
+      },
+      "triangles": 28880,
+      "primitives": 32,
+      "bytes": 2684832,
+      "sha256": "59e0e0100b3c8e57190223a36ee0c1e8d93aa6a477d8eb913ed3596f915afb9e"
+    },
+    {
+      "id": "holly",
+      "label": "Holly",
+      "file": "Holly.glb",
+      "slots": {
+        "top": null,
+        "bottom": null,
+        "feet": "Feet_Mulberry",
+        "hands": "Hands_Snow_Cuffs",
+        "accessory": null,
+        "fringe": "Hair_Sweep",
+        "hair": "Hair_Bun",
+        "dress": "Dress_Holly",
+        "hosiery": "Hosiery_Snow_Thighs",
+        "hat": null
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#304eb1",
+        "hair": "#532934"
+      },
+      "triangles": 27476,
+      "primitives": 28,
+      "bytes": 2317688,
+      "sha256": "443e1e41b057f6b566388fbb6820d6da7e424eeac27f911ad8fdb8aa5164f3e2"
+    },
+    {
+      "id": "merlot",
+      "label": "Merlot",
+      "file": "Merlot.glb",
+      "slots": {
+        "top": null,
+        "bottom": null,
+        "feet": "Feet_Crisscross",
+        "hands": "Hands_Opera",
+        "accessory": null,
+        "fringe": "Hair_Sweep",
+        "hair": "Hair_Bun",
+        "dress": "Dress_Merlot",
+        "hosiery": "Hosiery_Wine_Garters",
+        "hat": null
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#304eb1",
+        "hair": "#32172a"
+      },
+      "triangles": 31664,
+      "primitives": 31,
+      "bytes": 2615656,
+      "sha256": "1a0a7476f81c444038cb8a6b21790df7e13561d7fa7b254c13c4f0995b4a4f69"
+    },
+    {
+      "id": "vesper",
+      "label": "Vesper",
+      "file": "Vesper.glb",
+      "slots": {
+        "top": null,
+        "bottom": null,
+        "feet": "Feet_Silver_Heel",
+        "hands": null,
+        "accessory": "Accessory_Velvet_Bow",
+        "fringe": "Hair_Sweep",
+        "hair": "Hair_Low_Bun",
+        "dress": "Dress_Vesper",
+        "hosiery": null,
+        "hat": "Hat_Bat_Beret"
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#304eb1",
+        "hair": "#251b2a"
+      },
+      "triangles": 34492,
+      "primitives": 29,
+      "bytes": 2760148,
+      "sha256": "a5086bba8afedc441abc00bfab37286778a713e7da82ab5e85a4730970cff99a"
+    },
+    {
+      "id": "celeste",
+      "label": "Celeste",
+      "file": "Celeste.glb",
+      "slots": {
+        "top": null,
+        "bottom": null,
+        "feet": "Feet_Mulberry",
+        "hands": null,
+        "accessory": "Accessory_Ruby_Drops",
+        "fringe": "Hair_Sweep",
+        "hair": "Hair_Bun",
+        "dress": "Dress_Celeste",
+        "hosiery": null,
+        "hat": null
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#304eb1",
+        "hair": "#743239"
+      },
+      "triangles": 27520,
+      "primitives": 27,
+      "bytes": 2325256,
+      "sha256": "2ab4f6cca77f2a244559a13ed3b858f37faeab1fef619187c1ec933d535e9753"
+    },
+    {
+      "id": "vixen",
+      "label": "Vixen",
+      "file": "Vixen.glb",
+      "slots": {
+        "top": "Top_Gothic_Corset",
+        "bottom": "Bottom_Patent_Mini",
+        "feet": "Feet_Silver_Heel",
+        "hands": "Hands_Lace_Gloves",
+        "accessory": null,
+        "fringe": "Hair_Sweep",
+        "hair": "Hair_Bun",
+        "dress": null,
+        "hosiery": "Hosiery_Noir_Garters",
+        "hat": null
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#304eb1",
+        "hair": "#301d28"
+      },
+      "triangles": 32104,
+      "primitives": 35,
+      "bytes": 2670772,
+      "sha256": "9a8d27e4e4269c99058e3c65bfc8f3a1a45be5a25d52937a1368a90acb166670"
     }
   ],
   "joints": [

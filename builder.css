@@ -84,3 +84,50 @@
   border: 2px solid #fff7e7;
   border-radius: 50%;
 }
+
+.placement-actions {display:flex;gap:4px;flex-shrink:0}
+.placement-actions [aria-pressed="true"] {background:var(--surface-inverse);color:var(--text-inverse)}
+@media (max-width:720px) {
+  #sizing {flex-wrap:wrap}
+}
+
+#panel #sizing {display:grid;gap:8px;padding:0}
+#panel #sizing[hidden] {display:none}
+.selection-identity,.selection-actions {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.selection-identity #objectName {flex:1 0 110px;white-space:normal;overflow:visible;line-height:1.2}
+.selection-actions #remove {margin-left:auto}
+#catalogTools {display:flex;align-items:center;gap:6px;min-width:0}
+#categoryChips {display:flex;gap:4px;overflow:auto;scrollbar-width:none;flex:1}
+#categoryChips button {white-space:nowrap;min-height:36px;font-size:var(--font-size-xs)}
+#categoryChips button[aria-pressed="true"] {background:var(--surface-inverse);color:var(--text-inverse)}
+#panel.isSelected #catalogTools {display:none}
+.catalog-card {display:grid;align-content:start;flex:0 0 100px;gap:3px}
+.catalog-card .item {width:100%;height:76px}
+.swatches {display:flex;flex-wrap:wrap;gap:1px;justify-content:center}
+.swatches button {
+  display:grid;place-items:center;width:25px;height:25px;min-height:0;padding:0;
+  background:transparent;border-radius:50%
+}
+.swatches button::before {
+  content:"";width:15px;height:15px;border-radius:50%;
+  background:var(--swatch);box-shadow:0 0 0 1px #fff5
+}
+.swatches button[aria-pressed="true"]::before {outline:1px solid white;outline-offset:2px}
+#transformFeedback {
+  position:fixed;z-index:7;transform:translate(-50%,-100%);
+  padding:6px 10px;background:var(--surface-overlay);color:var(--text-strong);
+  border:1px solid var(--border-default);border-radius:99px;pointer-events:none
+}
+#panel {transform:none;left:0;right:0;margin-inline:auto}
+#rotateHandle {
+  position:absolute;top:0;left:0;z-index:2;width:43px;min-height:28px;padding:2px;
+  border-radius:99px;touch-action:none;cursor:grab
+}
+#rotateHandle svg {
+  display:block;margin:auto;width:19px;height:19px;fill:none;
+  stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round
+}
+.in-photo :is(#rotateHandle,#lightAnchorHandle) {display:none!important}
+@media (max-height:530px) {
+  .catalog-card .item {height:51px}
+}

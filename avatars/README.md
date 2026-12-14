@@ -24,6 +24,28 @@ Each GLB stands alone. The preview shows posed characters. The files open in a T
 | [Lilac](v1/Lilac.glb) | Cropped hoodie, lace cami, harness, plaid and tulle skirt, and a big bow | Bangs / Waves | 28,186 |
 | [Ribbon](v1/Ribbon.glb) | Cable knit with ribbon lacing, tiered ruffle mini and lace thigh-highs | Sweep / Straight | 24,712 |
 
+## Five new looks
+
+![Orbit, Ballet, Rosette, Heartbreak and Encore on the Track rig](v1/collection.jpg)
+
+Approach a wardrobe or dresser and choose **Change outfit**. Scroll to the end of **Looks** for these presets. Use the individual tabs to mix pieces. Belts travel with skirts and stockings travel with boots. The cap fits the low bun. Other hairstyles may intersect it.
+
+| Preset | Clothes | Extra | Triangles |
+| --- | --- | --- | ---: |
+| [Orbit](v1/Orbit.glb) | Star crop top, charcoal pleats and star boots | Star drops | 24,244 |
+| [Ballet](v1/Ballet.glb) | Ribbed knit, lace-up tiers, ribbon cuffs and bow boots | Pearl band | 28,024 |
+| [Rosette](v1/Rosette.glb) | Floral bell sleeves, ribbon flares and pink boots | Nova drops | 32,032 |
+| [Heartbreak](v1/Heartbreak.glb) | Striped crop, heart belt pleats and bow thigh-highs | Heart drops | 25,576 |
+| [Encore](v1/Encore.glb) | Argyle sweater, studded tiers and pink-laced boots | Star cap | 28,880 |
+
+These additions are in the GLBs only. Import them directly to edit in Blender. They share Track’s skeleton and use interpolated garment morphs. The fitting room and player apply the same saved shape weights to equipped pieces.
+
+## Personalize your avatar
+
+Open **Change outfit** at a wardrobe or dresser. **Eyes** has three shapes, an eye-tilt slider, custom iris color and a blink preview. **Colors** has skin and hair palettes and individual dye controls for each equipped garment. **Shape** adjusts build, shoulders, chest, waist, hips, face width and chin.
+
+Choosing a preset in **Looks** swaps its clothes. **Use preset hair and colors** applies the rest of its styling. Save a named look to reuse the complete appearance. **Apply** saves the changes and equips the look. Back or Escape lets you discard a draft. Looks are stored independently of your island.
+
 ## Stance and walk
 
 She stands with her feet under her hips and her knees straight. In the walk, her hips roll toward the leg that carries her weight and twist a little with each step, her chest turns back against the hips, and each swinging leg reaches in toward the middle so her steps land close together. Skirts follow the hips and blend smoothly into both thighs, so the hem swings without tearing at the front or back. The pose lives in `wardrobe.js`, and the constants at the top of the walk code set how strong each part is.

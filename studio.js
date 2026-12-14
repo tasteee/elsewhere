@@ -1,6 +1,7 @@
 import {bindPinch} from './gestures.js'
 import {drawIcon} from './icons.js'
 import * as T from 'three/webgpu'
+import {positionWorld,uniform,smoothstep} from 'three/tsl'
 import {height,land} from './landscape.js'
 import {story,drawRun,key,tile,end,connected,lineUp,clearPorts} from './plan.js'
 import {createHouses} from './houses.js'
@@ -38,15 +39,18 @@ export const createStudio = game => {
   const tray = get('houseTray')
   const rail = get('choices')
   const caption = get('guide')
+  const details = get('buildDetails')
+  let choiceTarget = rail
   const ray = new T.Raycaster()
   const pointer = new T.Vector2()
   const plane = new T.Plane(new T.Vector3(0,1,0),0)
-  const saved = []
-  const future = []
   const ids = new Set()
   const grid = new T.GridHelper(44,22,0xfdf6cd,0xf9fff1)
-  grid.material.transparent = true
-  grid.material.opacity = .43
+  const gridOrigin = uniform(new T.Vector2())
+  const gridReveal = uniform(0)
+  const fade = smoothstep(gridReveal.mul(.65),gridReveal.add(.001),positionWorld.xz.sub(gridOrigin).length())
+  grid.material = new T.LineBasicNodeMaterial({vertexColors:true,transparent:true})
+  grid.material.opacityNode = fade.oneMinus().mul(.23)
   grid.material.depthWrite = false
   grid.visible = false
   game.scene.add(grid)
@@ -60,7 +64,11 @@ export const createStudio = game => {
   let tool = 'Walls'
   let page = ''
   let f = 0
-  let preview = false
+  let wallView = 'Cutaway'
+  let showRoof = false
+  let isGridEnabled = true
+  let isRoomTool = false
+  let hasBuiltRoom = plan.rooms.size > 0
   let gesture = null
   let pending = null
   let zoom = 30
@@ -92,18 +100,23 @@ export const createStudio = game => {
     show()
   }
 
+  const getSnapshot = () => JSON.stringify({state,f})
+
   const commit = change => {
-    saved.push(JSON.stringify(state))
-    if (saved.length>60) saved.shift()
-    future.length = 0
+    if (game.history.getIsRestoring()) return
+    const before = getSnapshot()
     change()
+    const after = getSnapshot()
+    if (before === after) return
+    game.history.record({undo:() => restore(before),redo:() => restore(after)})
     sync()
   }
 
-  const restore = (from,to) => {
-    if (!from.length) return
-    to.push(JSON.stringify(state))
-    state = JSON.parse(from.pop())
+  const restore = snapshot => {
+    const saved = JSON.parse(snapshot)
+    state = saved.state
+    f = saved.f
+    game.builder.deselect()
     ids.clear()
     page = ''
     pending = null
@@ -113,7 +126,7 @@ export const createStudio = game => {
   }
 
   const setPage = next => {
-    preview = false
+    showRoof = false
     page = next
     show()
   }
@@ -122,7 +135,7 @@ export const createStudio = game => {
     tool = next
     page = ''
     pending = null
-    preview = false
+    showRoof = false
     ghost.visible = false
     ids.clear()
     houses.highlight(ids)
@@ -130,7 +143,7 @@ export const createStudio = game => {
   }
 
   const select = edges => {
-    preview = false
+    showRoof = false
     tool = 'Select'
     ids.clear()
     for (const edge of edges) ids.add(key(edge))
@@ -149,8 +162,24 @@ export const createStudio = game => {
       glyph.dataset.skin = label
     }
     if (glyph.children.length || color) node.prepend(glyph)
-    rail.append(node)
+    choiceTarget.append(node)
   }
+
+  const setIcon = (id,name,label) => {
+    const control = get(id)
+    const needsIcon = control.dataset.icon !== name
+    if (needsIcon) {
+      control.replaceChildren()
+      drawIcon(control,name)
+      control.dataset.icon = name
+    }
+    control.title = label
+    control.setAttribute('aria-label',label)
+  }
+
+  setIcon('backStep','Undo','Undo')
+  setIcon('forwardStep','Redo','Redo')
+  setIcon('snapOrbit','Orbit','Orbit 45 degrees')
 
   const finish = (property,value,edges) => {
     commit(()=>{
@@ -209,9 +238,17 @@ export const createStudio = game => {
       caption.textContent = 'Whole house · Close walls to form a roof'
       for (const type of ['Gable','Shed','Flat']) {
         choice(type,()=>{
-          preview = true
+          showRoof = true
           finish('roof',type,group)
         },first.roof===type)
+      }
+      return
+    }
+    if (page === 'Floor') {
+      const storeyWalls = group.filter(edge => edge.f === f)
+      const currentFinish = storeyWalls[0]?.floorFinish ?? 'Oak'
+      for (const name of ['Oak','Stone','Clay']) {
+        choice(name,() => finish('floorFinish',name,storeyWalls),currentFinish===name)
       }
       return
     }
@@ -247,10 +284,10 @@ export const createStudio = game => {
     const owners = new Set(edges.map(edge=>plan.owners.get(edge)))
     const oneHouse = owners.size===1
     if (oneHouse) {
+      choice('Floor',()=>setPage('Floor'))
       choice('Roof',()=>setPage('Roof'))
       choice('Base',()=>setPage('Base'))
     }
-    choice('All',()=>select(state.walls))
     choice('Erase',erase)
   }
 
@@ -261,42 +298,75 @@ export const createStudio = game => {
     document.body.classList.toggle('editing',editing)
     tray.hidden = !active
     get('studioBar').hidden = !editing
+    get('editorModes').hidden = !editing
+    get('views').hidden = editing
+    get('snapOrbit').hidden = !editing
     get('build').hidden = editing
-    get('hint').hidden = editing
+    get('done').hidden = !editing
+    get('showGrid').hidden = !editing
     const houseKind = active ? 'solid' : 'ghost'
     const itemKind = active ? 'ghost' : 'solid'
     get('structure').setAttribute('kind',houseKind)
     get('decor').setAttribute('kind',itemKind)
-    get('storey').textContent = f ? '2F' : '1F'
+    const floorIcon = f ? 'Second floor' : 'First floor'
+    setIcon('storey',floorIcon,floorIcon+' · Switch floor')
+    setIcon('wallVisibility',wallView,'Walls · '+wallView)
     get('storey').disabled = !state.walls.some(edge=>edge.f)
-    get('backStep').disabled = !saved.length
-    get('forwardStep').disabled = !future.length
-    get('backStep').hidden = !active
-    get('forwardStep').hidden = !active
     if (!active) return
+    caption.hidden = false
+    const options = get('toolOptions')
+    options.replaceChildren()
+    const showWallOptions = tool === 'Walls'
+    options.hidden = !showWallOptions
+    if (showWallOptions) {
+      const shape = isRoomTool ? 'Room' : 'Single wall'
+      options.append(button(shape,() => {
+        isRoomTool = !isRoomTool
+        pending = null
+        show()
+      }))
+    }
     rail.replaceChildren()
-    rail.scrollLeft = 0
+    details.replaceChildren()
+    choiceTarget = rail
+    for (const name of ['Walls','Openings','Stairs','Surfaces','Select']) {
+      choice(name,()=>changeTool(name),tool===name)
+    }
     const edges = selected()
+    details.hidden = edges.length === 0
+    choiceTarget = details
     if (edges.length && page) return showDetails(edges)
-    if (edges.length) return showSelection(edges)
+    if (edges.length && tool === 'Select') return showSelection(edges)
+    if (edges.length && tool === 'Openings') {
+      const run = getRun(edges)
+      caption.textContent = 'Choose an opening'
+      if (run.length && run.length <= 4) choice('Doors',() => setPage('Doors'))
+      if (run.length && run.length <= 2) choice('Windows',() => setPage('Windows'))
+      choice('Clear',() => {ids.clear(); houses.highlight(ids); show()})
+      return
+    }
+    if (edges.length && tool === 'Surfaces') {
+      caption.textContent = 'Choose a surface'
+      choice('Outside',() => setPage('Outside'))
+      choice('Inside',() => setPage('Inside'))
+      choice('Floor',() => setPage('Floor'))
+      choice('Clear',() => {ids.clear(); houses.highlight(ids); show()})
+      return
+    }
     const hints = {
       Walls:'Drag a wall · Join the ends to make a room',
+      Openings:'Select wall sections for a door or window',
+      Surfaces:'Select a wall to change its finishes or the room floor',
       Select:'Tap a wall or scenery · Hold a wall for its building',
-      Pan:'Drag to move the plan',
-      Orbit:'Drag to turn or tilt the camera',
       Stairs:'Drag across 3 clear tiles toward the landing'
     }
+    caption.hidden = showWallOptions && hasBuiltRoom
     caption.textContent = hints[tool]
-    for (const name of ['Walls','Select','Pan','Orbit','Stairs']) choice(name,()=>changeTool(name),tool===name)
-    choice('Preview',()=>{
-      preview = !preview
-      tool = 'Orbit'
-      show()
-    },preview)
-    if (state.walls.length) choice('All',()=>select(state.walls))
   }
 
   const setMode = next => {
+    if (game.history.getIsRestoring() || mode === next) return
+    cancel()
     game.cancelOrbit()
     const entering = mode==='play'
     if (entering) {
@@ -307,9 +377,9 @@ export const createStudio = game => {
       const cell = houses.locate(game.avatar.position)
       f = cell?.f || 0
       game.orbit.yaw = 0
-      game.orbit.pitch = 1.14
+      game.orbit.pitch = Math.PI/4
+      gridReveal.value = 0
     }
-    if (mode===next) return
     if (mode==='furnish') game.builder.toggle()
     mode = next
     if (next==='furnish') game.builder.toggle()
@@ -342,6 +412,18 @@ export const createStudio = game => {
     return {x,z,point}
   }
 
+  const getWallRun = (from,to) => {
+    if (!isRoomTool) return drawRun(from,to,f)
+    const hasArea = from.x !== to.x && from.z !== to.z
+    if (!hasArea) return []
+    const cornerA = {x:to.x,z:from.z}
+    const cornerB = {x:from.x,z:to.z}
+    return [
+      ...drawRun(from,cornerA,f),...drawRun(cornerA,to,f),
+      ...drawRun(to,cornerB,f),...drawRun(cornerB,from,f)
+    ]
+  }
+
   const addRun = run => {
     const fresh = run.filter(edge=>!state.walls.some(old=>key(edge)===key(old)))
     if (!fresh.length) return
@@ -369,6 +451,8 @@ export const createStudio = game => {
         edge.lift = existing?.lift || 0
       }
     })
+    hasBuiltRoom ||= plan.rooms.size > 0
+    caption.hidden = hasBuiltRoom
     caption.textContent = run.length*2+' m · '+plan.rooms.size*4+' m² enclosed'
     pending = null
   }
@@ -427,15 +511,23 @@ export const createStudio = game => {
     game.toast('Upstairs · Edit this floor independently')
   }
 
-  const chooseWall = (event,all) => {
+  const getWallId = event => {
     setRay(event)
-    const id = houses.pick(ray,f)
+    return houses.pick(ray,f)
+  }
+
+  const chooseWall = (event,all) => {
+    const id = getWallId(event)
     if (!id) {
       const record = game.builder.pickObject(event)
-      if (record) return inspect(record)
-      return select([])
+      if (record && tool === 'Select') return inspect(record)
+      ids.clear()
+      houses.highlight(ids)
+      show()
+      return
     }
     const edge = state.walls.find(wall=>key(wall)===id)
+    if (!edge) return
     if (all) return select(connected(state.walls,edge))
     const already = ids.has(id)
     ids.add(id)
@@ -444,51 +536,78 @@ export const createStudio = game => {
     show()
   }
 
+  const getCameraDrag = event => {
+    const isPan = event.button === 1 || event.button === 2 && event.shiftKey
+    if (isPan) return 'pan'
+    if (event.button === 2) return 'orbit'
+    if (mode === 'furnish' || tool === 'Select') return 'pan'
+    return 'tool'
+  }
+
   const begin = event => {
-    if (mode!=='build' || tool==='Orbit') return
+    if (mode === 'play' || game.isPaused?.() || game.history.getIsRestoring()) return
+    const cameraDrag = getCameraDrag(event)
+    const isFurnitureTap = mode === 'furnish' && event.button === 0
+    if (isFurnitureTap && game.builder.pickObject(event)) return
+    event.preventDefault()
     event.stopImmediatePropagation()
     if (gesture) return
     const from = pointAt(event)
     if (!from) return
+    const openingId = tool === 'Openings' ? getWallId(event) : null
     canvas.setPointerCapture(event.pointerId)
-    gesture = {from,origin:center.clone(),id:event.pointerId,x:event.clientX,y:event.clientY}
-    if (tool==='Select') {
-      gesture.timer = setTimeout(()=>{
-        gesture.held = true
-        chooseWall(event,true)
-      },480)
+    gesture = {
+      from,origin:center.clone(),id:event.pointerId,x:event.clientX,y:event.clientY,
+      cameraDrag,openingId,button:event.button,yaw:game.orbit.yaw,pitch:game.orbit.pitch
     }
+    const canHold = mode === 'build' && tool === 'Select' && event.button === 0
+    if (!canHold) return
+    gesture.timer = setTimeout(()=>{
+      gesture.held = true
+      chooseWall(event,true)
+    },480)
+  }
+
+  const pan = (session,event) => {
+    const unit = zoom*.788/innerHeight
+    const dx = (session.x-event.clientX)*unit
+    const dz = (session.y-event.clientY)*unit/Math.sin(session.pitch)
+    center.x = T.MathUtils.clamp(session.origin.x+dx*Math.cos(session.yaw)+dz*Math.sin(session.yaw),-140,140)
+    center.z = T.MathUtils.clamp(session.origin.z-dx*Math.sin(session.yaw)+dz*Math.cos(session.yaw),-140,140)
+  }
+
+  const orbitDrag = (session,event) => {
+    game.orbit.yaw = session.yaw+(session.x-event.clientX)*5/innerWidth
+    game.orbit.pitch = T.MathUtils.clamp(session.pitch+(event.clientY-session.y)*1.4/innerHeight,.52,1.32)
   }
 
   const move = event => {
     if (gesture?.id!==event.pointerId) return
     event.stopImmediatePropagation()
-    const to = pointAt(event)
-    if (!to) return
     const distance = Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y)
-    if (distance<6) return
+    if (distance<6 && !gesture.moved) return
     clearTimeout(gesture.timer)
     gesture.moved = true
+    if (gesture.cameraDrag === 'pan') return pan(gesture,event)
+    if (gesture.cameraDrag === 'orbit') return orbitDrag(gesture,event)
+    const to = pointAt(event)
+    if (!to) return
     const start = gesture.from
-    if (tool==='Pan') {
-      const unit = zoom*.788/innerHeight
-      const dx = (gesture.x-event.clientX)*unit
-      const dz = (gesture.y-event.clientY)*unit/Math.sin(game.orbit.pitch)
-      const yaw = game.orbit.yaw
-      center.x = gesture.origin.x+dx*Math.cos(yaw)+dz*Math.sin(yaw)
-      center.z = gesture.origin.z-dx*Math.sin(yaw)+dz*Math.cos(yaw)
-      return
-    }
     if (tool==='Stairs') return previewStairs(start,to)
     if (tool!=='Walls') return
-    const run = drawRun(pending || start,to,f)
+    const from = pending || start
+    const run = getWallRun(from,to)
     ghost.visible = run.length>0
     if (!ghost.visible) return
+    if (isRoomTool) {
+      ghost.position.set(from.x+to.x,grid.position.y+.02,from.z+to.z)
+      ghost.scale.set(Math.max(.18,2*Math.abs(to.x-from.x)),.035,Math.max(.18,2*Math.abs(to.z-from.z)))
+      return
+    }
     const a = run[0]
     const b = end(run.at(-1))
     ghost.position.set(a.x+b.x,grid.position.y+.16,a.z+b.z)
     ghost.scale.set(Math.max(.18,2*(b.x-a.x)),.30,Math.max(.18,2*(b.z-a.z)))
-    caption.textContent = run.length+' sections · '+run.length*2+' m'
   }
 
   const cancel = () => {
@@ -497,14 +616,39 @@ export const createStudio = game => {
     gesture = null
   }
 
+  const selectOpeningRun = (openingId,event) => {
+    const lastId = getWallId(event)
+    const first = state.walls.find(edge => key(edge) === openingId)
+    const last = state.walls.find(edge => key(edge) === lastId)
+    if (!first || !last) return
+    const axis = first.v ? 'z' : 'x'
+    const fixed = first.v ? 'x' : 'z'
+    const isSameRun = first.v === last.v && first.f === last.f && first[fixed] === last[fixed]
+    if (!isSameRun) return
+    const low = Math.min(first[axis],last[axis])
+    const high = Math.max(first[axis],last[axis])
+    const run = state.walls.filter(edge => edge.v === first.v && edge.f === first.f &&
+      edge[fixed] === first[fixed] && edge[axis] >= low && edge[axis] <= high)
+    if (run.length !== high-low+1 || run.length > 4) return
+    ids.clear()
+    for (const edge of run) ids.add(key(edge))
+    houses.highlight(ids)
+    show()
+  }
+
   const release = event => {
     if (gesture?.id!==event.pointerId) return
     event.stopImmediatePropagation()
     const session = gesture
     cancel()
     const to = pointAt(event)
-    if (!to || session.held) return
-    if (tool==='Select') return chooseWall(event,false)
+    if (!to || session.held || session.button !== 0) return
+    if (mode === 'furnish' && !session.moved) return game.builder.tap(event)
+    if (mode === 'furnish') return
+    if (tool === 'Openings' && session.moved) return selectOpeningRun(session.openingId,event)
+    const isSelecting = ['Select','Openings','Surfaces'].includes(tool)
+    if (isSelecting && !session.moved) return chooseWall(event,false)
+    if (isSelecting) return
     if (tool==='Stairs') {
       const x = Math.floor(session.from.point.x/2)
       const z = Math.floor(session.from.point.z/2)
@@ -514,7 +658,7 @@ export const createStudio = game => {
     }
     if (tool!=='Walls') return
     const start = pending || session.from
-    const run = drawRun(start,to,f)
+    const run = getWallRun(start,to)
     if (!run.length) {
       pending = pending ? null : start
       caption.textContent = pending ? 'Tap the other end' : 'Drag to draw a wall'
@@ -527,6 +671,7 @@ export const createStudio = game => {
   const cancelSingleTouch = () => {
     cancel()
     game.cancelOrbit()
+    game.cancelPad()
     game.builder.cancelGesture()
   }
 
@@ -544,10 +689,16 @@ export const createStudio = game => {
     return offset
   }
 
+  const getZoomPitch = distance => T.MathUtils.clamp(Math.PI/4+(distance-30)*.004,.62,1.14)
+
   const startPinch = start => {
+    if (game.isPaused?.()) return null
     const isPlaying = mode==='play'
     if (isPlaying) return game.startZoom(start)
     const rotation = game.camera.quaternion.clone()
+    const angles = new T.Euler(0,0,0,'YXZ')
+    const yaw = game.orbit.yaw
+    const pitch = game.orbit.pitch
     const initial = zoom
     const offset = getOffset(start,rotation)
     const anchor = center.clone().addScaledVector(offset,initial)
@@ -555,6 +706,13 @@ export const createStudio = game => {
     return pair => {
       const requested = initial*start.span/pair.span
       zoom = T.MathUtils.clamp(requested,10,85)
+      const twist = pair.angle-start.angle
+      const angle = Math.atan2(Math.sin(twist),Math.cos(twist))
+      game.orbit.yaw = yaw-angle
+      const pitchShift = getZoomPitch(zoom)-getZoomPitch(initial)
+      game.orbit.pitch = T.MathUtils.clamp(pitch+pitchShift,.52,1.32)
+      angles.set(-game.orbit.pitch,game.orbit.yaw,0,'YXZ')
+      rotation.setFromEuler(angles)
       const next = getOffset(pair,rotation)
       center.copy(anchor).addScaledVector(next,-zoom)
       center.x = T.MathUtils.clamp(center.x,-140,140)
@@ -562,11 +720,13 @@ export const createStudio = game => {
     }
   }
 
+  game.history.setBeforeRestore(cancelSingleTouch)
   bindPinch({canvas,cancel:cancelSingleTouch,start:startPinch,finish:game.endZoom})
 
   canvas.addEventListener('wheel',event=>{
-    if (mode==='play') return
+    if (mode==='play' || game.isPaused?.()) return
     zoom = T.MathUtils.clamp(zoom+event.deltaY*.025,10,85)
+    game.orbit.pitch = getZoomPitch(zoom)
     event.preventDefault()
   },{passive:false})
   canvas.addEventListener('pointerdown',begin,true)
@@ -578,12 +738,29 @@ export const createStudio = game => {
   get('structure').onclick = ()=>setMode('build')
   get('decor').onclick = ()=>setMode('furnish')
   get('done').onclick = ()=>setMode('play')
-  get('backStep').onclick = ()=>restore(saved,future)
-  get('forwardStep').onclick = ()=>restore(future,saved)
+  const orbitStep = direction => {game.orbit.yaw += direction*Math.PI/4}
+  get('snapOrbit').onclick = () => orbitStep(1)
+  canvas.addEventListener('contextmenu',event => {
+    if (mode === 'play') return
+    event.preventDefault()
+  })
+  get('showGrid').onclick = () => {
+    isGridEnabled = !isGridEnabled
+    get('showGrid').setAttribute('aria-pressed',String(isGridEnabled))
+    game.builder.setGridEnabled(isGridEnabled)
+  }
+  get('wallVisibility').onclick = () => {
+    const states = ['Cutaway','Full','Down']
+    const index = states.indexOf(wallView)
+    wallView = states[(index+1)%states.length]
+    showRoof = false
+    show()
+  }
   get('storey').onclick = ()=>{
+    cancelSingleTouch()
     game.builder.deselect()
     f = 1-f
-    changeTool('Select')
+    changeTool(tool)
   }
 
   const aim = focus => {
@@ -593,12 +770,15 @@ export const createStudio = game => {
     siteY = base ?? height(center.x,center.z)
     if (nearest) siteY = nearest.base+nearest.lift
     grid.position.set(Math.round(center.x/2)*2,siteY+story*f+.15,Math.round(center.z/2)*2)
-    focus.set(center.x,grid.position.y,center.z+1.4)
+    focus.set(center.x,grid.position.y,center.z)
+    gridOrigin.value.set(center.x,center.z)
   }
 
   const update = (dt,isOverview=false) => {
-    grid.visible = mode==='build' && !preview
-    houses.update(dt,mode,f,preview,center,isOverview)
+    grid.visible = mode==='build' && isGridEnabled && !showRoof && !game.isPaused?.()
+    const reveal = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : dt/.38
+    gridReveal.value = Math.min(19,gridReveal.value+reveal*19)
+    houses.update(dt,mode,f,showRoof,center,isOverview,wallView)
   }
 
   const groundAt = (x,z) => {
@@ -622,5 +802,5 @@ export const createStudio = game => {
   const level = ()=>f
   const isEditing = ()=>mode!=='play'
   const distance = () => zoom
-  return {inspect,distance,houses,aim,update,groundAt,level,exit,isEditing}
+  return {inspect,distance,houses,aim,update,groundAt,level,exit,isEditing,orbitStep,cancel:cancelSingleTouch}
 }

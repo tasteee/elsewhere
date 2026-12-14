@@ -133,9 +133,9 @@ Follow the [avatar and wardrobe implementation plan](docs/avatar-wardrobe.md) in
 - [x] **Wardrobe preview.** Walk up to a placed dresser or wardrobe and tap it to open a full-screen fitting room. Drag to turn the model and use the back button to return to play.
 - [x] **A · Player replacement.** Mount Track under the waist pivot. Preserve the current controller, fallback player, map marker and camera. Animate idle, walking, Jump, Flip and Boost.
 - [x] **B · Wardrobe (mixing).** Mix tops, bottoms, footwear, optional gloves, fringes and hairstyles on one skeleton. The fitted base stays. Accessory anchors remain open.
-- [ ] **C · Appearance.** Skin, hair, eye and per-material clothing colors are done. Eye silhouettes, tilt and blinking remain.
-- [ ] **D · Fitting room.** Rotate the preview, inspect details, undo edits and save named looks independently of island data. Recover gracefully from missing pieces.
-- [ ] **E · Proportions.** Fit clothing, hair and facial features to body and head sliders. Keep every combination available without sex or gender categories.
+- [x] **C · Appearance.** Customize skin, hair and iris colors, choose an eye shape and adjust tilt. The player and preview blink. Dye individual garment materials.
+- [x] **D · Fitting room.** Turn and zoom the preview, undo edits, apply or discard changes and save named looks independently of island data. Recover from missing pieces with the Track outfit.
+- [x] **E · Proportions.** Use the existing fitted morphs for body and face sliders across equipped pieces. All styles remain available to every body. Endpoint checks during movement are tracked in the release pass.
 - [ ] **F · Release and visits.** Measure phone performance and check motion, lighting and reloads. Carry the same profile into Phase 5 visits.
 
 **Ready when** a player can save a mixed look, restart and complete the same movement route without a change in collision or camera height. Verify cross-island continuity when visits ship.

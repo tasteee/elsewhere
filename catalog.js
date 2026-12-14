@@ -120,3 +120,43 @@ export const createFilters = refresh => {
   }
   return {configure,find}
 }
+
+const finishColors = {
+  red:'#cb5244',blue:'#3c74b2','sky blue':'#77b9da',yellow:'#e9bc45',
+  burgundy:'#782b45',cream:'#eddfbb',white:'#f4f1e6',black:'#313139',
+  green:'#628a61','forest green':'#355c45',orange:'#db8046',pink:'#ea91ac',
+  purple:'#8466ab',brown:'#87644d',grey:'#8c929c',gray:'#8c929c',
+  silver:'#aeb5be',gold:'#d1aa56',teal:'#499391',navy:'#344870',
+  tan:'#c4a078',beige:'#dbc4a0',ivory:'#f0e5c9',mint:'#8fbdac',
+  lavender:'#b5a0ca',coral:'#df8f76'
+}
+
+const getFinish = asset => {
+  const match = asset.name.match(/^(.+?)\s+(?:—|–|-)\s+(.+)$/)
+  if (!match) return null
+  const color = finishColors[match[2].toLowerCase()]
+  if (!color) return null
+  const folder = asset.model?.split('/').slice(0,-1).join('/')
+  const key = [asset.category,asset.collection,folder,match[1].toLowerCase()].join('/')
+  return {key,name:match[1],label:match[2],color,asset}
+}
+
+export const groupColorways = assets => {
+  const groups = new Map()
+  const byAsset = new Map()
+  for (const asset of assets) {
+    const finish = getFinish(asset)
+    if (!finish) continue
+    let group = groups.get(finish.key)
+    if (!group) {
+      group = {name:finish.name,finishes:[]}
+      groups.set(finish.key,group)
+    }
+    group.finishes.push(finish)
+    byAsset.set(asset.id,group)
+  }
+  for (const [id,group] of byAsset) {
+    if (group.finishes.length < 2) byAsset.delete(id)
+  }
+  return byAsset
+}

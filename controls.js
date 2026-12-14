@@ -1,43 +1,78 @@
 export const stick = {x:0,z:0}
 export const orbit = {yaw:-.78,pitch:.78}
 
-export const bindPad = pad => {
+export const bindPad = (pad,surface,isEnabled,onTap) => {
   const thumb = pad.querySelector('span')
   let active = null
+  let startX = 0
+  let startY = 0
+  let hasMoved = false
 
   const move = event => {
     const isActive = event.pointerId === active
     if (!isActive) return
-    const rect = pad.getBoundingClientRect()
-    const x = event.clientX - rect.left - rect.width/2
-    const z = event.clientY - rect.top - rect.height/2
+    const width = pad.offsetWidth
+    const x = event.clientX-startX
+    const z = event.clientY-startY
     const length = Math.hypot(x,z)
-    const radius = Math.max(length,rect.width*.28)
+    const radius = Math.max(length,width*.28)
     const isCentered = length < 5
+    if (!isCentered) hasMoved = true
     stick.x = isCentered ? 0 : x/radius
     stick.z = isCentered ? 0 : z/radius
-    const left = stick.x*rect.width*.25
-    const top = stick.z*rect.width*.25
+    const left = stick.x*width*.25
+    const top = stick.z*width*.25
     thumb.style.transform = `translate(${left}px,${top}px)`
   }
 
   const reset = () => {
+    const pointer = active
     active = null
+    const hasCapture = pointer !== null && surface.hasPointerCapture(pointer)
+    if (hasCapture) surface.releasePointerCapture(pointer)
     stick.x = 0
     stick.z = 0
     thumb.style.transform = ''
+    pad.classList.remove('isActive')
   }
 
-  pad.onpointerdown = event => {
-    const isBusy = active !== null
-    if (isBusy) return
+  const begin = event => {
+    const isTouch = event.pointerType === 'touch'
+    const isInZone = event.clientX < innerWidth/2 && event.clientY > innerHeight/2
+    if (!isTouch || !isInZone || active !== null || !isEnabled()) return
     active = event.pointerId
-    pad.setPointerCapture(active)
-    move(event)
+    hasMoved = false
+    startX = event.clientX
+    startY = event.clientY
+    pad.style.left = startX+'px'
+    pad.style.top = startY+'px'
+    pad.classList.add('isActive')
+    surface.setPointerCapture(active)
+    event.stopImmediatePropagation()
   }
-  pad.onpointermove = move
-  pad.onlostpointercapture = reset
+
+  const track = event => {
+    if (event.pointerId !== active) return
+    move(event)
+    event.stopImmediatePropagation()
+  }
+
+  const finish = event => {
+    if (event.pointerId !== active) return
+    const isTap = !hasMoved && event.type === 'pointerup' && isEnabled()
+    reset()
+    if (isTap) onTap(event)
+    event.stopImmediatePropagation()
+  }
+
+  surface.addEventListener('pointerdown',begin,true)
+  surface.addEventListener('pointermove',track,true)
+  surface.addEventListener('pointerup',finish,true)
+  surface.addEventListener('pointercancel',finish,true)
+  surface.addEventListener('lostpointercapture',finish,true)
   window.addEventListener('blur',reset)
+  return {reset}
+
 }
 
 // Only sustained motion across the tilt can start a turn.
@@ -100,7 +135,7 @@ const getTurnPixels = (drag, event) => {
   return drag.turn
 }
 
-export const bindOrbit = (surface, hover, tap, isEditing) => {
+export const bindOrbit = (surface, hover, tap, isEditing, onDrag, canOrbit) => {
   let start = null
   let target = null
 
@@ -119,7 +154,7 @@ export const bindOrbit = (surface, hover, tap, isEditing) => {
   }
 
   surface.onpointerdown = event => {
-    if (start) return
+    if (start || event.button !== 0 || canOrbit?.() === false) return
     target = null
     event.currentTarget.setPointerCapture(event.pointerId)
 
@@ -149,6 +184,7 @@ export const bindOrbit = (surface, hover, tap, isEditing) => {
     const dy = event.clientY-start.y
     const isTap = !start.isDrag && Math.hypot(dx,dy)<7
     if (isTap) return
+    if (!start.isDrag) onDrag?.()
     start.isDrag = true
     const pixels = getTurnPixels(start, event)
     const yaw = start.yaw-pixels*5/innerWidth

@@ -13,7 +13,7 @@ const soft = /bush|shrub|hydrangea|rose|boxwood|hedge|lavender|azalea|tuft|flowe
 const wood = /tree|maple|birch|palm|magnolia|cherry|dogwood|apple|oak|spruce|willow|pine|aspen|elm|cedar|sycamore|cypress|figs|banyan/
 const structural = /\b(wall|house|cottage|fence|floor|car|truck|van|gate|building|shed|cabin|bench|sofa|rock)\b/
 
-const getLocalBox = object => {
+export const getLocalBox = object => {
   const box = new T.Box3()
   const matrix = new T.Matrix4()
   object.updateMatrixWorld(true)
@@ -238,5 +238,13 @@ export const createMotion = position => {
     return pose
   }
 
-  return {refresh,advance,jump,getPose}
+  const canStandAt = (x,z,y) => {
+    const floor = getFloor(x,z,y+.16)
+    const isTooLow = floor < y-.42
+    return !isTooLow && !blocked(x,z,Math.max(floor,y))
+  }
+
+  const isOnGround = () => grounded
+
+  return {refresh,advance,jump,getPose,canStandAt,isOnGround}
 }

@@ -2,12 +2,25 @@ import * as T from 'three/webgpu'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js'
 import {atan,float,fract,length,mix,positionGeometry,smoothstep,step,uniform,vec2,vec4} from 'three/tsl'
+import {createShapePlayer} from './shapes.js'
 
-export const slotNames = ['top','bottom','feet','hands','accessory','fringe','hair']
-export const clothingSlots = ['top','bottom','feet','hands','accessory']
+export const clothingSlots = ['dress','top','bottom','feet','hosiery','hands','hat','accessory']
+export const slotNames = [...clothingSlots,'fringe','hair']
+export const optionalSlots = ['dress','hosiery','hands','hat','accessory']
 
-// These slots can be left empty. Every other slot always shows a piece.
-export const optionalSlots = ['hands','accessory']
+// Keep the last separates so removing a dress restores them.
+export const getWornSlots = slots => {
+  const worn = {...slots}
+  if (slots.dress) {
+    worn.top = null
+    worn.bottom = null
+  }
+  const hasHighBun = slots.hair === 'Hair_Bun'
+  const hasBeret = slots.hat === 'Hat_Bat_Beret'
+  const needsLowBun = hasHighBun && hasBeret
+  if (needsLowBun) worn.hair = 'Hair_Low_Bun'
+  return worn
+}
 
 // Underwear is part of the body, not a slot. Its pattern and two
 // colors are chosen once and kept through every look.
@@ -157,6 +170,8 @@ const getBone = (root,names) => {
 const findBones = root => ({
   hips:getBone(root,['Hips']),
   spine:getBone(root,['Spine']),
+  head:getBone(root,['Head']),
+  neck:getBone(root,['Neck']),
   armLeft:getBone(root,['UpperArm.L','UpperArmL']),
   armRight:getBone(root,['UpperArm.R','UpperArmR']),
   thighLeft:getBone(root,['Thigh.L','ThighL']),
@@ -196,6 +211,7 @@ const toHex = color => `#${color.getHexString()}`
 export const createAvatar = (catalog,baseScene) => {
   const itemIndex = buildItemIndex(catalog)
   const root = cloneSkinned(baseScene)
+  const shapePlayer = createShapePlayer(root)
   const body = root.getObjectByName('Avatar')
   const coreNames = new Set(catalog.core)
   const skeleton = readRig(root)
@@ -384,11 +400,12 @@ export const createAvatar = (catalog,baseScene) => {
   // request makes this one quit before anything is shown.
   const setLook = async profile => {
     const ticket = ++revision
-    const changed = getChangedSlots(profile.slots)
+    const worn = getWornSlots(profile.slots)
+    const changed = getChangedSlots(worn)
     const staged = new Map()
     try {
       for (const slot of changed) {
-        const itemId = profile.slots[slot]
+        const itemId = worn[slot]
         if (!itemId) continue
         staged.set(slot,await prepareItem(slot,itemId))
       }
@@ -408,7 +425,7 @@ export const createAvatar = (catalog,baseScene) => {
       body.add(node)
       slotNodes.set(slot,node)
     }
-    currentDyes = profile.dyes
+    shapePlayer.setShapes(profile.shapes ?? {})
     setColors(profile.colors)
     setDyes(profile.dyes)
     setUnderwear(profile.underwear ?? defaultUnderwear)
@@ -504,13 +521,20 @@ export const createAvatar = (catalog,baseScene) => {
   }
 
   let stance = 'stand'
+  let stanceAge = .26
+  const poseBones = foundBones.filter(bone => bone !== bones.head && bone !== bones.neck)
+  const poseFrom = poseBones.map(bone => bone.quaternion.clone())
+  const gazeTurn = new T.Quaternion()
+  const gazeAngles = new T.Euler(0,0,0,'YXZ')
 
-  const setStance = value => { stance = value }
+  const setStance = value => {
+    if (stance === value) return
+    stance = value
+    stanceAge = 0
+    poseBones.forEach((bone,index) => poseFrom[index].copy(bone.quaternion))
+  }
 
-  // Stride swings the limbs. Tuck folds the knees mid jump.
-  const pose = (stride = 0,tuck = 0) => {
-    if (stance === 'sit') return poseSitting()
-    if (stance === 'lie') return poseLying()
+  const poseStanding = (stride,tuck) => {
     const spread = 1-tuck
     const legStride = stride*spread
     const swayTarget = getSwayTarget(stride)*spread
@@ -522,11 +546,40 @@ export const createAvatar = (catalog,baseScene) => {
     swingLeg(bones.thighRight,bones.shinRight,-1,legStride,tuck,sway)
   }
 
+  const pose = (stride = 0,tuck = 0,dt = 0) => {
+    shapePlayer.updateBlink(dt)
+    if (stance === 'stand') poseStanding(stride,tuck)
+    if (stance === 'sit') poseSitting()
+    if (stance === 'lie') poseLying()
+    stanceAge += dt
+    const progress = Math.min(1,stanceAge/.26)
+    if (progress === 1) return
+    const share = progress*progress*(3-2*progress)
+    poseBones.forEach((bone,index) => bone.quaternion.slerp(poseFrom[index],1-share))
+  }
+
+  const turnGazeBone = (bone,yaw,pitch) => {
+    if (!bone) return
+    gazeAngles.set(pitch,yaw,0,'YXZ')
+    gazeTurn.setFromEuler(gazeAngles)
+    bone.quaternion.copy(restRotations.get(bone)).premultiply(gazeTurn)
+  }
+
+  const setGaze = (yaw,pitch) => {
+    const neckShare = bones.neck ? .35 : 0
+    turnGazeBone(bones.neck,yaw*neckShare,pitch*neckShare)
+    turnGazeBone(bones.head,yaw*(1-neckShare),pitch*(1-neckShare))
+  }
+
   const dispose = () => {
     for (const slot of slotNames) removeSlot(slot)
     for (const mesh of getMeshes()) mesh.material.dispose()
   }
 
   pose(0,0)
-  return {root,setLook,setColors,setDyes,setUnderwear,getRoles,pose,setStance,dispose,getItemIndex:() => itemIndex}
+  return {
+    root,setLook,setColors,setDyes,setUnderwear,getRoles,pose,setStance,setGaze,dispose,
+    setShapes:shapePlayer.setShapes,blinkNow:shapePlayer.blinkNow,
+    getItemIndex:() => itemIndex
+  }
 }

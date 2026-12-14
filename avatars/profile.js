@@ -1,11 +1,13 @@
 import {buildItemIndex,clothingSlots,defaultUnderwear,optionalSlots,slotNames,underwearPatterns} from './wardrobe.js'
+import {cleanShapes} from './shapes.js'
 
 const storageKey = 'elsewhere-avatar-v1'
 const hexPattern = /^#[0-9a-f]{6}$/i
 const namePattern = /^[A-Za-z0-9_]{1,40}$/
 const colorKeys = ['skin','hair','iris']
-const maxDyedItems = 8
-const maxDyedRoles = 12
+const maxDyedRoles = 32
+export const maxSavedLooks = 12
+export const maxLookNameLength = 32
 
 export const createProfileFromPreset = (catalog,preset) => ({
   version:1,
@@ -81,7 +83,7 @@ const cleanDyes = (rawDyes,itemIndex) => {
     const rawItems = rawDyes?.[slot]
     if (!rawItems || typeof rawItems !== 'object') continue
     const items = {}
-    const entries = Object.entries(rawItems).slice(0,maxDyedItems)
+    const entries = Object.entries(rawItems)
     for (const [itemId,rawRoles] of entries) {
       const isKnown = itemIndex[slot].some(item => item.id === itemId)
       if (isKnown) items[itemId] = cleanRoles(rawRoles)
@@ -112,12 +114,37 @@ export const readProfile = catalog => {
   const isCurrent = stored.version === 1 && stored.active
   if (!isCurrent) return fallback
   const itemIndex = buildItemIndex(catalog)
-  const active = stored.active
-  fallback.active.slots = cleanSlots(active.slots,fallback.active.slots,itemIndex)
-  fallback.active.colors = cleanColors(active.colors,fallback.active.colors)
-  fallback.active.dyes = cleanDyes(active.dyes,itemIndex)
-  fallback.active.underwear = cleanUnderwear(active.underwear)
+  const defaults = fallback.active
+  fallback.active = cleanAppearance(stored.active,defaults,itemIndex)
+  fallback.looks = cleanLooks(stored.looks,defaults,itemIndex)
   return fallback
+}
+
+const cleanAppearance = (raw,defaults,itemIndex) => ({
+  slots:cleanSlots(raw.slots,defaults.slots,itemIndex),
+  colors:cleanColors(raw.colors,defaults.colors),
+  dyes:cleanDyes(raw.dyes,itemIndex),
+  shapes:cleanShapes(raw.shapes),
+  underwear:cleanUnderwear(raw.underwear)
+})
+
+const cleanLooks = (rawLooks,defaults,itemIndex) => {
+  const isList = Array.isArray(rawLooks)
+  if (!isList) return []
+  const looks = []
+  const ids = new Set()
+  for (const raw of rawLooks) {
+    const name = typeof raw?.name === 'string' ? raw.name.trim().slice(0,maxLookNameLength) : ''
+    const isValid = name && typeof raw.id === 'string' && raw.id.length <= 64 && !ids.has(raw.id)
+    const hasAppearance = raw?.appearance && typeof raw.appearance === 'object'
+    if (!isValid || !hasAppearance) continue
+    const appearance = cleanAppearance(raw.appearance,defaults,itemIndex)
+    looks.push({id:raw.id,name,appearance})
+    ids.add(raw.id)
+    const isFull = looks.length === maxSavedLooks
+    if (isFull) break
+  }
+  return looks
 }
 
 export const writeProfile = profile => {

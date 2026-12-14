@@ -29,9 +29,7 @@ export const createHouses = game => {
   const windows = []
   const steps = []
   const world = game.world
-  const action = document.getElementById('operate')
   let plan = analyze([])
-  let nearest = null
   let inside = null
   let lastMask = ''
   let selected = new Set()
@@ -166,7 +164,6 @@ export const createHouses = game => {
     plan = analyze(state.walls)
     for (const object of game.objects.values()) anchorObject(object)
     lastMask = ''
-    nearest = null
     for (const edge of state.walls) addWall(edge)
     const holes = new Set()
     for (const stair of state.stairs) {
@@ -182,7 +179,8 @@ export const createHouses = game => {
     for (const [id,cell] of plan.rooms) {
       const group = plan.groups[cell.owner]
       const hole = holes.has(id)
-      const mesh = makeFloor(cell,group[0],hole)
+      const config = group.find(edge => edge.f === cell.f) ?? group[0]
+      const mesh = makeFloor(cell,config,hole)
       add(mesh,cell.owner,cell.f)
       if (!hole) {
         floors.push(mesh)
@@ -254,7 +252,7 @@ export const createHouses = game => {
     return entries.some(item => item.port.id === wall.port.id && item.open)
   }
 
-  const isLightBlocked = (from,to) => {
+  const isLightBlocked = (from,to,blocksWindows = false) => {
     for (const wall of lightWalls) {
       const start = from[wall.axis]-wall.position
       const finish = to[wall.axis]-wall.position
@@ -266,7 +264,7 @@ export const createHouses = game => {
       if (y < wall.bottom || y > wall.top) continue
       const window = wall.port?.kind === 'window'
       const isPane = window && y > wall.bottom+.83 && y < wall.bottom+2.75
-      if (isPane) continue
+      if (isPane && !blocksWindows) continue
       const isDoor = isLightOpening(wall) && y < wall.bottom+2.7
       if (isDoor) continue
       return true
@@ -280,24 +278,15 @@ export const createHouses = game => {
     return room?.y
   }
 
-  const operate = () => {
-    if (!nearest) return
-    const feet = game.avatar.position
-    const isInDoorway = nearest.open && nearest.block.touches(feet.x,feet.z)
-    if (isInDoorway) return game.toast('Step clear to close')
-    nearest.open = !nearest.open
-  }
-  action.onclick = operate
-
   // Doors can be tapped directly. The nearest hit wins.
   const pickDoor = raycaster => {
-    const leaves = entries.flatMap(entry => entry.leaves)
+    const leaves = entries.flatMap(entry => entry.leaves.length ? entry.leaves : [entry.mesh])
     const visible = leaves.filter(leaf => leaf.visible)
     const hit = raycaster.intersectObjects(visible,false)[0]
     if (!hit) return null
-    const entry = entries.find(item => item.leaves.includes(hit.object))
+    const entry = entries.find(item => item.mesh === hit.object || item.leaves.includes(hit.object))
     if (!entry) return null
-    return {entry,distance:hit.distance}
+    return {entry,distance:hit.distance,point:hit.point}
   }
 
   const toggleDoor = entry => {
@@ -307,7 +296,7 @@ export const createHouses = game => {
     entry.open = !entry.open
   }
 
-  const update = (dt,mode,f,preview,center,isOverview=false) => {
+  const update = (dt,mode,f,preview,center,isOverview=false,wallView='Cutaway') => {
     const player = game.avatar.position
     const playing = mode==='play'
     inside = playing && !isOverview ? locate(player) : null
@@ -338,13 +327,10 @@ export const createHouses = game => {
       for (const mesh of root.children) mesh.visible = isVisibleOnFloor(mesh)
       for (const roof of roofs) roof.visible = playing ? exterior : preview
     }
-    if (isOverview) {
-      nearest = null
-      action.hidden = true
-      return
-    }
+    if (isOverview) return
     const targetPoint = playing ? player : center
-    const cut = inside || mode==='furnish'
+    const cut = playing ? Boolean(inside) : wallView === 'Cutaway'
+    const down = !playing && wallView === 'Down'
     const cutOpenings = new Set()
     const openingWalls = []
     for (const mesh of wallMeshes.values()) {
@@ -353,7 +339,7 @@ export const createHouses = game => {
       const active = mesh.userData.floor===level
       const near = mesh.position.distanceToSquared(targetPoint)<180
       const toward = (mesh.position.x-targetPoint.x)*(game.camera.position.x-targetPoint.x)+(mesh.position.z-targetPoint.z)*(game.camera.position.z-targetPoint.z)
-      const low = cut && active && near && toward>0
+      const low = down || cut && active && near && toward>0
       const opening = mesh.userData.openingId
       if (opening !== undefined) {
         openingWalls.push(mesh)
@@ -361,6 +347,7 @@ export const createHouses = game => {
         continue
       }
       const goal = low ? .16 : 1
+      mesh.visible = isVisibleOnFloor(mesh) && !down
       const eased = T.MathUtils.damp(mesh.scale.y,goal,14,dt)
       const isSettled = Math.abs(eased-goal) < .004
       mesh.scale.y = isSettled ? goal : eased
@@ -371,17 +358,8 @@ export const createHouses = game => {
       const isCut = cutOpenings.has(mesh.userData.openingId)
       mesh.visible = isVisibleOnFloor(mesh) && !isCut
     }
-    nearest = null
-    let closest = 3.6
     for (const entry of entries) {
       const {mesh,info,port} = entry
-      const offset = Math.abs(info.y-player.y)
-      const distance = Math.hypot(player.x-entry.x,player.z-entry.z)
-      const nearby = playing && offset<1.8 && distance<closest
-      if (nearby) {
-        nearest = entry
-        closest = distance
-      }
       const target = entry.open ? 1 : 0
       entry.progress = T.MathUtils.damp(entry.progress,target,11,dt)
       const amount = Math.max(.001,1-entry.progress)
@@ -394,12 +372,6 @@ export const createHouses = game => {
       mesh.visible = wall.visible && !cutOpenings.has(port.id)
       for (const leaf of entry.leaves) leaf.visible = mesh.visible
     }
-    action.hidden = !nearest
-    if (!nearest) return
-    const verb = nearest.open ? 'Close' : 'Open'
-    const kind = nearest.port.kind==='garage' ? 'garage' : 'door'
-    const label = verb+' '+kind
-    if (action.textContent!==label) action.textContent = label
   }
-  return {root,anchorObject,rebuild,highlight,pick,locate,floorAt,operate,pickDoor,toggleDoor,update,solids,floors,windows,getLightWalls,isLightBlocked,isLightOpening}
+  return {root,anchorObject,rebuild,highlight,pick,locate,floorAt,getDoors:() => entries,pickDoor,toggleDoor,update,solids,floors,windows,getLightWalls,isLightBlocked,isLightOpening}
 }
