@@ -29,10 +29,10 @@
         "iris": "#304eb1",
         "hair": "#7c4038"
       },
-      "triangles": 19316,
-      "primitives": 35,
-      "bytes": 1891212,
-      "sha256": "8c882ec7950663e1173c5ce0da1b326cc92bde4897f19116b7f826399bc92aba"
+      "triangles": 21904,
+      "primitives": 36,
+      "bytes": 2188708,
+      "sha256": "dc851875ff5a2842231f0029a718bf6247f67b97915647efb0e7847f9d99c150"
     },
     {
       "id": "sundae",
@@ -52,10 +52,10 @@
         "iris": "#3288bd",
         "hair": "#efacce"
       },
-      "triangles": 30832,
-      "primitives": 37,
-      "bytes": 3103120,
-      "sha256": "91cb3032aec28107133c80d68fae69b9f3d605e22f67fd4f745d6016d7cde08b"
+      "triangles": 33420,
+      "primitives": 38,
+      "bytes": 3400936,
+      "sha256": "0c735d57abccb49087e0b632c09102fd2d98e7d4c98bb67f2b0fb5f192c7ecee"
     },
     {
       "id": "nocturne",
@@ -75,10 +75,10 @@
         "iris": "#73549d",
         "hair": "#dbd7f1"
       },
-      "triangles": 22128,
-      "primitives": 31,
-      "bytes": 2282652,
-      "sha256": "42f87ab5c4b73214d4cb8b90d25424eaab474ed1dfc4e1e567ec71495189c0db"
+      "triangles": 24716,
+      "primitives": 32,
+      "bytes": 2580148,
+      "sha256": "f8f99be1390904ee654afd2197fd7d0f13640c0600fb69ed256886ad8ab4faf8"
     },
     {
       "id": "muse",
@@ -98,10 +98,10 @@
         "iris": "#9e4631",
         "hair": "#2a2337"
       },
-      "triangles": 20620,
-      "primitives": 27,
-      "bytes": 2143560,
-      "sha256": "0577c5154d2892fae80115d4d9494687ec523b2299905de118254939a92e3b7e"
+      "triangles": 23208,
+      "primitives": 28,
+      "bytes": 2441052,
+      "sha256": "2035757ee37d326646d83ba3e1859824fbf78dafe3c4bee3700f3fac2e61a6c0"
     },
     {
       "id": "raven",
@@ -121,10 +121,10 @@
         "iris": "#197e7f",
         "hair": "#34263d"
       },
-      "triangles": 26712,
-      "primitives": 32,
-      "bytes": 2990512,
-      "sha256": "a148e60ed83a4e9bfc646c25ff4c3bda936aabe8781aea9604d39292eb21c43e"
+      "triangles": 29300,
+      "primitives": 33,
+      "bytes": 3288024,
+      "sha256": "e90cf51d04c402902eb5d18273a6fd3ece6237e96e0ad40c686e3e0a7add0c04"
     },
     {
       "id": "rebel",
@@ -144,10 +144,10 @@
         "iris": "#ab395e",
         "hair": "#b94c6b"
       },
-      "triangles": 23488,
-      "primitives": 29,
-      "bytes": 2655624,
-      "sha256": "09f0041c27322b2adda1da146d328c9245081c84e807e1e3f3c170c5e8825418"
+      "triangles": 26076,
+      "primitives": 30,
+      "bytes": 2953132,
+      "sha256": "ddc419ac4deaeaedce83daab9b5356e515011db422d6894122f2c94d0cec195b"
     },
     {
       "id": "hexheart",
@@ -167,10 +167,10 @@
         "iris": "#d0508a",
         "hair": "#2b2230"
       },
-      "triangles": 23180,
-      "primitives": 38,
-      "bytes": 2804960,
-      "sha256": "6017fa4b2a249902a2b5c2f8b7aa9d81c01eaee9b58ae4c17c0cca5ad1fde75b"
+      "triangles": 25768,
+      "primitives": 39,
+      "bytes": 3102536,
+      "sha256": "0860f785d2a31a5c86b94b7ed1e8e8159cc9ff9cfc90f4ea7a698b2b279b5941"
     },
     {
       "id": "frosting",
@@ -190,10 +190,10 @@
         "iris": "#8a5a7a",
         "hair": "#3a2a2e"
       },
-      "triangles": 23740,
-      "primitives": 29,
-      "bytes": 2711556,
-      "sha256": "92d2ae08b254ef96384bd96630e385c7781be605eadb3f47bb1347d50c738132"
+      "triangles": 26328,
+      "primitives": 30,
+      "bytes": 3009060,
+      "sha256": "06bdca509c6bad3a876a853258e3f3d695590a93947335c31fdd8bedf94cfb48"
     },
     {
       "id": "prism",
@@ -213,10 +213,10 @@
         "iris": "#9a6fd0",
         "hair": "#f3c6dc"
       },
-      "triangles": 26220,
-      "primitives": 33,
-      "bytes": 3403544,
-      "sha256": "1254e98b7da3ddddd73fb1004f1b8c3877166c7ac5eabd278d06015b7e6b3398"
+      "triangles": 28808,
+      "primitives": 34,
+      "bytes": 3701048,
+      "sha256": "181c2870b40a05dc4a33c0ebd512ec89332d7f2db5bd406d8cc48263cc1bccb1"
     },
     {
       "id": "kitty",
@@ -236,10 +236,10 @@
         "iris": "#3d7fc4",
         "hair": "#f4e1b8"
       },
-      "triangles": 35190,
-      "primitives": 30,
-      "bytes": 7009988,
-      "sha256": "5d84cfdf3d35a484d1b865ec57ad32fb83ee0ecfb5606dbdee1250b78b02e234"
+      "triangles": 37778,
+      "primitives": 31,
+      "bytes": 7307468,
+      "sha256": "4135f64b3ca077f3639fe6bec4007aecf5f7d2f8632e38af53842f3eb594aac5"
     },
     {
       "id": "petal",
@@ -259,10 +259,10 @@
         "iris": "#a05a3c",
         "hair": "#6b4636"
       },
-      "triangles": 21108,
-      "primitives": 32,
-      "bytes": 2482736,
-      "sha256": "ede1accc6736007c846c3dc3ed7f6ad857cff8a0a0e0c8f712e23bf16f7b1641"
+      "triangles": 23696,
+      "primitives": 33,
+      "bytes": 2780220,
+      "sha256": "bdc8ead65d47b98557c73febba7af006b2e40c61386d1a24eb1fd4d6dab54cdd"
     },
     {
       "id": "pixie",
@@ -273,7 +273,7 @@
         "bottom": "Bottom_Pixie",
         "feet": "Feet_Pixie",
         "hands": null,
-        "accessory": "Accessory_Pixie",
+        "accessory": null,
         "fringe": "Hair_Sweep",
         "hair": "Hair_Waves"
       },
@@ -282,10 +282,10 @@
         "iris": "#c76ba8",
         "hair": "#f7d3e6"
       },
-      "triangles": 27436,
-      "primitives": 28,
-      "bytes": 3287688,
-      "sha256": "5efa3859afd41dc282c20eb457295f30dbedda659072aff3d4f4d4ee73d75672"
+      "triangles": 29272,
+      "primitives": 27,
+      "bytes": 3328928,
+      "sha256": "e6196bc54ff81ba669f72402b8fcc8cf6398fa1658c2afe4a6d7cbf3a3869011"
     },
     {
       "id": "candy",
@@ -305,10 +305,10 @@
         "iris": "#5a8fd8",
         "hair": "#f2dcc0"
       },
-      "triangles": 19256,
-      "primitives": 27,
-      "bytes": 2076432,
-      "sha256": "2eedad3a65226620f3d468d62b0d20880fdf2b425d3642bd69ec24eb4d13c21f"
+      "triangles": 21844,
+      "primitives": 28,
+      "bytes": 2373920,
+      "sha256": "96d20619692cc7e9d2369acd1f71be2b849409674490842bf94ed0848dbaca7b"
     },
     {
       "id": "lilac",
@@ -328,10 +328,10 @@
         "iris": "#9070c8",
         "hair": "#34263d"
       },
-      "triangles": 25598,
-      "primitives": 36,
-      "bytes": 3177316,
-      "sha256": "37b8f740642d2e6f2e5b4b4972c069fc30ee5e6c010548e36a3b2efbab82380c"
+      "triangles": 28186,
+      "primitives": 37,
+      "bytes": 3474816,
+      "sha256": "7a0264f82da4b956863d6fa6b2d3f885a98e6dcc47584b273ac16475255b29d1"
     },
     {
       "id": "ribbon",
@@ -351,10 +351,10 @@
         "iris": "#7a4a3a",
         "hair": "#2a2026"
       },
-      "triangles": 22124,
-      "primitives": 33,
-      "bytes": 2582752,
-      "sha256": "18f2638557e2a0100967dde831dfbfd97614315662c2f9badafd387566dc92b2"
+      "triangles": 24712,
+      "primitives": 34,
+      "bytes": 2880240,
+      "sha256": "15a75143113a5d3a0922185ce5efa021ffb7bc6037b9948f664361e42d695805"
     }
   ],
   "joints": [

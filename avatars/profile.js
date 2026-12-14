@@ -1,4 +1,4 @@
-import {buildItemIndex,clothingSlots,optionalSlots,slotNames} from './wardrobe.js'
+import {buildItemIndex,clothingSlots,defaultUnderwear,optionalSlots,slotNames,underwearPatterns} from './wardrobe.js'
 
 const storageKey = 'elsewhere-avatar-v1'
 const hexPattern = /^#[0-9a-f]{6}$/i
@@ -14,7 +14,8 @@ export const createProfileFromPreset = (catalog,preset) => ({
     slots:{...preset.slots},
     colors:{...preset.colors},
     dyes:{},
-    shapes:{}
+    shapes:{},
+    underwear:{...defaultUnderwear}
   },
   looks:[]
 })
@@ -47,6 +48,21 @@ const cleanColors = (rawColors,fallbackColors) => {
     colors[key] = isValid ? requested.toLowerCase() : fallbackColors[key]
   }
   return colors
+}
+
+const cleanHex = (requested,fallback) => {
+  const isValid = typeof requested === 'string' && hexPattern.test(requested)
+  return isValid ? requested.toLowerCase() : fallback
+}
+
+const cleanUnderwear = rawUnderwear => {
+  const requestedPattern = rawUnderwear?.pattern
+  const isKnownPattern = underwearPatterns.includes(requestedPattern)
+  return {
+    pattern:isKnownPattern ? requestedPattern : defaultUnderwear.pattern,
+    color:cleanHex(rawUnderwear?.color,defaultUnderwear.color),
+    accent:cleanHex(rawUnderwear?.accent,defaultUnderwear.accent)
+  }
 }
 
 const cleanRoles = rawRoles => {
@@ -100,6 +116,7 @@ export const readProfile = catalog => {
   fallback.active.slots = cleanSlots(active.slots,fallback.active.slots,itemIndex)
   fallback.active.colors = cleanColors(active.colors,fallback.active.colors)
   fallback.active.dyes = cleanDyes(active.dyes,itemIndex)
+  fallback.active.underwear = cleanUnderwear(active.underwear)
   return fallback
 }
 

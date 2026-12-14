@@ -8,21 +8,21 @@ Each GLB stands alone. The preview shows posed characters. The files open in a T
 
 | Preset | Clothes | Fringe / back | Triangles |
 | --- | --- | --- | ---: |
-| [Track](v1/Track.glb) | Athletic set, gloves and sneakers | Sweep / Bun | 19,316 |
-| [Sundae](v1/Sundae.glb) | Striped sleeves, bows and ruffled shorts | Bangs / Bob | 30,832 |
-| [Nocturne](v1/Nocturne.glb) | Velvet bodice, flared skirt and long gloves | Sweep / Waves | 22,128 |
-| [Muse](v1/Muse.glb) | Belted jacket, layered skirt and tall boots | Sweep / Straight | 20,620 |
-| [Raven](v1/Raven.glb) | Knit hoodie, lace-up shorts, gloves and fur boots | Sweep / Ponytail | 26,712 |
-| [Rebel](v1/Rebel.glb) | Vest, plaid tie and pleated skirt | Bangs / Waves | 23,488 |
-| [Hexheart](v1/Hexheart.glb) | Heart top, sheer sleeves, plaid skirt, sheer tights and platform boots | Bangs / Waves | 23,180 |
-| [Frosting](v1/Frosting.glb) | Heart tee, fur jacket, striped pleats and lace-up knee boots | Sweep / Waves | 23,740 |
-| [Prism](v1/Prism.glb) | Plaid blazer, holo bustier, holo skirt and thigh-high boots | Bangs / Straight | 26,220 |
-| [Kitty](v1/Kitty.glb) | Cat crop tee, ruffle mini, fishnets, combat boots and arm warmers | Sweep / Straight | 35,190 |
-| [Petal](v1/Petal.glb) | Puff-sleeve top, pleated skirt, heart belt and frill socks | Bangs / Bob | 21,108 |
-| [Pixie](v1/Pixie.glb) | Butterfly bodice, tulle fairy skirt, ribbon sandals and wings | Sweep / Waves | 27,436 |
-| [Candy](v1/Candy.glb) | Striped sweater, lace mini, heart belt and bow thigh-highs | Sweep / Ponytail | 19,256 |
-| [Lilac](v1/Lilac.glb) | Cropped hoodie, lace cami, harness, plaid and tulle skirt, and a big bow | Bangs / Waves | 25,598 |
-| [Ribbon](v1/Ribbon.glb) | Cable knit with ribbon lacing, tiered ruffle mini and lace thigh-highs | Sweep / Straight | 22,124 |
+| [Track](v1/Track.glb) | Athletic set, gloves and sneakers | Sweep / Bun | 21,904 |
+| [Sundae](v1/Sundae.glb) | Striped sleeves, bows and ruffled shorts | Bangs / Bob | 33,420 |
+| [Nocturne](v1/Nocturne.glb) | Velvet bodice, flared skirt and long gloves | Sweep / Waves | 24,716 |
+| [Muse](v1/Muse.glb) | Belted jacket, layered skirt and tall boots | Sweep / Straight | 23,208 |
+| [Raven](v1/Raven.glb) | Knit hoodie, lace-up shorts, gloves and fur boots | Sweep / Ponytail | 29,300 |
+| [Rebel](v1/Rebel.glb) | Vest, plaid tie and pleated skirt | Bangs / Waves | 26,076 |
+| [Hexheart](v1/Hexheart.glb) | Heart top, sheer sleeves, plaid skirt, sheer tights and platform boots | Bangs / Waves | 25,768 |
+| [Frosting](v1/Frosting.glb) | Heart tee, fur jacket, striped pleats and lace-up knee boots | Sweep / Waves | 26,328 |
+| [Prism](v1/Prism.glb) | Plaid blazer, holo bustier, holo skirt and thigh-high boots | Bangs / Straight | 28,808 |
+| [Kitty](v1/Kitty.glb) | Cat crop tee, ruffle mini, fishnets, combat boots and arm warmers | Sweep / Straight | 37,778 |
+| [Petal](v1/Petal.glb) | Puff-sleeve top, pleated skirt, heart belt and frill socks | Bangs / Bob | 23,696 |
+| [Pixie](v1/Pixie.glb) | Butterfly bodice, tulle fairy skirt and ribbon sandals | Sweep / Waves | 29,272 |
+| [Candy](v1/Candy.glb) | Striped sweater, lace mini, heart belt and bow thigh-highs | Sweep / Ponytail | 21,844 |
+| [Lilac](v1/Lilac.glb) | Cropped hoodie, lace cami, harness, plaid and tulle skirt, and a big bow | Bangs / Waves | 28,186 |
+| [Ribbon](v1/Ribbon.glb) | Cable knit with ribbon lacing, tiered ruffle mini and lace thigh-highs | Sweep / Straight | 24,712 |
 
 ## Stance and walk
 
@@ -30,7 +30,13 @@ She stands with her feet under her hips and her knees straight. In the walk, her
 
 ## Extras
 
-The accessory slot holds pieces that sit on top of an outfit: Hexheart's hair bows, Frosting's butterfly clip, Pixie's wings, Lilac's big black bow, and Ribbon's pink hair bow. Like gloves, it can be left empty, and it shows in the fitting room under Extras.
+The accessory slot holds pieces that sit on top of an outfit: Hexheart's hair bows, Frosting's butterfly clip, Lilac's big black bow, and Ribbon's pink hair bow. Like gloves, it can be left empty, and it shows in the fitting room under Extras. Pixie has no extra. Her old wings mesh, Accessory_Pixie, stays in the Blender file but no preset uses it.
+
+## Underwear
+
+Base is a strapless bandeau and a low-rise cheeky brief, each with a thin trim at the edges. It stays under every look. The player picks a pattern (Solid, Stripes, Dots or Gingham) and two colors in the fitting room under Colors: Main is the fabric and Trim is the edging and the pattern's second color. The default is pink with white trim. The choice is saved in the profile as `underwear` and carries over when she changes looks.
+
+In the GLB, Base has two materials: `Undies` for the fabric and `UndiesTrim` for the edging. Patterns are drawn in the shader from the rest-pose position, so they stay put on the fabric as she moves. `setUnderwear` in `wardrobe.js` applies a choice at runtime.
 
 ## Using the catalog
 
@@ -41,7 +47,7 @@ Keep the avatar catalog separate from the root furniture catalog. None of these 
 ## Adding an item
 
 1. Duplicate a similar mesh in the Blender source. Keep the rest pose, origin, vertex groups, armature modifier, material roles and matching shape keys. Fit to the core with no pose or slider applied.
-2. Keep the six core nodes. Show one top, bottom, footwear set, fringe and back style, plus optional gloves and an optional accessory such as wings or a hair bow. Match viewport and render visibility. Check that the base layer remains covered.
+2. Keep the six core nodes. Show one top, bottom, footwear set, fringe and back style, plus optional gloves and an optional accessory such as a hair bow. Match viewport and render visibility. Check that the base layer remains covered.
 3. Export visible objects with skinning, morphs and named materials. Exclude the camera and studio lights. Reopen the GLB and compare the actual joint order, hierarchy and inverse binds with Track. Check the complete mesh groups, including all material primitives.
 4. Add or update the catalog entry with measured counts, exact names, colors and file digest. Preserve published IDs. A changed rig requires its own version and compatibility path.
 5. Check the item in the movement and fitting matrix in the implementation plan. Review the back of the character at the ordinary follow distance as well as a close-up.

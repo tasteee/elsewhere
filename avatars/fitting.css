@@ -143,6 +143,15 @@
 }
 .fitting-color-name {font-size:var(--font-size-xs);color:var(--text-secondary)}
 .fitting-dye-block {display:flex;flex-direction:column;gap:var(--space-2)}
+.fitting-pattern {
+  min-height:var(--control-height-sm);padding-inline:var(--space-3);
+  color:var(--text-secondary);background:var(--surface-subtle);
+  border:2px solid transparent;border-radius:var(--radius-full)
+}
+.fitting-pattern.isSelected {
+  color:var(--text-strong);background:var(--surface-default);
+  border-color:var(--accent-primary)
+}
 .fitting-reset-button {
   min-height:var(--control-height-sm);padding-inline:var(--space-3);
   color:var(--text-secondary);border-radius:var(--radius-full)

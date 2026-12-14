@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu'
-import {buildItemIndex,clothingSlots,createAvatar,getSource,loadCatalog,optionalSlots} from './wardrobe.js'
+import {buildItemIndex,clothingSlots,createAvatar,defaultUnderwear,getSource,loadCatalog,optionalSlots,underwearPatterns} from './wardrobe.js'
 import {createProfileFromPreset,readProfile,writeProfile} from './profile.js'
 
 const wardrobePattern = /dresser|wardrobe/i
@@ -34,6 +34,13 @@ const tabs = [
 const skinTones = ['#ffe0c8','#ffd0b0','#ffbe98','#e9a77f','#c88a62','#a56a45','#7d4a2e','#55301f']
 const hairColors = ['#2a2337','#34263d','#502932','#7c4038','#a8643c','#d9a86a','#f1dfa6','#dbd7f1','#efacce','#b94c6b','#6eaeef','#5bbd8a']
 const eyeColors = ['#304eb1','#3288bd','#197e7f','#5aa469','#9e4631','#73549d','#ab395e','#3d3a3a']
+
+const underwearColors = ['#f4b8cf','#ffffff','#2a2337','#2f3b63','#b8a4e3','#9fd6c2','#ffe08a','#e05a7a']
+const patternLabels = {solid:'Solid',stripes:'Stripes',dots:'Dots',gingham:'Gingham'}
+const underwearParts = [
+  {key:'color',label:'Main'},
+  {key:'accent',label:'Trim'}
+]
 
 const colorGroups = [
   {key:'skin',label:'Skin',palette:skinTones},
@@ -297,11 +304,66 @@ export const createFittingRoom = game => {
     return block
   }
 
+  const getUnderwear = () => {
+    const underwear = profile.active.underwear ?? {...defaultUnderwear}
+    profile.active.underwear = underwear
+    return underwear
+  }
+
+  const applyUnderwear = change => {
+    const underwear = getUnderwear()
+    Object.assign(underwear,change)
+    avatar.setUnderwear(underwear)
+  }
+
+  const saveUnderwear = change => {
+    applyUnderwear(change)
+    saveProfile()
+    renderPanel()
+  }
+
+  const buildPatternRow = () => {
+    const row = createElement('div','fitting-palette')
+    const current = getUnderwear().pattern
+    for (const pattern of underwearPatterns) {
+      const chip = createElement('button','fitting-pattern',patternLabels[pattern])
+      const isCurrent = pattern === current
+      chip.classList.toggle('isSelected',isCurrent)
+      chip.setAttribute('aria-pressed',String(isCurrent))
+      chip.onclick = () => saveUnderwear({pattern})
+      row.append(chip)
+    }
+    return row
+  }
+
+  const buildUnderwearColorRow = part => {
+    const row = createElement('div','fitting-palette')
+    const current = getUnderwear()[part.key]
+    const pickColor = hex => saveUnderwear({[part.key]:hex})
+    const previewColor = hex => applyUnderwear({[part.key]:hex})
+    for (const hex of underwearColors) {
+      const isCurrent = hex === current
+      row.append(buildSwatch(hex,isCurrent,() => pickColor(hex)))
+    }
+    row.append(buildColorInput(current,part.label,previewColor,pickColor))
+    return row
+  }
+
+  const buildUnderwearBlock = () => {
+    const block = createElement('div','fitting-dye-block')
+    block.append(buildGroupTitle('Underwear'),buildPatternRow())
+    for (const part of underwearParts) {
+      block.append(buildGroupTitle(`Underwear · ${part.label}`),buildUnderwearColorRow(part))
+    }
+    return block
+  }
+
   const buildColorsPanel = () => {
     const wrap = createElement('div','fitting-colors')
     for (const group of colorGroups) {
       wrap.append(buildGroupTitle(group.label),buildPaletteRow(group))
     }
+    wrap.append(buildUnderwearBlock())
     for (const slot of clothingSlots) {
       const block = buildDyeBlock(slot)
       if (block) wrap.append(block)
