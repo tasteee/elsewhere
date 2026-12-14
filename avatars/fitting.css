@@ -149,7 +149,24 @@
 }
 @media(min-width:700px) {
   .fitting-look-card {width:6.5rem}
-  .fitting-tabs,.fitting-looks,.fitting-palette {justify-content:center}
+  .fitting-tabs,.fitting-looks,.fitting-palette {justify-content:safe center}
   .fitting-group-title {text-align:center}
   .fitting-panel {max-height:42vh}
+}
+
+.fitting-look-card[data-row='3'] {
+  --lookbook-rows:1;
+  --row:0
+}
+.fitting-look-card[data-row='3'] .fitting-look-picture {
+  background-image:url('./v1/collection.jpg')
+}
+.fitting-look-card[data-row='3'][data-crop='accessory'] {
+  --crop-y:.045
+}
+.fitting-look-card[data-row='3'][data-crop='hands'] {
+  --crop-y:.39
+}
+.fitting-look-card[data-row='3'][data-crop='hands'] .fitting-look-picture {
+  background-position-x:calc((var(--column)*2 + .12)/(var(--lookbook-columns)*2 - 1)*100%)
 }
