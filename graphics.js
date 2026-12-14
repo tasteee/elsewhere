@@ -60,7 +60,9 @@ export const createGraphics = async isMobile => {
   const resolution = Math.max(1,Math.min(devicePixelRatio,1.5,maxRatio))
   renderer.setPixelRatio(resolution)
   renderer.setSize(innerWidth,innerHeight)
-  renderer.shadowMap.enabled = settings.usesShadows
+  // The sun shadow is High only. One lamp shadow runs on Medium too.
+  const hasLampShadow = settings.lampShadowSize > 0
+  renderer.shadowMap.enabled = settings.usesShadows || hasLampShadow
   renderer.shadowMap.type = T.PCFShadowMap
   renderer.toneMapping = T.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1
