@@ -120,7 +120,7 @@ Lessons so far:
 
 ### Phase 4: Post chain in the game
 
-- [ ] Desktop: GTAO, edges, bloom, grade, vignette, tuned with light strength.
+- [~] Desktop (High tier): screen AO, bloom, grade and vignette run through the post chain (`gamepost.js`), and strengthen at night. Edges are left off to keep the look.
 - [ ] Phones: grade in the tone mapping step, vignette overlay, glow from bright emissive only (unless the probe clears bloom).
 
 ### Phase 5: Time of day and atmosphere
