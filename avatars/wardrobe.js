@@ -3,11 +3,23 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js'
 import {createShapePlayer} from './shapes.js'
 
-export const slotNames = ['top','bottom','feet','hands','accessory','fringe','hair']
-export const clothingSlots = ['top','bottom','feet','hands','accessory']
+export const clothingSlots = ['dress','top','bottom','feet','hosiery','hands','hat','accessory']
+export const slotNames = [...clothingSlots,'fringe','hair']
+export const optionalSlots = ['dress','hosiery','hands','hat','accessory']
 
-// These slots can be left empty. Every other slot always shows a piece.
-export const optionalSlots = ['hands','accessory']
+// Keep the last separates so removing a dress restores them.
+export const getWornSlots = slots => {
+  const worn = {...slots}
+  if (slots.dress) {
+    worn.top = null
+    worn.bottom = null
+  }
+  const hasHighBun = slots.hair === 'Hair_Bun'
+  const hasBeret = slots.hat === 'Hat_Bat_Beret'
+  const needsLowBun = hasHighBun && hasBeret
+  if (needsLowBun) worn.hair = 'Hair_Low_Bun'
+  return worn
+}
 
 const catalogUrl = new URL('./v1/catalog.json',import.meta.url)
 const loader = new GLTFLoader()
@@ -306,11 +318,12 @@ export const createAvatar = (catalog,baseScene) => {
   // request makes this one quit before anything is shown.
   const setLook = async profile => {
     const ticket = ++revision
-    const changed = getChangedSlots(profile.slots)
+    const worn = getWornSlots(profile.slots)
+    const changed = getChangedSlots(worn)
     const staged = new Map()
     try {
       for (const slot of changed) {
-        const itemId = profile.slots[slot]
+        const itemId = worn[slot]
         if (!itemId) continue
         staged.set(slot,await prepareItem(slot,itemId))
       }
