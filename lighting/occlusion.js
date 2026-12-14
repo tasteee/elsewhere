@@ -121,7 +121,7 @@ const measureVisibility = (context,origin,normal,turn) => {
     context.ray.direction.addScaledVector(context.bitangent,turnedY)
     context.ray.direction.addScaledVector(normal,direction.z)
     context.ray.origin.copy(origin).addScaledVector(normal,originLift)
-    const hit = context.bvh.raycastFirst(context.ray,T.DoubleSide,0,context.radius)
+    const hit = context.bvh.raycastFirst(context.ray,T.DoubleSide,context.near,context.radius)
     if (!hit) continue
     const nearness = 1-hit.distance/context.radius
     blocked += nearness*nearness
@@ -198,6 +198,7 @@ export const bakeOcclusion = async (meshes,options,onProgress) => {
     bvh,
     directions:createDirections(options.rays),
     radius:options.radius,
+    near:options.near ?? 0,
     contrast:options.contrast,
     isHiddenFacing:options.isHiddenFacing ?? (() => false),
     ray:new T.Ray(),
