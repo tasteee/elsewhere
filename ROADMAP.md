@@ -80,6 +80,7 @@ The [baseline guide](docs/visual-baseline/README.md) has the scene links, graphi
 - [x] Add small groups of butterflies by day and drifting leaves near trees. Reuse particle budgets with fireflies, dust and embers. Offer reduced motion.
 - [x] Start weather with clear skies, overcast and rain. Blend cloud cover, fog, shadows, surface wetness, puddles and sound. Use room and roof data to keep rain outside.
 - [x] Follow with thunderstorms, optional lightning flashes, snow and seasonal foliage palettes. Save weather overrides separately from permanent terrain and player colors.
+- [ ] Let lanterns and streetlights cast warm pools onto nearby water at night. The ocean, pond and stream materials are unlit (`landscape.js`), so feed them the positions, colors and fade levels of the nearest active lamps from `lights.js` as shared uniforms, with a fixed count so shaders never recompile.
 
 **Ready when** a clear afternoon can turn into rain and back without a lighting jump, indoor particles or persistent changes to painted objects.
 

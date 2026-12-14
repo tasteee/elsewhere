@@ -1,87 +1,93 @@
 <script lang="ts">
   import '@tasteee/zest/z-button'
+  import '@tasteee/zest/z-toolbar'
+  import '@tasteee/zest/z-tooltip'
   import { onMount } from 'svelte'
-  import { gameState, type CameraView } from '../state/game.svelte'
+  import { atmosphereState } from '../state/atmosphere.svelte'
+  import { gameState } from '../state/game.svelte'
   import { editorState } from '../state/editor.svelte'
   import { wardrobeState } from '../state/wardrobe.svelte'
-  import { leaveIsland, sessionState, signOut } from '../state/session.svelte'
+  import { sessionState } from '../state/session.svelte'
   import Icon from './Icon.svelte'
+  import GameMenu from './GameMenu.svelte'
   import GraphicsNotice from './GraphicsNotice.svelte'
   import PlayControls from './PlayControls.svelte'
   import InteractOverlay from './InteractOverlay.svelte'
   import SkyPanel from './SkyPanel.svelte'
+  import SettingsDialog from './SettingsDialog.svelte'
   import BuildTray from './BuildTray.svelte'
   import FurnishDock from './FurnishDock.svelte'
   import TransformHandles from './TransformHandles.svelte'
   import WardrobeSheet from './WardrobeSheet.svelte'
 
-  const cameraViews: { id: CameraView; label: string }[] = [
-    { id: 'close', label: 'Close' },
-    { id: 'wide', label: 'Wide' }
-  ]
-
-  let sceneMenuEl = $state<HTMLButtonElement | null>(null)
-  let sceneOptionsEl = $state<HTMLDivElement | null>(null)
+  let gameMenu = $state<ReturnType<typeof GameMenu> | null>(null)
 
   let isEditing = $derived(editorState.mode !== 'play')
-  let isCloudPlay = $derived(sessionState.playMode === 'cloud')
   let isBuild = $derived(editorState.mode === 'build')
+  let isMap = $derived(!isEditing && gameState.activeView === 'map')
   let floorIcon = $derived(editorState.storey ? 'Second floor' : 'First floor')
   let floorLabel = $derived(`${floorIcon} · Switch floor`)
   let wallLabel = $derived(`Walls · ${editorState.wallView}`)
 
-  const toggleSceneMenu = () => {
-    if (gameState.sceneMenuOpen) {
-      gameState.closeSceneTools()
-      return
-    }
-    gameState.sceneMenuOpen = true
+  const weatherIcons: Record<string, string> = {
+    overcast: 'Cloud',
+    rain: 'Rain',
+    storm: 'Storm',
+    snow: 'Snow'
   }
+  // The studio button shows the sky as it is now: the weather, or sun and moon.
+  let skyIcon = $derived(
+    weatherIcons[atmosphereState.weatherMode] ??
+      (atmosphereState.hours >= 6 && atmosphereState.hours < 18 ? 'Sunny' : 'Moon')
+  )
+  let skyLabel = $derived(`World & Weather · ${gameState.timeLabel}`)
 
   const toggleSkyPanel = () => {
     gameState.skyPanelOpen = !gameState.skyPanelOpen
   }
 
-  onMount(() => {
-    const handlePointerDown = (event: PointerEvent) => {
-      if (!gameState.sceneMenuOpen) return
-      const target = event.target as Node | null
-      const skyEl = document.getElementById('skySettings')
-      const isInside =
-        sceneMenuEl?.contains(target) ||
-        sceneOptionsEl?.contains(target) ||
-        skyEl?.contains(target)
-      if (!isInside) gameState.closeSceneTools()
+  const toggleMap = () => gameState.onSelectView('map')
+
+  const handleHotkey = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
+    if (gameState.settingsOpen || wardrobeState.isOpen || document.body.dataset.baseline) return
+    if (sessionState.renamingId) return
+    const target = event.target as HTMLElement | null
+    if (target?.closest?.('input, textarea, z-input, z-dialog, .game-menu')) return
+
+    const key = event.key.toLowerCase()
+    if (key === 'escape') {
+      if (gameState.skyPanelOpen) gameState.skyPanelOpen = false
+      else if (isMap) toggleMap()
+      else if (!isEditing) gameMenu?.open()
+      return
     }
-    document.addEventListener('pointerdown', handlePointerDown, true)
-    return () => document.removeEventListener('pointerdown', handlePointerDown, true)
+    if (key === ',') gameState.settingsOpen = true
+    if (isEditing) return
+    if (key === 'm') toggleMap()
+    if (key === 'p' && gameState.isPhotoEnabled) gameState.onOpenPhoto()
+  }
+
+  onMount(() => {
+    window.addEventListener('keydown', handleHotkey)
+    return () => window.removeEventListener('keydown', handleHotkey)
   })
 </script>
 
 <GraphicsNotice />
 
-<!-- Zone 1: Top-Left (Mode / View Context) -->
+<!-- Zone 1: Top-Left (Spatial view or editor mode) -->
 <div class="top">
-  <div id="views" role="group" aria-label="Camera distance" hidden={isEditing}>
-    {#each cameraViews as view}
-      {@const selected = gameState.activeView === view.id}
-      <z-button
-        id={view.id}
-        kind={selected ? 'solid' : 'ghost'}
-        aria-pressed={selected}
-        onclick={() => gameState.onSelectView(view.id)}
-      >
-        {view.label}
-      </z-button>
-    {/each}
+  <div id="views" class="pills" hidden={isEditing}>
     <z-button
       id="map"
-      kind={gameState.activeView === 'map' ? 'solid' : 'ghost'}
-      aria-pressed={gameState.activeView === 'map'}
-      aria-label={gameState.activeView === 'map' ? 'Exit map' : 'Map'}
-      onclick={() => gameState.onSelectView('map')}
+      kind={isMap ? 'soft' : 'ghost'}
+      aria-label={isMap ? 'Back from map' : 'Map'}
+      title={isMap ? 'Back (M)' : 'Map (M)'}
+      onclick={toggleMap}
     >
-      Map
+      <span class="hud-icon"><Icon name={isMap ? 'Back' : 'Map'} /></span>
+      <span class="hud-label">{isMap ? 'Back' : 'Map'}</span>
     </z-button>
   </div>
 
@@ -102,6 +108,10 @@
     </z-button>
   </div>
 </div>
+
+{#if isMap}
+  <div id="islandName" class="pills">{sessionState.islandName || 'My island'}</div>
+{/if}
 
 <!-- Zone 2: Top-Center (History & Structural View) -->
 <div
@@ -152,55 +162,41 @@
   </button>
 </div>
 
-<!-- Zone 3: Top-Right (Scene Tools & Primary CTA) -->
+<!-- Zone 3: Top-Right (World studio, game menu & primary CTA) -->
 <div id="sceneDock">
-  <div class="pills" id="sceneTools">
-    <button
-      id="sceneMenu"
-      type="button"
-      bind:this={sceneMenuEl}
-      aria-label="Scene tools"
-      aria-expanded={gameState.sceneMenuOpen}
-      aria-controls="sceneOptions"
-      onclick={toggleSceneMenu}
+  <z-toolbar id="sceneTools" class="pills" aria-label="World and game">
+    <!-- The tooltip would open over the studio's tabs, so hide it while that is up. -->
+    <z-tooltip
+      class={gameState.skyPanelOpen ? 'isSuppressed' : ''}
+      content={gameState.isMobile ? '' : skyLabel}
+      placement="bottom"
     >
-      <Icon name="Scene" />
-    </button>
-    <div id="sceneOptions" class="glass" bind:this={sceneOptionsEl} hidden={!gameState.sceneMenuOpen}>
       <z-button
         id="time"
         kind={gameState.skyPanelOpen ? 'soft' : 'ghost'}
+        is-icon
+        aria-label={skyLabel}
         aria-expanded={gameState.skyPanelOpen}
         aria-controls="skySettings"
         onclick={toggleSkyPanel}
       >
-        {gameState.timeLabel}
+        <span class="hud-icon"><Icon name={skyIcon} /></span>
       </z-button>
+    </z-tooltip>
+    {#if gameState.isPhotoEnabled && !isEditing && !isMap}
       <z-button
         id="photo"
         kind="ghost"
-        hidden={!gameState.isPhotoEnabled}
+        is-icon
+        aria-label="Photo mode"
+        title="Photo mode (P)"
         onclick={() => gameState.onOpenPhoto()}
       >
-        Photo
+        <span class="hud-icon"><Icon name="Camera" /></span>
       </z-button>
-      {#if isCloudPlay}
-        <z-button id="islands" kind="ghost" onclick={leaveIsland}>Islands</z-button>
-        <z-button id="signOut" kind="ghost" onclick={signOut}>Sign out</z-button>
-      {:else}
-        <z-button id="signIn" kind="ghost" onclick={leaveIsland}>Sign in</z-button>
-      {/if}
-      <button
-        id="showGrid"
-        type="button"
-        aria-pressed={editorState.isGridEnabled}
-        hidden={!isEditing}
-        onclick={() => editorState.onToggleGrid()}
-      >
-        Grid
-      </button>
-    </div>
-  </div>
+    {/if}
+    <GameMenu bind:this={gameMenu} />
+  </z-toolbar>
   <z-button id="build" hidden={isEditing} onclick={() => editorState.onSetMode('build')}>
     Build
   </z-button>
@@ -224,6 +220,7 @@
 {#if gameState.skyPanelOpen}
   <SkyPanel />
 {/if}
+<SettingsDialog />
 <PlayControls />
 <InteractOverlay />
 {#if editorState.mode === 'build'}

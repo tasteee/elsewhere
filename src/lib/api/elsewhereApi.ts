@@ -15,9 +15,21 @@ export type IslandSaveT = {
   records: any[]
 }
 
+export type IslandVisibilityT = 'private' | 'public'
+
+export type IslandDetailsT = {
+  name?: string
+  visibility?: IslandVisibilityT
+}
+
+// Matches the Worker's own limit.
+export const maxIslandNameLength = 40
+
 export type IslandSummaryT = {
   id: string
   name: string
+  // Missing from Workers that predate visibility; read it as private.
+  visibility?: IslandVisibilityT
   revision: number
   hasSave: boolean
   createdAt: string
@@ -93,6 +105,10 @@ export const fetchIsland = async (islandId: string): Promise<IslandT> => {
 export const createIsland = async (name: string, save?: IslandSaveT): Promise<IslandSummaryT> => {
   const data = await requestJson('/islands', { method: 'POST', body: { name, save } })
   return data.island
+}
+
+export const patchIsland = async (islandId: string, details: IslandDetailsT) => {
+  await requestJson(`/islands/${islandId}`, { method: 'PATCH', body: details })
 }
 
 export const deleteIsland = async (islandId: string) => {

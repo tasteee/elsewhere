@@ -17,14 +17,23 @@ export const readMoods = () => {
   }
 }
 
-export const storeMood = (name,mood) => {
-  const existing = readMoods().filter(item => item.name !== name)
-  existing.push({name,mood})
+const writeMoods = list => {
   try {
-    localStorage.setItem(key,JSON.stringify(existing.slice(-30)))
+    localStorage.setItem(key,JSON.stringify(list.slice(-30)))
     return true
   } catch (error) {
     console.warn('Could not save mood',error)
     return false
   }
 }
+
+export const storeMood = (name,mood) => {
+  const existing = readMoods().filter(item => item.name !== name)
+  existing.push({name,mood})
+  return writeMoods(existing)
+}
+
+export const removeMood = name => writeMoods(readMoods().filter(item => item.name !== name))
+
+export const renameMood = (name,next) => writeMoods(readMoods().map(item =>
+  item.name === name ? {name:next,mood:{...item.mood,label:next}} : item))

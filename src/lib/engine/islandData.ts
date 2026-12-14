@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { land, shore, lakeDistance } from './landscape.js'
 import { foliage } from './plants.js'
 import { bakePlant } from './scenery.js'
-import { prepareCatalogModel, setCatalogPalette } from './lighting/materials.js'
+import { prepareCatalogModel } from './lighting/materials.js'
 
 export const REMOTE_MODEL_ROOT = 'https://raw.githubusercontent.com/tasteee/models/main/'
 export const FURNITURE_SCALE = 1.5
@@ -257,7 +257,6 @@ export const createStarterMeshFactory = (palette: ReturnType<typeof createToonPa
 
 export const createModelCache = (options: {
   usesEnvironment: boolean
-  getPaletteStrength: () => number
   makeStarter: (id: string) => T.Group
 }) => {
   const loader = new GLTFLoader()
@@ -269,7 +268,6 @@ export const createModelCache = (options: {
     const model = gltf.scene
     if (asset.local) return bakePlant(model)
     prepareCatalogModel(model, asset, options.usesEnvironment)
-    setCatalogPalette(options.getPaletteStrength())
     model.scale.setScalar(FURNITURE_SCALE)
     const bounds = new T.Box3().setFromObject(model)
     model.position.y -= bounds.min.y

@@ -3,12 +3,14 @@
 }
 #panel {
   box-sizing:border-box;width:min(740px,96%);max-width:none;
-  padding:var(--space-2-5);bottom:max(8px,env(safe-area-inset-bottom));
+  --panel-pad:var(--space-2-5);
+  padding:var(--panel-pad);bottom:max(8px,env(safe-area-inset-bottom));
   left:0;right:0;margin:auto;transform:none;pointer-events:auto;
   transition:opacity .16s;display:flex;flex-direction:column;gap:var(--space-2)
 }
 #panel.isKeyboardOpen {
-  width:100%;bottom:0;margin:0;padding:8px;
+  --panel-pad:8px;
+  width:100%;bottom:0;margin:0;padding:var(--panel-pad);
   border-radius:16px 16px 0 0;border-bottom:0
 }
 #panel .row,#facets {display:flex;align-items:center;gap:var(--space-1-5)}
@@ -19,7 +21,7 @@
 }
 #panel.isSelected :is(#catalogTools,#catalogSearch,#facets,#items) {display:none}
 #catalogTools {display:flex;align-items:center;gap:6px;min-width:0}
-#categoryChips {display:flex;gap:4px;overflow:auto;scrollbar-width:none;flex:1}
+#categoryChips {display:flex;gap:4px;overflow:auto;scrollbar-width:none;flex:1;margin-left:calc(-1*var(--panel-pad));padding-left:var(--panel-pad)}
 #categoryChips button {white-space:nowrap;min-height:36px;font-size:var(--font-size-xs)}
 #categoryChips button[aria-pressed="true"] {background:var(--surface-inverse);color:var(--text-inverse)}
 #panel.isKeyboardOpen #categoryChips button {min-height:32px}
@@ -28,9 +30,9 @@
 #catalogSearch #search::part(control) {font-size:16px}
 #items {
   --tile-size:76px;
-  display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;padding:4px 16px;
-  overscroll-behavior:contain;touch-action:pan-x;scrollbar-width:none;
-  mask-image:linear-gradient(to right,transparent,#000 16px,#000 calc(100% - 16px),transparent)
+  display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;
+  margin-inline:calc(-1*var(--panel-pad));padding:4px var(--panel-pad);
+  overscroll-behavior:contain;touch-action:pan-x;scrollbar-width:none
 }
 @media (min-width:700px) {#items {--tile-size:84px}}
 #panel.isKeyboardOpen #items {--tile-size:72px}

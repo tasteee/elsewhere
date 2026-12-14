@@ -1,4 +1,5 @@
 <script lang="ts">
+  import '@tasteee/zest/z-toaster'
   import { onMount } from 'svelte'
   import { Canvas } from '@threlte/core/webgpu'
   import * as T from 'three/webgpu'
@@ -13,6 +14,7 @@
   import IslandScene from './lib/scene/IslandScene.svelte'
   import HudShell from './lib/ui/HudShell.svelte'
   import GateScreen from './lib/ui/GateScreen.svelte'
+  import RenameIslandDialog from './lib/ui/RenameIslandDialog.svelte'
   import { loadSession, sessionState, watchBackButton } from './lib/state/session.svelte'
 
   const baselineChoice = readBaseline()
@@ -64,3 +66,6 @@
 
 <HudShell />
 {/if}
+
+<RenameIslandDialog />
+<z-toaster position="top-center" maxVisible={2}></z-toaster>

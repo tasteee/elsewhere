@@ -15,35 +15,35 @@ export const skyMoods = {
   },
   golden:{
     label:'Golden',
-    sky:{color:'#ffb978',amount:.25},
-    horizon:{color:'#ffc58a',amount:.45},
-    fog:{color:'#f0c8a0',amount:.4},
-    light:{color:'#ffb066',amount:.5},
-    power:1.05,hemi:.95
+    sky:{color:'#ffae66',amount:.42},
+    horizon:{color:'#ffbe7a',amount:.58},
+    fog:{color:'#f2bf8c',amount:.5},
+    light:{color:'#ffa44d',amount:.68},
+    power:1.08,hemi:.96
   },
   dreamy:{
     label:'Dreamy',
-    sky:{color:'#f3a6c8',amount:.35},
-    horizon:{color:'#ffc6dc',amount:.5},
-    fog:{color:'#f4c9dc',amount:.5},
-    light:{color:'#ffd0e0',amount:.35},
-    power:.95,hemi:1.05
+    sky:{color:'#ef92be',amount:.52},
+    horizon:{color:'#ffb8d6',amount:.62},
+    fog:{color:'#f2b9d4',amount:.58},
+    light:{color:'#ffbad6',amount:.55},
+    power:.94,hemi:1.05
   },
   misty:{
     label:'Misty',
-    sky:{color:'#aab6bd',amount:.6},
-    horizon:{color:'#c7d0d4',amount:.7},
-    fog:{color:'#c3ccd0',amount:.7},
-    light:{color:'#dfe6ea',amount:.5},
-    power:.7,hemi:1.1
+    sky:{color:'#9aa8b2',amount:.68},
+    horizon:{color:'#bcc8cf',amount:.75},
+    fog:{color:'#b8c4cb',amount:.78},
+    light:{color:'#cdd9e0',amount:.62},
+    power:.62,hemi:1.08
   },
   moonlit:{
     label:'Moonlit',
-    sky:{color:'#3a5aa0',amount:.4},
-    horizon:{color:'#6f8fd0',amount:.4},
-    fog:{color:'#5d78b4',amount:.4},
-    light:{color:'#9fb4ff',amount:.55},
-    power:.9,hemi:.9
+    sky:{color:'#35559e',amount:.58},
+    horizon:{color:'#6182c8',amount:.55},
+    fog:{color:'#506ba8',amount:.55},
+    light:{color:'#8aa6ff',amount:.72},
+    power:.84,hemi:.86
   }
 }
 
@@ -58,6 +58,7 @@ export const createMoodState = () => {
 }
 
 const scratchColor = new T.Color()
+const scratchTo = new T.Color()
 
 // Blends two moods by share (0 = from, 1 = to) into output.
 export const blendMoods = (from,to,share,output) => {
@@ -69,7 +70,7 @@ export const blendMoods = (from,to,share,output) => {
     const totalWeight = fromWeight*(1-share)+toWeight*share
     const hasTint = totalWeight > 0
     scratchColor.set(fromTint.color)
-    const toColor = new T.Color(toTint.color)
+    const toColor = scratchTo.set(toTint.color)
     const isFromEmpty = fromWeight === 0
     const isToEmpty = toWeight === 0
     if (isFromEmpty) scratchColor.copy(toColor)

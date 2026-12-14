@@ -2,11 +2,12 @@ import {weatherUniforms} from './weather.js'
 import * as T from 'three/webgpu'
 import {
   uniform,vec3,vec4,float,dot,normalize,positionLocal,smoothstep,mix,pow,max,
-  floor,fract,sin,step,clamp,fog,rangeFogFactor,exponentialHeightFogFactor,
+  floor,fract,sin,step,clamp,fog,length,rangeFogFactor,exponentialHeightFogFactor,
   positionWorld,cameraPosition
 } from 'three/tsl'
 import {toSceneColor} from './lighting/display.js'
-import {nightLevel,waterTint,glintBoost,skyLight,glitterDirection,glitterStrength} from './lighting/display.js'
+import {glintBoost,skyLight,glitterDirection,glitterStrength} from './lighting/display.js'
+import {updateWaterPalette} from './waterPalette'
 import {readMoods,moodExamples} from './mood-library.js'
 import {skyMoods,createMoodState,blendMoods} from './atmosphere-moods.js'
 
@@ -23,7 +24,7 @@ import {skyMoods,createMoodState,blendMoods} from './atmosphere-moods.js'
 
 const storageKey = 'elsewhere-atmosphere-v1'
 const legacyTimeKey = 'elsewhere-time'
-const moodFadeSeconds = 2.5
+const moodFadeSeconds = .35
 const noonHeight = .78
 const noonAzimuth = Math.atan2(32,-79)
 const lightDistance = 120
@@ -46,6 +47,12 @@ const noonLight = new T.Color(noonFrame.hemiSky).multiplyScalar(noonFrame.hemi)
   .add(new T.Color(noonFrame.light).multiplyScalar(sunPower*.55))
 const lightFloor = .05
 const scratchLight = new T.Color()
+const scratchKey = new T.Color()
+const overcastFog = new T.Color('#9aaabc')
+// Radius from the island center where the sea starts and finishes
+// dissolving. The ocean plane ends at 900, well past this.
+const edgeHazeStart = 200
+const edgeHazeEnd = 620
 
 const defaultSaved = {hours:12,mood:'natural',moodStrength:1,lightStrength:1,secondsPerDay:300}
 
@@ -96,7 +103,7 @@ const blendKeyframes = (height,output) => {
   const share = span === 0 ? 0 : (height-lower.height)/span
   const smooth = share*share*(3-2*share)
 
-  for (const key of colorKeys) output[key].set(lower[key]).lerp(new T.Color(upper[key]),smooth)
+  for (const key of colorKeys) output[key].set(lower[key]).lerp(scratchKey.set(upper[key]),smooth)
   output.hemi = lower.hemi+(upper.hemi-lower.hemi)*smooth
 }
 
@@ -108,8 +115,12 @@ const createState = () => {
 
 // ---- sky dome -------------------------------------------------------
 
-const createDome = () => {
+// The dome draws after nothing and behind everything. At and below
+// the horizon it is exactly the fog color, so fully fogged land and
+// sea have no edge against it. getFogColor is the fog's own formula.
+const createDome = getFogColor => {
   const uniforms = {
+    hazeTop:uniform(.28),
     cloudTime:uniform(0),
     sky:uniform(new T.Color()),
     horizon:uniform(new T.Color()),
@@ -145,7 +156,11 @@ const createDome = () => {
   const cloudShade = mix(vec3(.88,.9,.92),vec3(.13,.17,.24),uniforms.night)
   const screenColor = mix(base,cloudShade,cover).add(sunLight.mul(float(1).sub(cover))).add(moonLight).add(starLight.mul(float(1).sub(cover)))
   const material = new T.MeshBasicNodeMaterial({side:T.BackSide,depthWrite:false,fog:false})
-  material.colorNode = vec4(toSceneColor(clamp(screenColor,float(0),float(1))),1)
+  const skyColor = toSceneColor(clamp(screenColor,float(0),float(1)))
+  // The sun and moon stay crisp inside the haze band.
+  const discs = clamp(sunDisk.add(moonDisk.mul(uniforms.night)),0,1).mul(step(float(0),height))
+  const clearShare = max(smoothstep(float(0),uniforms.hazeTop,height),discs)
+  material.colorNode = vec4(mix(getFogColor(direction),skyColor,clearShare),1)
   const mesh = new T.Mesh(new T.SphereGeometry(900,32,16),material)
   mesh.renderOrder = -10
   mesh.frustumCulled = false
@@ -155,7 +170,6 @@ const createDome = () => {
 // ---- atmosphere ------------------------------------------------------
 
 export const createAtmosphere = (world,baselineHours) => {
-  const dome = createDome()
   const state = createState()
   const direction = new T.Vector3()
   const isBaseline = baselineHours !== undefined
@@ -176,9 +190,12 @@ export const createAtmosphere = (world,baselineHours) => {
   let toMood = knownMoods[saved.mood]
   let moodShare = 1
   let moodId = saved.mood
+  // Intensity and exposure ease along with the colors on a mood change.
+  let fromStrength = moodStrength
+  let fromLight = lightStrength
   const whiteTint = new T.Color(1,1,1)
-
-  world.scene.add(dome.mesh)
+  const moodAuraColor = new T.Color(1,1,1)
+  let moodAuraStrength = 0
 
   // Fog: the old distance fog, plus a low ground mist, plus a
   // warm tint when you look toward a low sun.
@@ -187,16 +204,29 @@ export const createAtmosphere = (world,baselineHours) => {
     sunColor:uniform(new T.Color()),
     sunDirection:uniform(new T.Vector3(0,1,0)),
     sunShare:uniform(0),
+    mistAmount:uniform(.5),
+    // 0 near the player, 1 once the camera has pulled well back.
+    farClear:uniform(0),
     near:uniform(55),
     far:uniform(125)
   }
-  const fogViewDirection = normalize(positionWorld.sub(cameraPosition))
-  const fogTowardSun = max(dot(fogViewDirection,fogUniforms.sunDirection),float(0))
-  const fogSunGlow = pow(fogTowardSun,float(4)).mul(fogUniforms.sunShare)
-  const fogTinted = mix(fogUniforms.color,fogUniforms.sunColor,fogSunGlow)
+  const getFogColor = viewDirection => {
+    const towardSun = max(dot(viewDirection,fogUniforms.sunDirection),float(0))
+    const sunGlow = pow(towardSun,float(4)).mul(fogUniforms.sunShare)
+    return mix(fogUniforms.color,fogUniforms.sunColor,sunGlow)
+  }
+  const fogTinted = getFogColor(normalize(positionWorld.sub(cameraPosition)))
+  const dome = createDome(getFogColor)
+  world.scene.add(dome.mesh)
   const fogDistance = rangeFogFactor(fogUniforms.near,fogUniforms.far)
-  const fogMist = exponentialHeightFogFactor(float(.004),float(3)).mul(.5)
-  world.scene.fogNode = fog(fogTinted,max(fogDistance,fogMist))
+  const fogMist = exponentialHeightFogFactor(float(.004),float(3)).mul(fogUniforms.mistAmount)
+  // Both are sized for the near camera and would paint the island from far off.
+  const nearFog = max(fogDistance,fogMist).mul(fogUniforms.farClear.oneMinus())
+  // Measured from the island, so it holds at every camera zoom and
+  // hides the far edge of the sea without touching the land.
+  const edgeFog = smoothstep(float(edgeHazeStart),float(edgeHazeEnd),length(positionWorld.xz))
+  const fogAmount = max(nearFog,edgeFog)
+  world.scene.fogNode = fog(fogTinted,fogAmount)
 
   // The sun's shadow map follows the player. The focus point is
   // snapped to whole shadow texels in light space, so shadow
@@ -226,20 +256,42 @@ export const createAtmosphere = (world,baselineHours) => {
     world.sun.position.copy(currentLightDirection).multiplyScalar(lightDistance).add(shadowFocus)
   }
 
+  const easedShare = () => 1-(1-moodShare)**3
+  const faded = (from,to) => from+(to-from)*easedShare()
+
   const apply = () => {
     const shownHours = previewHours ?? hours
     const sunHeight = getSunHeight(shownHours)
     const normalizedHeight = sunHeight/noonHeight
     blendKeyframes(normalizedHeight,state)
-    blendMoods(fromMood,toMood,moodShare,mood)
-    for (const key of ['sky','horizon','fog']) state[key].lerp(mood[key].color,mood[key].amount*moodStrength)
-    state.light.lerp(mood.light.color,mood.light.amount*moodStrength)
-    const powerScale = 1+(mood.power-1)*moodStrength
-    const hemiScale = 1+(mood.hemi-1)*moodStrength
+    blendMoods(fromMood,toMood,easedShare(),mood)
+    const shownStrength = faded(fromStrength,moodStrength)
+    const shownLight = faded(fromLight,lightStrength)
+    for (const key of ['sky','horizon','fog']) state[key].lerp(mood[key].color,mood[key].amount*shownStrength)
+    const skyMoodPull = mood.sky.amount*shownStrength
+    const horizonMoodPull = mood.horizon.amount*shownStrength
+    const fogMoodPull = mood.fog.amount*shownStrength
+    const lightMoodPull = mood.light.amount*shownStrength
+    state.light.lerp(mood.light.color,Math.min(1,lightMoodPull*1.15))
+    // Cast the mood's sky and horizon vibe into hemisphere ambient light so
+    // terrain, grass, trees, houses, and water reflect the atmosphere.
+    state.hemiSky.lerp(mood.sky.color,Math.min(1,skyMoodPull*.82))
+    state.hemiSky.lerp(mood.light.color,Math.min(1,lightMoodPull*.35))
+    state.hemiGround.lerp(mood.horizon.color,Math.min(1,horizonMoodPull*.7))
+    state.hemiGround.lerp(mood.fog.color,Math.min(1,fogMoodPull*.35))
+    moodAuraStrength = Math.max(lightMoodPull,skyMoodPull*.85,horizonMoodPull*.75)
+    moodAuraColor.copy(whiteTint)
+    if (moodAuraStrength > 0.001) {
+      moodAuraColor.copy(mood.light.amount > 0 ? mood.light.color : mood.horizon.color)
+      if (mood.sky.amount > 0) moodAuraColor.lerp(mood.sky.color,.35)
+    }
+    fogUniforms.mistAmount.value = .5 + fogMoodPull*.45
+    const powerScale = 1+(mood.power-1)*shownStrength
+    const hemiScale = 1+(mood.hemi-1)*shownStrength
     state.hemi *= hemiScale
     state.sky.lerp(state.fog,weather.cloud*.55)
     state.horizon.lerp(state.fog,weather.cloud*.2)
-    state.fog.lerp(new T.Color('#9aaabc'),weather.cloud*.38)
+    state.fog.lerp(overcastFog,weather.cloud*.38)
     getSunDirection(shownHours,direction)
 
     const isSun = sunHeight >= 0
@@ -251,20 +303,15 @@ export const createAtmosphere = (world,baselineHours) => {
     currentLightDirection.copy(lightDirection)
     placeSun()
     world.sun.color.copy(state.light)
-    world.sun.intensity = power*lightShare*powerScale*lightStrength*(1-weather.cloud*.66)+weather.flash*2.5
+    world.sun.intensity = power*lightShare*powerScale*shownLight*(1-weather.cloud*.66)+weather.flash*2.5
     world.hemi.color.copy(state.hemiSky)
     world.hemi.groundColor.copy(state.hemiGround)
     const fill = world.settings?.usesEnvironment ? 1 : 1.16
     world.hemi.intensity = state.hemi*fill*(1-weather.cloud*.16)+weather.flash*.65
-    world.scene.fog.color.copy(state.fog)
-    fogUniforms.color.value.copy(state.fog)
     fogUniforms.sunColor.value.copy(state.light)
     fogUniforms.sunDirection.value.copy(direction)
-    const hasBackground = world.scene.background !== null
-    if (hasBackground) world.scene.background.copy(state.horizon)
 
     night = 1-smoothstepNumber(-.12,.12,sunHeight)
-    nightLevel.value = night
     scratchLight.copy(state.hemiSky).multiplyScalar(state.hemi)
     scratchLight.r += state.light.r*world.sun.intensity*.55
     scratchLight.g += state.light.g*world.sun.intensity*.55
@@ -274,15 +321,32 @@ export const createAtmosphere = (world,baselineHours) => {
     const ratioBlue = Math.pow(T.MathUtils.clamp(scratchLight.b/noonLight.b,lightFloor,1),1.3)
     skyLight.value.setRGB(ratioRed,ratioGreen,ratioBlue)
     const twilightShare = 1-smoothstepNumber(.04,.4,Math.abs(sunHeight))
-    waterTint.value.copy(whiteTint).lerp(state.light,twilightShare*.6)
+    // The one horizon color: warmed by a low sun, then held down at
+    // night so the haze never glows against a dark zenith.
+    state.fog.lerp(state.light,twilightShare*.3)
+    state.fog.lerp(state.sky,night*.35).multiplyScalar(1-night*.2)
+    state.horizon.lerp(state.sky,night*.3)
+    updateWaterPalette({
+      sunShare:normalizedHeight,
+      sky:state.sky,
+      horizon:state.horizon,
+      light:state.light,
+      mood,
+      moodStrength:shownStrength,
+      cloud:weather.cloud,
+      exposure:shownLight,
+      ambient:skyLight.value
+    })
     glitterDirection.value.copy(lightDirection)
     const glitterPower = isSun ? 1 : .45
     glitterStrength.value = lightShare*glitterPower
     const moonGlint = night*.55
     glintBoost.value = Math.max(twilightShare,moonGlint)
-    state.fog.lerp(state.light,twilightShare*.3)
     world.scene.fog.color.copy(state.fog)
     fogUniforms.color.value.copy(state.fog)
+    const hasBackground = world.scene.background !== null
+    if (hasBackground) world.scene.background.copy(state.fog)
+    dome.uniforms.hazeTop.value = .28+.24*Math.max(weather.cloud,fogMoodPull*.8)
     const isSunUp = sunHeight > 0
     fogUniforms.sunShare.value = isSunUp ? (.12+twilightShare*.5)*(1-weather.cloud) : 0
     dome.uniforms.sky.value.copy(state.sky)
@@ -350,38 +414,47 @@ export const createAtmosphere = (world,baselineHours) => {
   }
 
   // Starts easing from what is on screen now toward the new mood.
-  const setMood = id => {
+  const setMood = (id,levels = {}) => {
     const isKnown = Object.hasOwn(knownMoods,id)
     if (!isKnown) return
     const current = createMoodState()
-    blendMoods(fromMood,toMood,moodShare,current)
+    blendMoods(fromMood,toMood,easedShare(),current)
+    fromStrength = faded(fromStrength,moodStrength)
+    fromLight = faded(fromLight,lightStrength)
     fromMood = current
     toMood = knownMoods[id]
     moodShare = 0
     moodId = id
+    if (levels.strength !== undefined) moodStrength = T.MathUtils.clamp(levels.strength,0,1)
+    if (levels.light !== undefined) lightStrength = T.MathUtils.clamp(levels.light,.4,1.6)
     save()
   }
 
-  const setCustomMood = (name,data) => {
-    const id = 'custom:'+name
-    knownMoods[id] = data
-    setMood(id)
+  // Shows an unsaved edit of the current mood. Picking a mood drops it.
+  const tuneMood = data => {
+    fromMood = data
+    toMood = data
+    apply()
   }
 
-  const resetMood = () => {
-    setMood('natural')
-    setMoodStrength(1)
-    setLightStrength(1)
+  const addMood = (name,data) => {
+    knownMoods['custom:'+name] = data
+  }
+
+  const forgetMood = name => {
+    delete knownMoods['custom:'+name]
   }
 
   const setMoodStrength = value => {
     moodStrength = T.MathUtils.clamp(value,0,1)
+    fromStrength = moodStrength
     apply()
     save()
   }
 
   const setLightStrength = value => {
     lightStrength = T.MathUtils.clamp(value,.4,1.6)
+    fromLight = lightStrength
     apply()
     save()
   }
@@ -402,11 +475,13 @@ export const createAtmosphere = (world,baselineHours) => {
   const getIsCycling = () => isCycling
   const getNight = () => night
   const getSky = () => state.horizon
+  const getMoodAura = () => ({color:moodAuraColor,strength:moodAuraStrength})
 
   apply()
   return {
-    dome:dome.mesh,update,setWeather:value => { weather = value },setTime,setPreviewTime,getTime,getNight,getSky,setSecondsPerDay,toggleCycling,
-    setMood,getMood,getMoodData:() => structuredClone(toMood),setCustomMood,resetMood,setMoodStrength,getMoodStrength,setLightStrength,getLightStrength,
+    dome:dome.mesh,update,setWeather:value => { weather = value },setTime,setPreviewTime,getTime,getNight,getSky,getMoodAura,setSecondsPerDay,toggleCycling,
+    setFarClear:value => { fogUniforms.farClear.value = value },
+    setMood,getMood,getMoodData:() => structuredClone(toMood),tuneMood,addMood,forgetMood,setMoodStrength,getMoodStrength,setLightStrength,getLightStrength,
     getSecondsPerDay,getIsCycling,getCurrentSunDirection,getSunColor,getSunHeightShare
   }
 }

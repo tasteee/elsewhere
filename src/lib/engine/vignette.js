@@ -6,7 +6,8 @@
 const dayStrength = .14
 const nightStrength = .36
 const nightTint = [.72,.79,1]
-const lightPull = .3
+const lightPull = .32
+const moodPull = .28
 const nightPull = .55
 
 const toByte = value => Math.round(Math.min(1,Math.max(0,value))*255)
@@ -19,13 +20,22 @@ export const createVignette = () => {
   document.body.append(overlay,grade)
   let lastKey = ''
 
-  const update = (night,lightColor) => {
+  /**
+   * @param {number} night
+   * @param {{ r: number, g: number, b: number }} lightColor
+   * @param {{ color: { r: number, g: number, b: number }, strength: number } | null} [moodAura]
+   */
+  const update = (night,lightColor,moodAura = null) => {
     const strength = dayStrength+(nightStrength-dayStrength)*night
+    const auraStrength = (moodAura?.strength ?? 0)*moodPull
+    const aura = moodAura?.color
     const channels = [lightColor.r,lightColor.g,lightColor.b]
+    const auraChannels = aura ? [aura.r,aura.g,aura.b] : [1,1,1]
     const tinted = channels.map((channel,index) => {
       const dayValue = 1+(channel-1)*lightPull
       const nightValue = 1+(nightTint[index]-1)*nightPull
-      return dayValue+(nightValue-dayValue)*night
+      const base = dayValue+(nightValue-dayValue)*night
+      return base*(1+(auraChannels[index]-1)*auraStrength)
     })
     const tint = 'rgb('+tinted.map(toByte).join(' ')+')'
     const key = strength.toFixed(2)+tint

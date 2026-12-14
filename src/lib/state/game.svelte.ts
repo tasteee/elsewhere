@@ -1,4 +1,4 @@
-export type CameraView = 'close' | 'wide' | 'map'
+export type CameraView = 'follow' | 'map'
 export type GameMode = 'play' | 'build' | 'furnish' | 'wardrobe' | 'photo'
 
 export interface InteractOption {
@@ -23,7 +23,7 @@ class GameState {
   isMobile = typeof window !== 'undefined' && (this.hasTouch || window.innerWidth < 800)
 
   mode = $state<GameMode>('play')
-  activeView = $state<CameraView>('wide')
+  activeView = $state<CameraView>('follow')
   problem = $state<string | null>(null)
 
   toastText = $state('')
@@ -44,8 +44,8 @@ class GameState {
   jumpReady = $state(false)
   jumpEngaged = $state(false)
 
-  sceneMenuOpen = $state(false)
   skyPanelOpen = $state(false)
+  settingsOpen = $state(false)
   timeLabel = $state('Day')
   isPhotoEnabled = $state(false)
 
@@ -111,7 +111,6 @@ class GameState {
   }
 
   closeSceneTools = () => {
-    this.sceneMenuOpen = false
     this.skyPanelOpen = false
   }
 }

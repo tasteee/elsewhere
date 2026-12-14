@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rail } from './rail'
   import '@tasteee/zest/z-button'
   import { editorState } from '../state/editor.svelte'
 
@@ -20,7 +21,7 @@
       ‹ Catalog
     </z-button>
     <strong id="objectName">{editorState.selectedName}</strong>
-    <div id="selectionSwatches" class="swatches">
+    <div use:rail id="selectionSwatches" class="swatches">
       {#each editorState.selectedFinishes as finish (finish.asset.id)}
         {@const active = editorState.selectedRecord?.asset?.id === finish.asset.id}
         <button

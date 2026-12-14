@@ -1,5 +1,43 @@
-import { moodExamples, readMoods, storeMood } from '../engine/mood-library.js'
+import { moodExamples, readMoods, removeMood, renameMood, storeMood } from '../engine/mood-library.js'
+import { skyMoodOrder, skyMoods } from '../engine/atmosphere-moods.js'
 import type { QualityPreference, QualityTier } from '../engine/rendererSetup'
+
+export interface MoodData {
+  label?: string
+  sky: { color: string; amount: number }
+  light: { color: string; amount: number }
+  /** Saved moods remember the sliders they were captured with. */
+  intensity?: number
+  exposure?: number
+  [key: string]: unknown
+}
+
+export interface MoodCard {
+  id: string
+  label: string
+  /** Gradient preview: sky tint to light tint. */
+  sky: string
+  light: string
+  intensity: number
+  exposure?: number
+  isCustom: boolean
+}
+
+// How strong each built-in mood is meant to be when first picked.
+const moodIntensity: Record<string, number> = {
+  natural: 1, golden: 0.9, dreamy: 0.85, misty: 0.8, moonlit: 1, cozy: 0.9, neon: 0.9
+}
+
+const toCard = (id: string, mood: MoodData): MoodCard => ({
+  id,
+  label: mood.label ?? id,
+  // Untinted moods preview as a clear daytime sky.
+  sky: mood.sky.amount > 0 ? mood.sky.color : '#86cfe6',
+  light: mood.light.amount > 0 ? mood.light.color : '#fff4db',
+  intensity: mood.intensity ?? moodIntensity[id] ?? 1,
+  exposure: mood.exposure,
+  isCustom: id.startsWith('custom:')
+})
 
 export interface SkyController {
   getTime: () => number
@@ -9,19 +47,15 @@ export interface SkyController {
   getSecondsPerDay: () => number
   setSecondsPerDay: (seconds: number) => void
   getMood: () => string
-  setMood: (id: string) => void
+  setMood: (id: string, levels?: { strength?: number; light?: number }) => void
   getMoodStrength: () => number
   setMoodStrength: (value: number) => void
   getLightStrength: () => number
   setLightStrength: (value: number) => void
-  getMoodData: () => {
-    label?: string
-    sky: { color: string; amount: number }
-    light: { color: string; amount: number }
-    [key: string]: unknown
-  }
-  setCustomMood: (name: string, mood: unknown) => void
-  resetMood: () => void
+  getMoodData: () => MoodData
+  tuneMood: (mood: MoodData) => void
+  addMood: (name: string, mood: MoodData) => void
+  forgetMood: (name: string) => void
 }
 
 export interface WeatherController {
@@ -48,8 +82,6 @@ export interface VisualOptions {
   qualityPreference: QualityPreference
   activeTier: QualityTier
   backend: 'WebGPU' | 'WebGL2'
-  getPalette: () => number
-  setPalette: (strength: number) => void
   setBloom: (enabled: boolean) => void
   setQuality: (pref: QualityPreference) => void
 }
@@ -75,10 +107,10 @@ export const timePresets = [
 ]
 
 export const cycleChoices = [
-  { label: 'Off', seconds: 0 },
-  { label: '5 min', seconds: 300 },
-  { label: '2 min', seconds: 120 },
-  { label: '1 min', seconds: 60 }
+  { label: 'Paused', detail: '', seconds: 0 },
+  { label: 'Slow', detail: '5m', seconds: 300 },
+  { label: 'Normal', detail: '2m', seconds: 120 },
+  { label: 'Fast', detail: '1m', seconds: 60 }
 ]
 
 class AtmosphereState {
@@ -89,7 +121,6 @@ class AtmosphereState {
   moodId = $state('natural')
   moodStrength = $state(1)
   lightStrength = $state(1)
-  paletteStrength = $state(0)
 
   canUseBloom = $state(false)
   hasBloom = $state(false)
@@ -105,7 +136,17 @@ class AtmosphereState {
   isReduced = $state(false)
   isSoundOn = $state(false)
 
-  savedMoodChoices = $state<{ value: string; label: string }[]>([])
+  moodCards = $state.raw<MoodCard[]>([])
+  skyTint = $state('#86cfe6')
+  lightTint = $state('#fff4db')
+  isTinted = $state(false)
+
+  activeMood = $derived(this.moodCards.find(card => card.id === this.moodId))
+  isMoodDirty = $derived(
+    this.isTinted ||
+      Math.abs(this.moodStrength - (this.activeMood?.intensity ?? 1)) > 0.005 ||
+      Math.abs(this.lightStrength - (this.activeMood?.exposure ?? 1)) > 0.005
+  )
 
   private sky: SkyController | null = null
   private weather: WeatherController | null = null
@@ -120,7 +161,6 @@ class AtmosphereState {
     this.qualityPreference = visuals.qualityPreference
     this.activeTier = visuals.activeTier
     this.backend = visuals.backend
-    this.paletteStrength = visuals.getPalette()
     this.seasons = weather.seasons
     const w = weather.get()
     this.weatherMode = w.mode
@@ -129,20 +169,27 @@ class AtmosphereState {
     this.hasFlashes = w.hasFlashes
     this.isReduced = w.isReduced
     this.isSoundOn = w.isSoundOn
-    this.refreshSavedMoods()
+    this.refreshMoods()
     this.syncFromSky()
+    this.readTints()
     this.ready = true
   }
 
-  refreshSavedMoods = () => {
-    const examples = Object.entries(moodExamples as Record<string, { label: string }>).map(
-      ([id, mood]) => ({ value: id, label: mood.label })
+  refreshMoods = () => {
+    const builtIn = { ...skyMoods, ...moodExamples } as unknown as Record<string, MoodData>
+    const ids = [...(skyMoodOrder as string[]), ...Object.keys(moodExamples)]
+    const custom = (readMoods() as { name: string; mood: MoodData }[]).map(item =>
+      toCard('custom:' + item.name, { ...item.mood, label: item.name })
     )
-    const custom = (readMoods() as { name: string }[]).map(item => ({
-      value: 'custom:' + item.name,
-      label: item.name
-    }))
-    this.savedMoodChoices = [{ value: '', label: 'Choose…' }, ...examples, ...custom]
+    this.moodCards = [...ids.map(id => toCard(id, builtIn[id])), ...custom]
+  }
+
+  private readTints = () => {
+    const card = this.activeMood
+    if (!card) return
+    this.skyTint = card.sky
+    this.lightTint = card.light
+    this.isTinted = false
   }
 
   syncFromSky = () => {
@@ -191,10 +238,77 @@ class AtmosphereState {
     this.syncFromSky()
   }
 
-  setMood = (id: string) => {
-    if (!id) return
-    this.moodId = id
-    this.sky?.setMood(id)
+  setMood = (id: string, light?: number) => {
+    const card = this.moodCards.find(item => item.id === id)
+    if (!card || !this.sky) return
+    this.sky.setMood(id, { strength: card.intensity, light: light ?? card.exposure })
+    this.syncFromSky()
+    this.readTints()
+  }
+
+  setTint = (part: 'sky' | 'light', color: string) => {
+    if (!this.sky) return
+    const shown = part === 'sky' ? this.skyTint : this.lightTint
+    if (color.toLowerCase() === shown.toLowerCase()) return
+    const mood = this.sky.getMoodData()
+    // An untinted part needs some pull before its new color shows.
+    const floor = part === 'sky' ? 0.35 : 0.4
+    mood[part] = { color, amount: Math.max(floor, mood[part].amount) }
+    this.sky.tuneMood(mood)
+    if (part === 'sky') this.skyTint = color
+    else this.lightTint = color
+    this.isTinted = true
+  }
+
+  resetMood = () => {
+    this.setMood(this.moodId, this.activeMood?.exposure ?? 1)
+  }
+
+  private checkName = (name: string): string => {
+    if (!name) return 'Enter a name'
+    if (this.moodCards.some(card => card.isCustom && card.label === name)) return 'That name is taken'
+    return ''
+  }
+
+  /** Saves the look on screen. Returns a problem to show, or ''. */
+  saveMood = (title: string): string => {
+    if (!this.sky) return 'Sky unavailable'
+    const name = title.trim()
+    const problem = this.checkName(name)
+    if (problem) return problem
+    const mood: MoodData = {
+      ...this.sky.getMoodData(),
+      label: name,
+      intensity: this.moodStrength,
+      exposure: this.lightStrength
+    }
+    if (!storeMood(name, mood)) return 'Could not save mood'
+    this.sky.addMood(name, mood)
+    this.refreshMoods()
+    this.setMood('custom:' + name)
+    return ''
+  }
+
+  renameSavedMood = (from: string, title: string): string => {
+    if (!this.sky) return 'Sky unavailable'
+    const name = title.trim()
+    if (name === from) return ''
+    const problem = this.checkName(name)
+    if (problem) return problem
+    const saved = (readMoods() as { name: string; mood: MoodData }[]).find(item => item.name === from)
+    if (!saved || !renameMood(from, name)) return 'Could not rename mood'
+    this.sky.addMood(name, { ...saved.mood, label: name })
+    this.refreshMoods()
+    if (this.moodId === 'custom:' + from) this.setMood('custom:' + name)
+    this.sky.forgetMood(from)
+    return ''
+  }
+
+  deleteSavedMood = (name: string) => {
+    if (!this.sky || !removeMood(name)) return
+    this.refreshMoods()
+    if (this.moodId === 'custom:' + name) this.setMood('natural')
+    this.sky.forgetMood(name)
   }
 
   setMoodStrength = (value: number) => {
@@ -205,11 +319,6 @@ class AtmosphereState {
   setLightStrength = (value: number) => {
     this.lightStrength = value
     this.sky?.setLightStrength(value)
-  }
-
-  setPalette = (strength: number) => {
-    this.paletteStrength = strength
-    this.visuals?.setPalette(strength)
   }
 
   setBloom = (enabled: boolean) => {
@@ -251,38 +360,6 @@ class AtmosphereState {
     if (!this.weather) return
     const result = await this.weather.setSound(enabled)
     this.isSoundOn = typeof result === 'boolean' ? result : enabled
-  }
-
-  getMoodData = () => this.sky?.getMoodData() ?? null
-
-  saveCustomMood = (
-    title: string,
-    skyTint: string,
-    lightTint: string,
-    baseMood: ReturnType<SkyController['getMoodData']> | null
-  ): { ok: boolean; message: string; value?: string } => {
-    if (!this.sky) return { ok: false, message: 'Sky unavailable' }
-    const trimmed = title.trim()
-    if (!trimmed) return { ok: false, message: 'Enter a name' }
-    const mood = baseMood ? structuredClone(baseMood) : this.sky.getMoodData()
-    mood.label = trimmed
-    if (skyTint !== mood.sky.color) {
-      mood.sky = { color: skyTint, amount: Math.max(0.35, mood.sky.amount) }
-    }
-    if (lightTint !== mood.light.color) {
-      mood.light = { color: lightTint, amount: Math.max(0.4, mood.light.amount) }
-    }
-    const stored = storeMood(trimmed, mood)
-    if (!stored) return { ok: false, message: 'Could not save mood' }
-    this.sky.setCustomMood(trimmed, mood)
-    this.refreshSavedMoods()
-    this.syncFromSky()
-    return { ok: true, message: 'Mood saved', value: 'custom:' + trimmed }
-  }
-
-  resetMood = () => {
-    this.sky?.resetMood()
-    this.syncFromSky()
   }
 }
 

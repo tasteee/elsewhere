@@ -1,15 +1,19 @@
 <script lang="ts">
   import '@tasteee/zest/z-button'
   import '@tasteee/zest/z-input'
+  import '@tasteee/zest/z-menu'
+  import '@tasteee/zest/z-menu-item'
   import type { IslandSummaryT } from '../api/elsewhereApi'
   import {
     createNewIsland,
     openIsland,
     removeIsland,
     sessionState,
+    setIslandVisibility,
     signOut,
     uploadLocalIsland
   } from '../state/session.svelte'
+  import Icon from './Icon.svelte'
 
   let newName = $state('')
   let confirmingId = $state<string | null>(null)
@@ -20,6 +24,11 @@
   const accountLabel = $derived(sessionState.user?.email ?? sessionState.user?.name ?? '')
 
   const describeIsland = (island: IslandSummaryT): string => {
+    const audience = island.visibility === 'public' ? 'Public' : 'Private'
+    return `${audience} · ${describeVisit(island)}`
+  }
+
+  const describeVisit = (island: IslandSummaryT): string => {
     if (!island.hasSave) return 'Not visited yet'
     const date = new Date(island.updatedAt).toLocaleDateString(undefined, {
       month: 'short',
@@ -27,6 +36,12 @@
       year: 'numeric'
     })
     return `Last played ${date}`
+  }
+
+  const handleOption = (event: Event, island: IslandSummaryT) => {
+    const choice = (event as CustomEvent<{ value: string }>).detail.value
+    if (choice === 'rename') sessionState.renamingId = island.id
+    if (choice === 'private' || choice === 'public') setIslandVisibility(island.id, choice)
   }
 
   const handleNameInput = (event: Event) => {
@@ -65,7 +80,7 @@
     {#each sessionState.islands as island (island.id)}
       <li class="gate-island">
         <div class="gate-island-text">
-          <strong>{island.name}</strong>
+          <strong title={island.name}>{island.name}</strong>
           <span>{describeIsland(island)}</span>
         </div>
         <div class="gate-island-actions">
@@ -86,6 +101,25 @@
           >
             Enter
           </z-button>
+          <z-menu align="end" onselect={(event: Event) => handleOption(event, island)}>
+            <z-button
+              class="gate-island-more"
+              slot="trigger"
+              kind="ghost"
+              size="sm"
+              is-icon
+              aria-label={`More actions for ${island.name}`}
+            >
+              <span class="hud-icon"><Icon name="Scene" /></span>
+            </z-button>
+            <z-menu-item value="rename">Rename</z-menu-item>
+            <z-menu-item
+              value={island.visibility === 'public' ? 'private' : 'public'}
+              is-disabled={sessionState.savingVisibilityIds.includes(island.id) || undefined}
+            >
+              {island.visibility === 'public' ? 'Make private' : 'Make public'}
+            </z-menu-item>
+          </z-menu>
         </div>
       </li>
     {/each}

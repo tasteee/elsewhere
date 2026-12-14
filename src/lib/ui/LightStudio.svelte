@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rail } from './rail'
   import '@tasteee/zest/z-button'
   import '@tasteee/zest/z-slider'
   import '@tasteee/zest/z-color-picker'
@@ -92,7 +93,7 @@
   </div>
 
   <div id="lightAppearance" class:isOff inert={isOff}>
-    <div id="lightPalette" role="group" aria-label="Light color">
+    <div use:rail id="lightPalette" role="group" aria-label="Light color">
       {#each lightPalette as preset}
         {@const active = currentColor === preset.color.toLowerCase()}
         <z-button

@@ -18,16 +18,20 @@ button:disabled {opacity:.4}
 button:focus-visible,input:focus-visible,select:focus-visible {outline:2px solid var(--border-focus)}
 @media(hover:hover){button:enabled:hover{background:var(--surface-strong)}}
 button:enabled:active {opacity:.78}
+/* Horizontal rails with hidden content (lib/ui/rail.ts). */
+[data-rail] {cursor:grab;user-select:none}
+[data-rail] :is(button,z-button),[data-rail] z-button::part(base) {cursor:inherit}
+[data-rail='dragging'] {cursor:grabbing}
 .top,#studioBar {
   position:absolute;top:max(12px,env(safe-area-inset-top));left:0;right:0;
   display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:3
 }
 .top>*,#studioBar>* {pointer-events:auto}
-#views,.pills,.glass,#houseTray,#hint,#toast,#jump {
+.pills,.glass,#houseTray,#hint,#toast,#jump {
   background:var(--surface-overlay);border:1px solid var(--border-default);
   border-radius:var(--radius-xl);box-shadow:var(--shadow-overlay)
 }
-#views,.pills {display:flex;gap:2px;padding:4px}
+.pills {display:flex;gap:2px;padding:4px}
 #build,#done {border-radius:var(--radius-md);box-shadow:var(--shadow-overlay)}
 #hint,#toast,#houseTray,#panel {
   position:absolute;left:50%;transform:translateX(-50%);width:max-content;max-width:96vw
@@ -56,12 +60,9 @@ body {
 #jump.ready {background:var(--surface-inverse);color:var(--text-inverse)}
 @media(max-width:510px){
   z-button {--z-button-padding-inline:10px}
-  #views {width:min(200px,54vw)}
-  #views z-button {flex:1;--z-button-padding-inline:4px}
 }
 @media(max-width:365px){
   z-button {--z-button-padding-inline:7px}
-  #views z-button {--z-button-padding-inline:2px}
 }
 @media(max-height:500px){
   #pad {bottom:18px;width:108px;height:108px}

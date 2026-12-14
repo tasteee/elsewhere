@@ -31,23 +31,43 @@
   transform:translateX(-50%);justify-content:center;gap:2px;
   pointer-events:auto
 }
-#studioBar button,#sceneMenu,#snapOrbit,#searchToggle {
+#studioBar button,#snapOrbit,#searchToggle {
   display:grid;place-items:center;width:39px;min-height:36px;padding:0
 }
-#studioBar button svg,#sceneMenu svg,#snapOrbit svg,#searchToggle svg {
+#studioBar button svg,#snapOrbit svg,#searchToggle svg,.hud-icon svg {
   width:21px;height:21px;fill:none;stroke:currentColor;
   stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round
 }
+.hud-icon {display:grid;place-items:center}
 #studioBar button:enabled:hover {background:var(--surface-subtle)}
+/* Floating panels start below this: the top bar plus a gap. */
+:root {--hud-safe-top:calc(max(12px,env(safe-area-inset-top)) + 58px)}
+/* Narrow editing moves the edit toolbar to a second row. */
+@media (max-width:650px) {
+  .editing {--hud-safe-top:calc(max(12px,env(safe-area-inset-top)) + 112px)}
+}
+/* Every top-bar control shares one height and corner radius. */
 #sceneDock {
   position:absolute;z-index:4;top:max(12px,env(safe-area-inset-top));
-  right:max(8px,env(safe-area-inset-right));display:flex;align-items:center;gap:5px
+  right:max(8px,env(safe-area-inset-right));display:flex;align-items:stretch;gap:5px
 }
-#sceneTools {position:relative}
-#sceneMenu svg {stroke-width:3.2}
-#sceneOptions {
-  position:absolute;top:calc(100% + 8px);right:0;
-  display:grid;gap:3px;min-width:108px;padding:5px
+#sceneTools {--z-toolbar-gap:2px;--z-toolbar-padding:4px;--z-toolbar-bg:var(--surface-overlay);--z-toolbar-radius:var(--radius-xl)}
+#sceneTools::part(base) {align-items:center}
+#sceneTools z-tooltip.isSuppressed::part(panel) {display:none}
+#build,#done {display:flex}
+#build::part(base),#done::part(base),#build::part(control),#done::part(control) {height:100%}
+#map .hud-label {margin-left:var(--space-1-5)}
+@media (max-width:600px) {
+  #map .hud-label {display:none}
+  #map {width:var(--control-height-md);--z-button-padding-inline:0}
+}
+#islandName {
+  position:absolute;z-index:3;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+  padding:var(--space-2) var(--space-3);font-size:var(--font-size-xs);color:var(--text-secondary);
+  max-width:40vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block
+}
+@media (max-width:600px) {
+  #islandName {top:calc(max(12px,env(safe-area-inset-top)) + 58px)}
 }
 #snapOrbit {position:absolute;top:72px;right:max(10px,env(safe-area-inset-right));z-index:3}
 #toolOptions {display:flex;justify-content:center;gap:5px;padding:6px}

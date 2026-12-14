@@ -11,10 +11,11 @@ All screen-space UI MUST be built on **Zest `2.0.0-rc.1`**.
 * **Primitives first:** Before writing custom markup or styles, inspect the installed `zest` (`2.0.0-rc.1`) primitives and tokens and compose directly from them (`surface`, `sheet`, `drawer`, `toolbar`, `dock`, `tabs`, `button`, `button-group`, `toggle-button-group`, `chip`, `chip-group`, `slider`, `color-swatch`, `color-picker`, `input`, `scroll-area`, `separator`, `badge`, `status-dot`, `popover`, `dialog`, `toaster`).
 * **Tokens everywhere:** Never hardcode arbitrary hex colors, border radii, font sizes, spacing values, or z-index layers when a Zest `2.0.0-rc.1` token exists. Even custom game-specific controls (radial thumbsticks, 3D-projected reticles, custom color wheels) MUST consume Zest surface, border, radius, typography, and motion tokens.
 * **No utility-class CSS:** Never introduce Tailwind or utility-class styling. Use Zest primitives and declarative semantic styles.
-* **Zero native browser controls:** Never expose unstyled browser `<input type="range">`, `<input type="color">`, or native `<select>` widgets. Every interactive control must use Zest `2.0.0-rc.1` styling and match the dark-glass game aesthetic.
+* **Zero native browser controls:** Never expose unstyled browser `<input type="range">`, `<input type="color">`, or native `<select>` widgets. Every interactive control must use Zest `2.0.0-rc.1` styling and match the stepped dark-surface game aesthetic.
 
 ### Visual Language
-* **Layered flat monochrome glass:** Use Zest's stepped dark surface scale, subtle backdrop blur, and crisp `1px` hairline borders (`rgba(255, 255, 255, 0.08–0.14)`). Avoid heavy drop shadows, neon outlines, and decorative gradients.
+* **Layered flat monochrome surfaces:** Use Zest's stepped dark surface scale with solid or high-opacity fills and crisp `1px` border tokens. No `backdrop-filter` blur or translucency unless a Zest `surface` token defines it. Avoid heavy drop shadows, neon outlines, and decorative gradients.
+* **One corner-radius scale:** Buttons, including icon-only triggers, are square-cornered Zest buttons sharing the height and radius tokens of `Build` / `Play`. Circles are only for things that are inherently round: `color-swatch`, `status-dot`, slider thumbs, and the wind compass.
 * **Strict hierarchy:** Reserve high-contrast solid light fills strictly for:
   1. The single primary mode-exit or commit CTA (`Play`, `Build`, `Apply`, `✓`).
   2. The active item inside a segmented toggle (`Build | Furnish`, `Off | Night | On`, `All`).
@@ -39,14 +40,19 @@ Muscle memory must transfer seamlessly across every mode. Controls NEVER wander 
 
 | Zone | Permanent Role | Play | Build | Furnish | Wardrobe |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Top-Left** | Mode / View Context | Camera pill (`Close \| Wide \| Map`) | Mode toggle (`Build \| Furnish`) | Mode toggle (`Build \| Furnish`) | `[←]` Back button |
+| **Top-Left** | Spatial View / Mode | `[Map]` (`[← Back]` in map view) | Mode toggle (`Build \| Furnish`) | Mode toggle (`Build \| Furnish`) | `[←]` Back button |
 | **Top-Center** | History & Structural View | *Empty* | `[Undo] [Redo]` · `[1F]` · `[Wall View]` | `[Undo] [Redo]` · `[1F]` · `[Wall View]` | `[Undo] [Redo]` |
-| **Top-Right** | Scene Tools & Primary Commit | `[⋯ Scene]` · `[Build]` | `[⋯ Scene]` · `[Play]` | `[⋯ Scene]` · `[Play]` | `[Apply]` |
+| **Top-Right** | Atmosphere, Menu & Primary Commit | `[World]` · `[Photo]` · `[Menu]` · `[Build]` | `[World]` · `[Menu]` · `[Play]` | `[World]` · `[Menu]` · `[Play]` | `[Apply]` |
 | **Bottom Dock** | Active Manipulation | Floating stick (L) + Action/Jump arc (R) | Architectural tool rail | Catalog drawer OR Selected-item bar | Collapsible 3-detent studio sheet |
 
 ### Non-Negotiable Spatial Rules
 * **`Undo` and `Redo` NEVER leave Top-Center.** Never place `Undo` inside a search bar, catalog drawer, or selected-item inspector.
-* **No naked text over 3D space.** Every top-level control (`Dusk`, `Photo`, etc.) must live inside a frosted Zest pill/surface or inside the `[⋯ Scene]` popover.
+* **No naked text over 3D space.** Every top-level control lives inside a stepped-surface toolbar; `[World]`, `[Photo]` and `[Menu]` share one.
+* **Never name a button after a state.** The World Studio button shows the current sky as its icon and is labelled `World & Weather`; `Night` or `Storm` is never its name.
+* **World Studio and Settings stay apart.** Live atmosphere (`Sky | Weather | Moods`) is in World Studio. Graphics, audio and accessibility are in the Settings dialog, opened from the game menu.
+* **No zoom preset buttons.** Scroll, pinch and `+` / `-` zoom continuously, and the camera pitch follows the distance.
+* **Game menu:** a Zest `popover`, because `z-menu` only renders its own items. Renaming opens a centered dialog, never an inline field.
+* **Game menu rows:** left-aligned rows with a leading icon and `40px` minimum height, headed by the current island (name, an owner-only rename button and a `Private | Public` toggle), with `Sign out` last below a separator.
 * **One primary CTA per screen.** The Top-Right solid light button is always the unmistakable forward/exit action.
 
 ---
@@ -82,7 +88,7 @@ Muscle memory must transfer seamlessly across every mode. Controls NEVER wander 
   * Size: `1:1` square (`76px` mobile, `84px` desktop), `8px` gap, Zest medium radius (`12px`).
   * Padding: `0px` inner image padding (`width: 100%; height: 100%; object-fit: cover`) over a subtle neutral radial backdrop with a `1px` inset hairline border.
   * Accessibility: Always set `aria-label` to the item's display name; show the readable name in the Inspector header once selected.
-* **Edge fade:** Apply a `16px` horizontal CSS `mask-image` alpha fade to scrollable thumbnail rails so clipped items dissolve cleanly.
+* **Edge fade:** Thumbnail rails follow the global horizontal-rail rules in §6.
 * **Collapse variants:** Represent multi-colorway assets as **one card** with tiny corner swatch dots (`5px`)—never duplicate cards for each color.
 
 ### Selected-Item Inspector & Light Studio
@@ -128,6 +134,12 @@ Muscle memory must transfer seamlessly across every mode. Controls NEVER wander 
 | Focus acquire / Panel swap | `120–160ms` ease-out | Subtle slide (`+6px`–`+8px`) + opacity cross-fade; zero layout jump |
 | Camera mode / tab glide | `320–380ms` ease-out-cubic | Smoothly interpolates rig; cancels immediately on user pointer-down |
 | Live scrubbing (sliders/swatches) | `0ms` (real-time frame update) | Coalesce continuous drags into **one** Undo history entry on pointer-up |
+
+### Horizontal rails (mood cards, catalog tiles, chips, swatches, garment strips)
+Attach `use:rail` (`src/lib/ui/rail.ts`) to every horizontal strip; do not hand-roll masks or drag code.
+* **Flush and full-bleed:** The track reaches the panel edge (negative inline margin equal to the panel padding, mirrored as padding inside), so the first item lines up with the content around it.
+* **Conditional fade:** `16px`, only on an edge with hidden content. No native scrollbar.
+* **Mouse:** Click-and-drag past a `5px` threshold with a short coast, never selecting the item under a drag release. The wheel scrolls sideways. Touch scrolling stays native.
 
 ---
 

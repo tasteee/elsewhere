@@ -49,7 +49,6 @@
   import { createFireflies, createDust } from '../engine/fireflies.js'
   import { createEmbers } from '../engine/embers.js'
   import { createGamePost } from '../engine/gamepost.js'
-  import { setCatalogPalette } from '../engine/lighting/materials.js'
   import { createEnvironment } from '../engine/lighting/environment.js'
   import { createBaselineSession } from '../engine/baseline.js'
   import { createMotion } from '../engine/motion.js'
@@ -58,7 +57,7 @@
   import { createPlayerAvatar } from '../engine/avatars/player.js'
   import { createInteraction } from '../engine/interact.js'
   import { createViewpoint } from '../engine/viewpoint.js'
-  import { startFollowZoom, wideDistance } from '../engine/gestures.js'
+  import { startFollowZoom, wideDistance, closeDistance, followTilt } from '../engine/gestures.js'
   import { bindOrbit, bindPad, stick, orbit } from '../engine/controls.js'
   import { getPlant } from '../engine/plants.js'
 
@@ -222,18 +221,8 @@
       }, 700)
     }
 
-    let paletteStrength = 0
-    try {
-      if (!baseline) paletteStrength = Number(localStorage.getItem('elsewhere-palette') ?? 0)
-    } catch (error) {
-      console.warn('Palette preference unavailable', error)
-    }
-    if (!Number.isFinite(paletteStrength)) paletteStrength = 0
-    paletteStrength = T.MathUtils.clamp(paletteStrength, 0, 1)
-
     const getModel = createModelCache({
       usesEnvironment: graphics.settings.usesEnvironment,
-      getPaletteStrength: () => paletteStrength,
       makeStarter: make
     })
 
@@ -415,16 +404,6 @@
       qualityPreference: graphics.preference,
       activeTier: graphics.tier,
       backend: graphics.backend,
-      getPalette: () => paletteStrength,
-      setPalette: (strength: number) => {
-        paletteStrength = strength
-        setCatalogPalette(strength)
-        try {
-          if (!baseline) localStorage.setItem('elsewhere-palette', String(strength))
-        } catch (error) {
-          console.warn('Palette preference could not be saved', error)
-        }
-      },
       setBloom: (enabled: boolean) => {
         const url = new URL(location.href)
         url.searchParams.set('bloom', enabled ? 'on' : 'off')
@@ -467,7 +446,8 @@
 
     let lastClockText = ''
     const showTime = () => {
-      if (gameState.skyPanelOpen) atmosphereState.syncFromSky()
+      // The top bar's weather icon follows the clock even with the studio closed.
+      atmosphereState.syncFromSky()
       const label = atmosphereState.getTimeLabel()
       if (label === lastClockText) return
       lastClockText = label
@@ -685,8 +665,13 @@
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (baseline || photo.isOpen() || fittingRoom.isOpen()) return
+      if (sessionState.renamingId) return
       const target = event.target as HTMLElement | null
       if (target?.matches?.('input, select, textarea, [contenteditable], z-input')) return
+      // Arrow keys and Space belong to the sky studio and settings while focused.
+      if (target?.closest?.('.sky-panel, z-dialog, .game-menu')) return
+      // Space on the focused menu button opens the menu instead of jumping.
+      if (event.code === 'Space' && target?.closest?.('#sceneMenu')) return
       const key = event.key.toLowerCase()
       if (event.code === 'Space' && !event.repeat && !building) {
         event.preventDefault()
@@ -707,6 +692,10 @@
         gameState.trackHint('interact')
       }
       if (key === 'r' && building) builder.rotate(1)
+      const isZoomKey = key === '=' || key === '+' || key === '-'
+      if (isZoomKey && !building && activeView !== 'map') {
+        applyFollowZoom(followDistance + (key === '-' ? 6 : -6))
+      }
     }
     const handleKeyUp = (event: KeyboardEvent) => keys.delete(event.key.toLowerCase())
     const handleBlur = () => keys.clear()
@@ -715,41 +704,17 @@
     window.addEventListener('keyup', handleKeyUp)
     window.addEventListener('blur', handleBlur)
 
-    let activeView: CameraView = 'wide'
+    let activeView: CameraView = 'follow'
     let followDistance = wideDistance
-    let lastFollowView: 'close' | 'wide' = 'wide'
-    let lastFollowDistance = wideDistance
 
     const applyFollowZoom = (dist: number) => {
-      followDistance = T.MathUtils.clamp(dist, 10, wideDistance)
-      lastFollowDistance = followDistance
-      const preset: 'close' | 'wide' = followDistance < 36 ? 'close' : 'wide'
-      lastFollowView = preset
-      if (activeView !== preset) {
-        activeView = preset
-        gameState.activeView = preset
-      }
+      followDistance = T.MathUtils.clamp(dist, closeDistance, wideDistance)
     }
 
+    // Selecting the map while on it returns to following the player.
     const selectView = (view: CameraView) => {
-      if (view === 'map') {
-        if (activeView === 'map') {
-          followDistance = lastFollowDistance
-          activeView = lastFollowView
-          gameState.activeView = lastFollowView
-          return
-        }
-        lastFollowView = activeView === 'close' ? 'close' : 'wide'
-        lastFollowDistance = followDistance
-        activeView = 'map'
-        gameState.activeView = 'map'
-        return
-      }
-      followDistance = view === 'close' ? 23 : wideDistance
-      lastFollowView = view
-      lastFollowDistance = followDistance
-      activeView = view
-      gameState.activeView = view
+      activeView = view === 'map' && activeView === 'map' ? 'follow' : view
+      gameState.activeView = activeView
     }
     gameState.onSelectView = selectView
     selectView(activeView)
@@ -927,7 +892,9 @@
       distance += (goal - distance) * speed
       mapBlend += ((!building && activeView === 'map' ? 1 : 0) - mapBlend) * speed
       focus.multiplyScalar(1 - mapBlend)
-      const arm = positionCamera(focus, { yaw: orbit.yaw, pitch: orbit.pitch }, distance, mapBlend, building, speed)
+      const tilt = building ? 0 : followTilt(distance) * (1 - mapBlend)
+      const pitch = Math.max(-0.21, orbit.pitch + tilt)
+      const arm = positionCamera(focus, { yaw: orbit.yaw, pitch }, distance, mapBlend, building, speed)
       if (editorTransition) {
         editorTransition.age += dt
         const progress = Math.min(1, editorTransition.age / 0.38)
@@ -937,6 +904,8 @@
         camera.updateMatrixWorld()
         if (progress >= 1) editorTransition = null
       }
+      // Follows the camera itself, so haze stays off until a map view has zoomed back in.
+      daylight.setFarClear(T.MathUtils.smoothstep(distance, wideDistance, wideDistance + 16))
       const clouds = weather.getState().cloud
       const fog = scene.fog as T.Fog
       fog.near = arm + 25 + mapBlend * 130 - clouds * 14
@@ -981,7 +950,7 @@
       daylight.setWeather(weather.getState())
       daylight.update(dt)
       scene.environmentIntensity = 0.12 + (1 - daylight.getNight()) * 0.32
-      phoneVignette?.update(daylight.getNight(), daylight.getSunColor())
+      phoneVignette?.update(daylight.getNight(), daylight.getSunColor(), daylight.getMoodAura())
       if (!gamePost) {
         renderer.toneMappingExposure = photoEffects?.exposure ?? 1 + daylight.getNight() * 0.2
       }

@@ -20,11 +20,10 @@
   --z-button-bg:#fff;--z-button-border-color:#fff;--z-button-color:#17171b
 }
 .fitting-history {justify-content:center}
-.fitting-history z-button {--z-button-radius:var(--radius-full)}
+.fitting-history z-button {--z-button-radius:var(--radius-md)}
 .fitting-back-button,.fitting-stage-tools z-button {
-  --z-button-radius:var(--radius-full);border-radius:var(--radius-full);
-  background:var(--surface-overlay);border:1px solid var(--border-default);
-  backdrop-filter:blur(12px)
+  --z-button-radius:var(--radius-md);border-radius:var(--radius-md);
+  background:var(--surface-overlay);border:1px solid var(--border-default)
 }
 .fitting-room z-button svg {
   width:20px;height:20px;fill:none;stroke:currentColor;
@@ -43,7 +42,7 @@
   padding:0 0 max(var(--space-2),env(safe-area-inset-bottom));
   border:1px solid var(--border-default);
   border-radius:var(--radius-xl) var(--radius-xl) 0 0;
-  background:var(--surface-overlay);backdrop-filter:blur(22px)
+  background:var(--surface-overlay)
 }
 .fitting-tray[data-level='expanded'] {--drawer-height:56dvh}
 .fitting-tray[data-level='peek'] {

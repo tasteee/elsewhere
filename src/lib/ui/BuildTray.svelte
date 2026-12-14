@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rail } from './rail'
   import { editorState } from '../state/editor.svelte'
   import Icon from './Icon.svelte'
 
@@ -17,7 +18,7 @@
     {/if}
   </div>
 
-  <div id="buildDetails" hidden={editorState.buildDetails.length === 0}>
+  <div use:rail id="buildDetails" hidden={editorState.buildDetails.length === 0}>
     {#each editorState.buildDetails as item (item.label)}
       <button type="button" class:on={item.active} onclick={item.onClick}>
         {#if item.swatch}
@@ -30,7 +31,7 @@
     {/each}
   </div>
 
-  <div id="choices" aria-label="Construction tools">
+  <div use:rail id="choices" aria-label="Construction tools">
     {#each tools as tool}
       <button
         type="button"

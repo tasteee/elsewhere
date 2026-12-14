@@ -44,3 +44,7 @@ The Low-tier controls saved a mood and camera bookmark, exported a 390 × 620 PN
 The Low storefront completed 12 cold bake jobs. A warm reload reused all 12 with zero fresh ray jobs.
 
 The Furnish smoke check dragged a starter lantern's anchor, duplicated it, undid the duplicate and verified its local anchor after reload.
+
+## Water colors
+
+The ocean, ponds and stream take their colors from `src/lib/engine/waterPalette.ts`, which `atmosphere.js` updates with the time of day, weather and mood. Clear Natural daylight is the base blue. There is no separate water control.

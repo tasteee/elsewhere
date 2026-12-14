@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rail } from './rail'
   import '@tasteee/zest/z-button'
   import '@tasteee/zest/z-tabs'
   import '@tasteee/zest/z-color-swatch'
@@ -336,7 +337,7 @@
         <!-- LOOKS -->
         {#if wardrobeState.activeTab === 'looks'}
           <div class="fitting-colors">
-            <div class="fitting-strip fitting-segments">
+            <div use:rail class="fitting-strip fitting-segments">
               {#each lookSections as sec}
                 <z-button
                   class="fitting-chip"
@@ -363,7 +364,7 @@
             </div>
 
             {#if wardrobeState.looksSection === 'presets'}
-              <div class="fitting-looks">
+              <div use:rail class="fitting-looks">
                 {#each wardrobeState.catalog.presets as preset, index (preset.id)}
                   {@const selected = isLookSelected(preset)}
                   <z-button
@@ -382,7 +383,7 @@
                 {/each}
               </div>
             {:else}
-              <div class="fitting-looks">
+              <div use:rail class="fitting-looks">
                 <z-button
                   class="fitting-look-card isEmpty"
                   kind="plain"
@@ -426,7 +427,7 @@
         <!-- FACE -->
         {:else if wardrobeState.activeTab === 'face'}
           <div class="fitting-colors">
-            <div class="fitting-strip fitting-segments">
+            <div use:rail class="fitting-strip fitting-segments">
               {#each faceSections as sec}
                 <z-button
                   class="fitting-chip"
@@ -442,7 +443,7 @@
 
             {#if wardrobeState.faceSection === 'eyes'}
               <div class="fitting-group-title">Eye shape</div>
-              <div class="fitting-strip">
+              <div use:rail class="fitting-strip">
                 {#each eyeShapes as preset (preset.label)}
                   {@const selected =
                     preset.Almond === (shapes.Almond ?? 0) &&
@@ -505,7 +506,7 @@
         <!-- HAIR -->
         {:else if wardrobeState.activeTab === 'hair'}
           <div class="fitting-colors">
-            <div class="fitting-strip fitting-segments">
+            <div use:rail class="fitting-strip fitting-segments">
               {#each hairSections as sec}
                 <z-button
                   class="fitting-chip"
@@ -529,7 +530,7 @@
             {:else}
               {@const slot = wardrobeState.hairSection === 'style' ? 'hair' : 'fringe'}
               {@const items = wardrobeState.itemIndex[slot] ?? []}
-              <div class="fitting-looks">
+              <div use:rail class="fitting-looks">
                 {#each items as item (item.id)}
                   {@const presetIndex = getPresetIndex(item.presetId)}
                   {@const hairIndex = hairThumbnails.indexOf(item.id)}
@@ -579,7 +580,7 @@
         <!-- CLOTHES -->
         {:else}
           <div class="fitting-colors">
-            <div class="fitting-strip fitting-segments">
+            <div use:rail class="fitting-strip fitting-segments">
               {#each clothingCategories as cat (cat.id)}
                 <z-button
                   class="fitting-chip"
@@ -621,7 +622,7 @@
               {@const slot = wardrobeState.clothesCategory}
               {@const itemId = wornSlots[slot] ?? null}
               {#if itemId && wardrobeState.dyeRoles.length > 0}
-                <div class="fitting-strip fitting-dyes">
+                <div use:rail class="fitting-strip fitting-dyes">
                   {#each wardrobeState.dyeRoles as role (role.role)}
                     <z-button
                       class="fitting-dye-chip"
@@ -673,7 +674,7 @@
                 </div>
               {:else}
                 {@const items = wardrobeState.itemIndex[slot] ?? []}
-                <div class="fitting-looks">
+                <div use:rail class="fitting-looks">
                   {#if optionalSlots.includes(slot)}
                     {@const noneSelected = !itemId}
                     <z-button

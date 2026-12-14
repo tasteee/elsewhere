@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rail } from './rail'
   import '@tasteee/zest/z-button'
   import '@tasteee/zest/z-input'
   import { onMount } from 'svelte'
@@ -127,7 +128,7 @@
       {/if}
 
       <div id="catalogTools">
-        <div id="categoryChips" aria-label="Catalog categories">
+        <div use:rail id="categoryChips" aria-label="Catalog categories">
           {#each CATALOG_CHIPS as label}
             {@const active = (label === 'All' && !editorState.categoryChip) || editorState.categoryChip === label}
             <button
@@ -153,7 +154,7 @@
       </div>
 
       <div id="facets" hidden={!editorState.filtersOpen || !editorState.searchOpen}>
-        <div class="facet-group" role="group" aria-label="Category filter">
+        <div use:rail class="facet-group" role="group" aria-label="Category filter">
           <z-button
             size="sm"
             kind={!editorState.selectedCategory ? 'solid' : 'ghost'}
@@ -183,7 +184,7 @@
         </div>
 
         {#if editorState.tags.length > 0}
-          <div class="facet-group" role="group" aria-label="Tag filter">
+          <div use:rail class="facet-group" role="group" aria-label="Tag filter">
             <z-button
               size="sm"
               kind={!editorState.selectedTag ? 'solid' : 'ghost'}
@@ -226,7 +227,7 @@
         {/if}
       </div>
 
-      <div id="items" class="items" bind:this={itemsEl}>
+      <div use:rail id="items" class="items" bind:this={itemsEl}>
         {#if visibleItems.length === 0}
           <span class="items-empty">No matches</span>
         {:else}

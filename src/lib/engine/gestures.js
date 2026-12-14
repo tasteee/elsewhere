@@ -83,6 +83,15 @@ export const bindPinch = options => {
 }
 
 export const wideDistance = 54
+export const closeDistance = 10
+
+// Zooming in lowers the camera toward a third-person angle; zooming
+// out lifts it back to the overview. Returns the pitch to add.
+const closeTilt = -.38
+export const followTilt = distance => {
+  const share = Math.min(1,Math.max(0,(distance-closeDistance)/(wideDistance-closeDistance)))
+  return closeTilt*(1-share*share*(3-2*share))
+}
 
 export const startFollowZoom = (start,view) => {
   if (view.name==='map') return () => {}
@@ -92,7 +101,7 @@ export const startFollowZoom = (start,view) => {
     const change = pair.span-start.span
     const isSmall = Math.abs(change)<5
     const requested = isSmall ? initial : initial*start.span/pair.span
-    const distance = Math.min(wideDistance,Math.max(10,requested))
+    const distance = Math.min(wideDistance,Math.max(closeDistance,requested))
     view.zoom(distance)
   }
 }

@@ -1,3 +1,4 @@
+import { toaster } from '@tasteee/zest/z-toaster'
 import {
   clearToken,
   createIsland,
@@ -5,11 +6,14 @@ import {
   fetchIsland,
   fetchIslands,
   fetchUser,
+  patchIsland,
   readToken,
   startGoogleSignIn,
   takeTokenFromUrl,
   type ApiErrorT,
+  type IslandDetailsT,
   type IslandSummaryT,
+  type IslandVisibilityT,
   type UserT
 } from '../api/elsewhereApi'
 import { readSavedIsland } from '../engine/islandData'
@@ -21,6 +25,13 @@ export type PlayModeT = 'cloud' | 'guest'
 type SessionStateT = {
   screen: ScreenT
   playMode: PlayModeT
+  islandName: string
+  // The cloud island being played. Null for guests.
+  islandId: string | null
+  // Islands with a visibility change still on its way to the server.
+  savingVisibilityIds: string[]
+  // The island whose Rename dialog is open.
+  renamingId: string | null
   user: UserT | null
   islands: IslandSummaryT[]
   hasLocalIsland: boolean
@@ -33,6 +44,10 @@ type SessionStateT = {
 export const sessionState = $state<SessionStateT>({
   screen: 'checking',
   playMode: 'cloud',
+  islandName: '',
+  islandId: null,
+  savingVisibilityIds: [],
+  renamingId: null,
   user: null,
   islands: [],
   hasLocalIsland: false,
@@ -83,6 +98,7 @@ export const signInWithGoogle = () => startGoogleSignIn()
 
 export const playAsGuest = () => {
   sessionState.playMode = 'guest'
+  sessionState.islandName = 'Guest island'
   sessionState.openingRecords = readSavedIsland()
   sessionState.screen = 'playing'
 }
@@ -99,6 +115,8 @@ export const openIsland = async (summary: IslandSummaryT) => {
   try {
     const island = await fetchIsland(summary.id)
     sessionState.openingRecords = startIslandSync(island)
+    sessionState.islandName = summary.name
+    sessionState.islandId = summary.id
     enterPlaying()
   } catch (error) {
     console.warn('Could not open island', error)
@@ -136,6 +154,49 @@ export const uploadLocalIsland = async () => {
     sessionState.message = 'Could not upload your island. Try again.'
   }
   sessionState.isBusy = false
+}
+
+export const findIsland = (islandId: string | null): IslandSummaryT | null =>
+  sessionState.islands.find(island => island.id === islandId) ?? null
+
+const applyIslandDetails = (islandId: string, details: IslandDetailsT) => {
+  const island = findIsland(islandId)
+  if (!island) return
+  Object.assign(island, details)
+  const isActiveName = islandId === sessionState.islandId && details.name !== undefined
+  if (isActiveName) sessionState.islandName = details.name!
+}
+
+// The new name shows only once the server has it, so a failure has nothing to undo.
+export const renameIsland = async (islandId: string, name: string): Promise<boolean> => {
+  try {
+    await patchIsland(islandId, { name })
+    applyIslandDetails(islandId, { name })
+    return true
+  } catch (error) {
+    console.warn('Could not rename island', error)
+    toaster.show({ title: 'Could not rename the island', tone: 'danger' })
+    return false
+  }
+}
+
+// Shows the new visibility at once and puts the old one back if saving fails.
+export const setIslandVisibility = async (islandId: string, visibility: IslandVisibilityT) => {
+  const island = findIsland(islandId)
+  const previous = island?.visibility ?? 'private'
+  const isSaving = sessionState.savingVisibilityIds.includes(islandId)
+  if (!island || isSaving || previous === visibility) return
+  sessionState.savingVisibilityIds.push(islandId)
+  applyIslandDetails(islandId, { visibility })
+  try {
+    await patchIsland(islandId, { visibility })
+    toaster.show({ title: `"${island.name}" is now ${visibility}`, tone: 'success' })
+  } catch (error) {
+    console.warn('Could not change island visibility', error)
+    applyIslandDetails(islandId, { visibility: previous })
+    toaster.show({ title: `Could not make "${island.name}" ${visibility}`, tone: 'danger' })
+  }
+  sessionState.savingVisibilityIds = sessionState.savingVisibilityIds.filter(id => id !== islandId)
 }
 
 export const removeIsland = async (summary: IslandSummaryT) => {

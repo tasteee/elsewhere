@@ -1,37 +1,39 @@
+/* World studio: a compact sheet that leaves the island in view. */
 .sky-panel {
-  position:absolute;top:calc(max(12px,env(safe-area-inset-top)) + 56px);left:50%;
-  transform:translateX(-50%);width:min(360px,94vw);z-index:4;
-  display:flex;flex-direction:column;gap:var(--space-2);padding:var(--space-3);
-  background:var(--surface-overlay);border:1px solid var(--border-default);
-  border-radius:var(--radius-xl)
+  position:absolute;z-index:4;width:min(340px,calc(100vw - 16px));
+  top:var(--hud-safe-top);
+  right:max(8px,env(safe-area-inset-right));
+  --panel-pad:var(--space-3);
+  padding:var(--space-2) 0;
+  background:var(--surface-overlay);
+  border:1px solid var(--border-default);border-radius:var(--radius-xl)
 }
-.sky-panel[hidden] {display:none}
-.sky-header {display:flex;align-items:baseline;justify-content:space-between}
-.sky-heading {
-  color:var(--text-secondary);font-size:var(--font-size-xs);
-  font-weight:var(--font-weight-medium);margin-top:var(--space-1)
+.sky-panel::part(base) {background:transparent;border:0;padding:0;box-shadow:none}
+.sky-header {display:flex;align-items:center;gap:var(--space-2);padding:0 var(--panel-pad) var(--space-2)}
+.sky-header z-tabs {
+  margin-right:auto;min-width:0;
+  --z-tabs-tab-padding:var(--space-2) var(--space-2-5);
+  /* The active tab sits one surface step above its track, with a border. */
+  --surface-default:var(--surface-strong);--shadow-card:0 0 0 1px var(--border-strong)
 }
-.sky-clock {font-size:var(--font-size-lg);font-weight:var(--font-weight-semibold)}
-.sky-chip-row {display:flex;flex-wrap:wrap;gap:var(--space-1-5)}
-.sky-chip {
-  flex:1;min-width:0;padding:0 var(--space-1-5);font-size:var(--font-size-xs);min-height:var(--control-height-md);
-  background:var(--surface-subtle);color:var(--text-primary);
-  border:1px solid var(--border-default);border-radius:var(--radius-md)
+.sky-clock {font-size:var(--font-size-sm);font-variant-numeric:tabular-nums}
+/* One stroke weight and optical size for every glyph in the studio. */
+.sky-glyph {
+  display:block;flex:none;width:1rem;height:1rem;
+  fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round
 }
-.sky-chip.isActive,
-.sky-chip.isActive:enabled:hover {
-  background:var(--surface-selection);color:var(--text-selection);
-  border-color:var(--border-strong)
+.sky-scroll {--z-scroll-area-max-height:min(300px,calc(100dvh - var(--hud-safe-top) - 72px))}
+.sky-body {display:flex;flex-direction:column;gap:var(--space-3);padding:var(--space-1) var(--panel-pad);animation:sky-fade 160ms var(--ease-enter)}
+.sky-group {display:flex;flex-direction:column;gap:var(--space-1-5)}
+.sky-heading {color:var(--text-secondary);font-size:var(--font-size-xs);font-weight:var(--font-weight-medium)}
+@keyframes sky-fade {from {opacity:0}}
+@media (max-width:600px) {
+  .sky-panel {
+    top:auto;bottom:0;left:0;right:0;width:auto;
+    border-radius:var(--radius-xl) var(--radius-xl) 0 0;
+    padding-bottom:max(var(--space-2),env(safe-area-inset-bottom))
+  }
 }
-.sky-slider-row {
-  display:grid;grid-template-columns:1fr auto;gap:var(--space-1);
-  color:var(--text-secondary);font-size:var(--font-size-xs)
+@media (prefers-reduced-motion:reduce) {
+  .sky-body {animation:none}
 }
-.sky-slider {grid-column:1 / -1;width:100%;accent-color:var(--accent-primary)}
-.sky-panel z-slider::part(value) {display:none}
-.editing .sky-panel {display:none!important}
-.sky-panel {max-height:calc(100dvh - 90px);overflow:auto}
-.sky-panel details {padding:7px;border-top:1px solid var(--border-default)}
-.sky-panel summary {cursor:pointer}
-.sky-panel details output {display:block;font-size:12px}
-.sky-option {display:flex;gap:9px;align-items:center;justify-content:space-between;margin:7px 0;font-size:13px}

@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu'
-import {attribute,positionWorld,positionLocal,float,vec2,vec3,vec4,sin,cos,atan,length,abs,mix,smoothstep,time,normalize,dot,pow,max,cameraPosition} from 'three/tsl'
-import {toSceneColor,applyNight,glintBoost,glitterDirection,glitterStrength} from './lighting/display.js'
+import {attribute,positionWorld,positionLocal,float,vec2,vec3,vec4,sin,cos,atan,length,abs,mix,smoothstep,time,normalize,dot,pow,max,clamp,sqrt,cameraPosition} from 'three/tsl'
+import {toSceneColor,glintBoost,glitterDirection,glitterStrength} from './lighting/display.js'
+import {waterUniforms} from './waterPalette'
 
 const ridges = [
   {x:-32,z:-28,width:28,depth:22,rise:18},
@@ -320,10 +321,10 @@ export const createGround = (records = []) => {
   return geometry
 }
 
-// The water colors were written straight to the screen, with no
-// tone mapping and no fog. Fog is off here, and the colors are
-// pre-compensated for the renderer's tone mapping (see display.js).
-const createFlatWater = () => new T.MeshBasicNodeMaterial({fog:false})
+// The water colors are screen colors, pre-compensated for the
+// renderer's tone mapping (see display.js). Scene fog applies on
+// top, the same as it does for the land.
+const createFlatWater = () => new T.MeshBasicNodeMaterial()
 
 // A bright path on the water under the sun or moon: where the
 // mirrored view direction lines up with the light.
@@ -334,7 +335,17 @@ const getGlitterPath = () => {
   return pow(alignment,float(36)).mul(glitterStrength)
 }
 
-const toDisplayColor = color => vec4(toSceneColor(applyNight(color)),1)
+// Looking down shows the water itself. Toward grazing angles it
+// mirrors more of the sky above (Fresnel).
+const reflectSky = color => {
+  const height = clamp(normalize(cameraPosition.sub(positionWorld)).y,0,1)
+  const fresnel = pow(float(1).sub(height),float(3))
+  const share = mix(waterUniforms.reflectFloor,waterUniforms.reflectPeak,fresnel)
+  const sky = mix(waterUniforms.reflectionLow,waterUniforms.reflectionHigh,sqrt(height))
+  return mix(color,sky,share)
+}
+
+const toDisplayColor = color => vec4(toSceneColor(clamp(color,0,1)),1)
 
 export const createWater = () => {
   const material = createFlatWater()
@@ -345,14 +356,13 @@ export const createWater = () => {
   const waveA = sin(p.x.mul(1.9).add(p.y.mul(.8)).add(time.mul(.75)))
   const waveB = sin(p.y.mul(2.6).sub(p.x.mul(.5)).sub(time.mul(.6)))
   const wave = waveA.add(waveB)
-  const deep = vec3(.11,.48,.69)
-  const shallow = vec3(.42,.84,.79)
-  const color = mix(shallow,deep,smoothstep(0,22,d))
+  const color = mix(waterUniforms.oceanShallow,waterUniforms.oceanDeep,smoothstep(0,22,d))
   const foamEdge = abs(d.sub(.8).sub(wave.mul(.13)))
   const foam = float(1).sub(smoothstep(.08,.38,foamEdge))
   const glint = smoothstep(1.76,2,wave).mul(float(.11).mul(glintBoost.mul(4).add(1)).add(getGlitterPath().mul(.5)))
   const sheen = getGlitterPath().mul(.05)
-  material.colorNode = toDisplayColor(color.add(foam.mul(.22)).add(glint).add(sheen))
+  const highlights = waterUniforms.foam.mul(foam.mul(.22)).add(waterUniforms.glint.mul(glint.add(sheen)))
+  material.colorNode = toDisplayColor(reflectSky(color).add(highlights))
   return material
 }
 export const createPondGeometry = () => {
@@ -408,12 +418,13 @@ export const createPondMaterial = () => {
   const rippleB = sin(point.y.mul(3.4).sub(time.mul(.65)))
   const ripple = rippleA.add(rippleB)
   const depth = smoothstep(0,4.6,depthToBank)
-  const color = mix(vec3(.31,.78,.70),vec3(.10,.47,.57),depth)
+  const color = mix(waterUniforms.pondShallow,waterUniforms.pondDeep,depth)
   const rimEdge = abs(depthToBank.sub(.17).sub(ripple.mul(.025)))
   const rim = float(1).sub(smoothstep(.01,.09,rimEdge))
   const sparkle = smoothstep(1.84,2,ripple).mul(glintBoost.mul(3).add(1).add(getGlitterPath().mul(2.5)))
   const shadow = smoothstep(0,.42,depthToBank)
   const lit = color.mul(shadow.mul(.26).add(.74))
-  material.colorNode = toDisplayColor(lit.add(rim.mul(.15)).add(sparkle.mul(.14)))
+  const highlights = waterUniforms.foam.mul(rim.mul(.15)).add(waterUniforms.glint.mul(sparkle.mul(.14)))
+  material.colorNode = toDisplayColor(reflectSky(lit).add(highlights))
   return material
 }

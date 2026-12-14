@@ -139,15 +139,6 @@ export const prepareCatalogModel = (model,asset,canReflect) => {
   })
 }
 
-export const setCatalogPalette = strength => {
-  for (const material of catalogMaterials.values()) {
-    if (material.map) continue
-    const original = material.userData.originalColor
-    harmonizeColor(original,material.color)
-    material.color.lerp(original,1-strength)
-  }
-}
-
 const createFlat = source => {
   const material = new T.MeshLambertNodeMaterial({
     color:source.color.clone(),

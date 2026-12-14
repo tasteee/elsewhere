@@ -117,6 +117,8 @@ const scheduleCloudSync = () => {
   maxWaitTimer = setTimeout(() => syncToCloud(), cloudMaxWaitMs)
 }
 
+export const hasUnsyncedEdits = (): boolean => isCloudDirty || isSyncing
+
 export const flushIslandSave = async () => {
   clearTimeout(localTimer)
   if (isLocalWritePending) writeLocalCopy()
