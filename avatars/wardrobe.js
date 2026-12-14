@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js'
+import {atan,float,fract,length,mix,positionGeometry,smoothstep,step,uniform,vec2,vec4} from 'three/tsl'
 import {createShapePlayer} from './shapes.js'
 
 export const clothingSlots = ['dress','top','bottom','feet','hosiery','hands','hat','accessory']
@@ -21,6 +22,11 @@ export const getWornSlots = slots => {
   return worn
 }
 
+// Underwear is part of the body, not a slot. Its pattern and two
+// colors are chosen once and kept through every look.
+export const underwearPatterns = ['solid','stripes','dots','gingham']
+export const defaultUnderwear = {pattern:'solid',color:'#f4b8cf',accent:'#ffffff'}
+
 const catalogUrl = new URL('./v1/catalog.json',import.meta.url)
 const loader = new GLTFLoader()
 
@@ -30,6 +36,54 @@ const hairRoles = {Hair:0,HairLight:.22,HairDark:-.45}
 const irisRoles = {Iris:0,IrisLight:.62}
 const white = new T.Color('#ffffff')
 const black = new T.Color('#000000')
+
+// Patterns are drawn from the rest-pose position, in meters, so
+// they stay put on the fabric as she moves. Each returns how much
+// of the accent color shows, from 0 to 1.
+const stripeRepeat = 55
+const dotRepeat = 80
+const dotsAround = 64
+const checkRepeat = 45
+const checksAround = 34
+const fullTurn = Math.PI*2
+
+const getStripeShare = () => step(.5,fract(positionGeometry.y.mul(stripeRepeat)))
+
+const getTurn = () => atan(positionGeometry.x,positionGeometry.z).div(fullTurn)
+
+// Dots sit on a grid that wraps around her, so every row of
+// dots lands on the fabric instead of slicing through a 3D grid.
+const getDotShare = () => {
+  const across = fract(getTurn().mul(dotsAround)).sub(.5)
+  const down = fract(positionGeometry.y.mul(dotRepeat)).sub(.5)
+  const distance = length(vec2(across,down))
+  return float(1).sub(smoothstep(.2,.26,distance))
+}
+
+const getGinghamShare = () => {
+  const across = step(.5,fract(getTurn().mul(checksAround)))
+  const down = step(.5,fract(positionGeometry.y.mul(checkRepeat)))
+  return across.add(down).mul(.5)
+}
+
+const patternShares = {stripes:getStripeShare,dots:getDotShare,gingham:getGinghamShare}
+
+const physicalKeys = ['clearcoat','clearcoatRoughness','sheen','sheenRoughness','ior','specularIntensity']
+
+// A node material, so a pattern can be drawn on the fabric. It
+// keeps the finish of the material that came with the model.
+const createUnderwearMaterial = source => {
+  const isPhysical = source.isMeshPhysicalMaterial === true
+  const material = isPhysical ? new T.MeshPhysicalNodeMaterial() : new T.MeshStandardNodeMaterial()
+  material.name = source.name
+  material.color.copy(source.color)
+  material.roughness = source.roughness
+  material.metalness = source.metalness
+  if (!isPhysical) return material
+  for (const key of physicalKeys) material[key] = source[key]
+  material.sheenColor.copy(source.sheenColor)
+  return material
+}
 
 let catalogPromise = null
 const sourcePromises = new Map()
@@ -169,6 +223,8 @@ export const createAvatar = (catalog,baseScene) => {
   let sway = 0
   let revision = 0
   let currentDyes = {}
+  const underwearColor = uniform(new T.Color(defaultUnderwear.color))
+  const underwearAccent = uniform(new T.Color(defaultUnderwear.accent))
 
   for (const part of [...body.children]) {
     const isCore = coreNames.has(part.name)
@@ -185,7 +241,8 @@ export const createAvatar = (catalog,baseScene) => {
     mesh.castShadow = true
     mesh.receiveShadow = false
     const source = mesh.material
-    mesh.material = source.clone()
+    const isUnderwear = source.name === 'Undies'
+    mesh.material = isUnderwear ? createUnderwearMaterial(source) : source.clone()
     mesh.userData.role = source.name
     mesh.userData.slot = slot
     mesh.userData.item = itemId
@@ -238,6 +295,31 @@ export const createAvatar = (catalog,baseScene) => {
     paintRoles(meshes,skinRoles,colors.skin,skinWarmth)
     paintRoles(meshes,hairRoles,colors.hair,white)
     paintRoles(meshes,irisRoles,colors.iris,white)
+  }
+
+  const buildPatternNode = pattern => {
+    const getShare = patternShares[pattern]
+    if (!getShare) return null
+    const fabric = mix(underwearColor,underwearAccent,getShare())
+    return vec4(fabric,1)
+  }
+
+  const setUnderwear = underwear => {
+    underwearColor.value.set(underwear.color)
+    underwearAccent.value.set(underwear.accent)
+    for (const mesh of getMeshes()) {
+      const role = mesh.userData.role
+      const isTrim = role === 'UndiesTrim'
+      if (isTrim) mesh.material.color.set(underwear.accent)
+      const isFabric = role === 'Undies'
+      if (!isFabric) continue
+      mesh.material.color.set(underwear.color)
+      const isSamePattern = mesh.userData.pattern === underwear.pattern
+      if (isSamePattern) continue
+      mesh.material.colorNode = buildPatternNode(underwear.pattern)
+      mesh.material.needsUpdate = true
+      mesh.userData.pattern = underwear.pattern
+    }
   }
 
   const paintDyes = slot => {
@@ -346,6 +428,7 @@ export const createAvatar = (catalog,baseScene) => {
     shapePlayer.setShapes(profile.shapes ?? {})
     setColors(profile.colors)
     setDyes(profile.dyes)
+    setUnderwear(profile.underwear ?? defaultUnderwear)
     return true
   }
 
@@ -495,7 +578,7 @@ export const createAvatar = (catalog,baseScene) => {
 
   pose(0,0)
   return {
-    root,setLook,setColors,setDyes,getRoles,pose,setStance,setGaze,dispose,
+    root,setLook,setColors,setDyes,setUnderwear,getRoles,pose,setStance,setGaze,dispose,
     setShapes:shapePlayer.setShapes,blinkNow:shapePlayer.blinkNow,
     getItemIndex:() => itemIndex
   }

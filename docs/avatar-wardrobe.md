@@ -26,10 +26,10 @@ The game loads Track on the island and opens the fitting room from a placed ward
 
 | Slot | Contract |
 | --- | --- |
-| Core | Keep Body, Base, Face, Expression, Eyes and Hair_Base once per player. Base supplies fitted coverage. |
+| Core | Keep Body, Base, Face, Expression, Eyes and Hair_Base once per player. Base supplies fitted coverage: a bandeau and a low-rise brief whose pattern and colors the player picks. |
 | Clothing | Exactly one Top, Bottom and Feet. Feet includes legwear. Hands and Accessory can be empty. Nocturne and Muse split at the waist. |
 | Hair | One fringe from Sweep or Bangs and one back from Bun, Bob, Waves, Straight or Ponytail. |
-| Accessories | One optional accessory, such as wings or a hair bow, skinned to the rig like clothing. Future rigid accessories: define local anchor offsets for Head, Chest, Hips and Hand.L / Hand.R. Rigid accessories follow bones. Deforming items use skin weights. |
+| Accessories | One optional accessory, such as a hair bow, skinned to the rig like clothing. Future rigid accessories: define local anchor offsets for Head, Chest, Hips and Hand.L / Hand.R. Rigid accessories follow bones. Deforming items use skin weights. |
 
 - Load one dressed preset for a complete look. For a mix, reuse the current core and fetch only missing donor presets. Each file duplicates the core. Extract the requested node with all child primitives, then release the unused donor instance. Never attach an entire second character.
 - Cache immutable source assets by URL. Use the vendored [SkeletonUtils](../vendor/three-r187/addons/utils/SkeletonUtils.js) clone for an independent preview or visitor. Resolve original GLTF node names through loader associations where necessary. Runtime bone names may have punctuation removed. Validate the catalog joint order, parent structure and inverse bind matrices before sharing the live skeleton.
