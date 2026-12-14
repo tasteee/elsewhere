@@ -1,19 +1,29 @@
 #panel {
-  width:min(740px,96vw);padding:10px;bottom:max(8px,env(safe-area-inset-bottom));
-  transition:opacity .16s;z-index:2
+  width:min(740px,96vw);padding:var(--space-2-5);bottom:max(8px,env(safe-area-inset-bottom));
+  transition:opacity .16s;z-index:2;display:flex;flex-direction:column;gap:var(--space-2)
 }
-#panel .row,#facets,#sizing {display:flex;align-items:center;gap:6px}
-#facets,#sizing {margin-top:8px}
+#panel[hidden] {display:none}
+#panel .row,#facets,#sizing,#lightRow {display:flex;align-items:center;gap:var(--space-1-5)}
 #panel input,#panel select {
   flex:1;min-width:0;border:1px solid var(--border-default);
   background:var(--surface-page);border-radius:var(--radius-md);padding:9px;font-size:16px
 }
 #panel select {text-transform:capitalize;font-size:var(--font-size-sm)}
-#panel #status {display:block;margin:8px 3px 2px;color:var(--text-secondary);font-size:var(--font-size-xs)}
-#panel.inspecting {width:min(410px,96vw)}
-#panel.inspecting :is(#search,#items,#filters,#facets) {display:none}
-#objectName {min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-left:5px}
-#sizing {justify-content:space-between}
+#sizing {padding:0 var(--space-1) var(--space-1)}
+#sizing[hidden],#lightRow[hidden],#facets[hidden] {display:none}
+.selection-title {display:flex;flex-direction:column;min-width:0;flex:1}
+#objectName {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#panel #status {color:var(--text-secondary);font-size:var(--font-size-xs)}
+#lightRow z-button {flex:1}
+#panel.isSelected :is(.row,#facets,#items) {display:none}
+.back-button {
+  display:grid;place-items:center;flex:0 0 var(--control-height-md);
+  width:var(--control-height-md);padding:0
+}
+.back-button svg {
+  width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;
+  stroke-linecap:round;stroke-linejoin:round
+}
 #items {
   display:flex;gap:7px;overflow-x:auto;overflow-y:hidden;padding:8px 0 2px;
   overscroll-behavior:contain;touch-action:pan-x;scrollbar-width:thin
@@ -35,9 +45,7 @@
   .item img {height:25px}
   .item b {font-size:18px}
   .item span {-webkit-line-clamp:1}
-  #panel:not(.inspecting) #status {display:none}
 }
-#dimensions {font-variant-numeric:tabular-nums;font-size:var(--font-size-sm)}
 #handles {position:absolute;left:0;top:0;display:flex;gap:9px;z-index:1}
 #handles button {
   display:grid;place-items:center;width:46px;height:46px;border-radius:50%;padding:0;

@@ -69,7 +69,8 @@ export const createGizmo = game => {
     const x = (1+projected.x)*innerWidth/2
     const y = (1-projected.y)*innerHeight/2
     const left = T.MathUtils.clamp(x,59,innerWidth-59)
-    const top = T.MathUtils.clamp(y-46,96,innerHeight-176)
+    const panelHeight = document.getElementById('panel').offsetHeight
+    const top = T.MathUtils.clamp(y-46,96,innerHeight-panelHeight-48)
     handles.style.transform = 'translate3d('+left+'px,'+top+'px,0) translate(-50%,-50%)'
     group.updateMatrixWorld()
   }

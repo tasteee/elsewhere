@@ -35,9 +35,24 @@
 </div>
 <button id="operate" hidden>Open door</button>
 <div id="panel" class="glass panel" hidden>
+  <div id="sizing" hidden>
+    <button id="backItem" class="back-button" aria-label="Back to models">
+      <svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg>
+    </button>
+    <div class="selection-title">
+      <strong id="objectName"></strong>
+      <small id="status"></small>
+    </div>
+    <z-button id="lightMode" kind="soft" hidden>Light</z-button>
+    <button id="undoItem" disabled>Undo</button>
+    <z-button id="remove" kind="soft" tone="danger">Delete</z-button>
+  </div>
+  <div id="lightRow" hidden>
+    <z-button id="lightKind" kind="ghost">Lamp</z-button>
+    <z-button id="lightColor" kind="ghost">Warm</z-button>
+    <z-button id="lightStrength" kind="ghost">Medium</z-button>
+  </div>
   <div class="row">
-    <strong id="objectName" hidden></strong>
-    <z-button id="browse" kind="ghost" hidden>Browse</z-button>
     <input id="search" placeholder="Search models" type="search" aria-label="Search models">
     <z-button id="filters" kind="soft" aria-expanded="false">Filter</z-button>
     <button id="undo" disabled>Undo</button>
@@ -47,16 +62,6 @@
     <select id="tag" aria-label="Tag"></select>
     <z-button id="clearFilters" kind="ghost">Clear</z-button>
   </div>
-  <div id="sizing" hidden>
-    <z-button id="moveItem">Move</z-button>
-    <z-button id="lightMode" kind="soft" hidden>Light</z-button>
-    <z-button id="lightKind" kind="ghost" hidden>Lamp</z-button>
-    <z-button id="lightColor" kind="ghost" hidden>Warm</z-button>
-    <z-button id="lightStrength" kind="ghost" hidden>Medium</z-button>
-    <output id="dimensions"></output>
-    <z-button id="remove" kind="soft" tone="danger">Delete</z-button>
-  </div>
-  <small id="status"></small>
   <div id="items" class="items"></div>
 </div>
 <div id="handles" hidden>
@@ -345,7 +350,7 @@ $('time').onclick = () => {
 }
 showTime()
 const builder = createBuilder({
-  lights,camera,scene,ground,objects,scenery,save,toast,uid,add,starter,getModel,getBase,surface:renderer.domElement,
+  lights,camera,scene,ground,objects,scenery,save,toast,uid,add,starter,getModel,getBase,surface:renderer.domElement,cancelCamera:() => cameraDrag?.cancel(),
   inspect: record => studio.inspect(record),
   level: () => studio.level(),
   floorAt: (x,z,f) => studio.houses.floorAt(x,z,f),
