@@ -132,8 +132,8 @@ Follow the [avatar and wardrobe implementation plan](docs/avatar-wardrobe.md) in
 - [x] Stage [six rigged presets, their catalog and the editable wardrobe](avatars/README.md). These assets are available for integration.
 - [x] **Wardrobe preview.** Walk up to a placed dresser or wardrobe and tap it to open a full-screen fitting room. Drag to turn the model and use the back button to return to play.
 - [x] **A · Player replacement.** Mount Track under the waist pivot. Preserve the current controller, fallback player, map marker and camera. Animate idle, walking, Jump, Flip and Boost.
-- [x] **B · Wardrobe (mixing).** Mix tops, bottoms, footwear, optional gloves, fringes and hairstyles on one skeleton. Retain a fitted base and add accessory anchors.
-- [ ] **C · Appearance.** Skin, hair, eye and clothing-role colors are done. Eye silhouettes, tilt and blinking remain. Change skin, hair, eyes and clothing colors independently. Add eye silhouettes, tilt and blinking.
+- [x] **B · Wardrobe (mixing).** Mix tops, bottoms, footwear, optional gloves, fringes and hairstyles on one skeleton. The fitted base stays. Accessory anchors remain open.
+- [ ] **C · Appearance.** Skin, hair, eye and per-material clothing colors are done. Eye silhouettes, tilt and blinking remain.
 - [ ] **D · Fitting room.** Rotate the preview, inspect details, undo edits and save named looks independently of island data. Recover gracefully from missing pieces.
 - [ ] **E · Proportions.** Fit clothing, hair and facial features to body and head sliders. Keep every combination available without sex or gender categories.
 - [ ] **F · Release and visits.** Measure phone performance and check motion, lighting and reloads. Carry the same profile into Phase 5 visits.
