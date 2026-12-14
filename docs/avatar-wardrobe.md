@@ -4,7 +4,7 @@
 
 **First playable goal** — walk the island in Track, turn, jump three times and enter a doorway with the same controls and clearance as today. Then equip Sundae sleeves, a Rebel skirt and Muse boots without restarting the game.
 
-The assets are staged. The game still draws its procedural player. Each stage below is a proposed implementation PR with a visible acceptance check. A–D form the first customization release. E expands proportions. Run the local checks in F before each rollout. Networked visits can follow in Phase 5.
+The game loads Track on the island and opens the fitting room from a placed wardrobe or dresser. The [avatar guide](../avatars/README.md#personalize-your-avatar) describes the controls. The stages below retain the design and acceptance checks. Device and movement checks are tracked in F. Networked visits follow in Phase 5.
 
 ## A · Put one rig on the island
 

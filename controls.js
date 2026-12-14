@@ -26,7 +26,10 @@ export const bindPad = (pad,surface,isEnabled,onTap) => {
   }
 
   const reset = () => {
+    const pointer = active
     active = null
+    const hasCapture = pointer !== null && surface.hasPointerCapture(pointer)
+    if (hasCapture) surface.releasePointerCapture(pointer)
     stick.x = 0
     stick.z = 0
     thumb.style.transform = ''

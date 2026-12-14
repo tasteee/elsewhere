@@ -799,17 +799,16 @@ const fittingRoom = createFittingRoom({
   renderer,
   toast,
   canSave:!baseline,
-  onClose:() => {
+  onClose:appearance => {
     keys.clear()
-    playerAvatar.refresh()
+    if (appearance) playerAvatar.refresh(appearance)
   }
 })
 
 const openFittingRoom = () => {
   closeSceneTools()
   keys.clear()
-  stick.x = 0
-  stick.z = 0
+  movementPad.reset()
   cameraDrag.cancel()
   fittingRoom.open()
 }

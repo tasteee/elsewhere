@@ -38,7 +38,13 @@ Approach a wardrobe or dresser and choose **Change outfit**. Scroll to the end o
 | [Heartbreak](v1/Heartbreak.glb) | Striped crop, heart belt pleats and bow thigh-highs | Heart drops | 25,576 |
 | [Encore](v1/Encore.glb) | Argyle sweater, studded tiers and pink-laced boots | Star cap | 28,880 |
 
-These additions are in the GLBs only. Import them directly to edit in Blender. They share Track’s skeleton and use interpolated garment morphs. The fitting room uses the default body shape.
+These additions are in the GLBs only. Import them directly to edit in Blender. They share Track’s skeleton and use interpolated garment morphs. The fitting room and player apply the same saved shape weights to equipped pieces.
+
+## Personalize your avatar
+
+Open **Change outfit** at a wardrobe or dresser. **Eyes** has three shapes, an eye-tilt slider, custom iris color and a blink preview. **Colors** has skin and hair palettes and individual dye controls for each equipped garment. **Shape** adjusts build, shoulders, chest, waist, hips, face width and chin.
+
+Choosing a preset in **Looks** swaps its clothes. **Use preset hair and colors** applies the rest of its styling. Save a named look to reuse the complete appearance. **Apply** saves the changes and equips the look. Back or Escape lets you discard a draft. Looks are stored independently of your island.
 
 ## Stance and walk
 
