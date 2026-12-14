@@ -130,6 +130,7 @@ The [baseline guide](docs/visual-baseline/README.md) has the scene links, graphi
 Follow the [avatar and wardrobe implementation plan](docs/avatar-wardrobe.md) in order. The first playable milestone is walking around the island in Track. Its profile can ship independently of furniture styling and island save migration.
 
 - [x] Stage [six rigged presets, their catalog and the editable wardrobe](avatars/README.md). These assets are available for integration.
+- [x] **Wardrobe preview (first slice of D).** Walk up to a placed dresser or wardrobe and tap it to open a full-screen fitting room. Drag to turn the model, scroll the six looks along the bottom and use the back button to return to play. The chosen look saves to `elsewhere-avatar-v1`. Per-slot mixing, colors and undo remain open.
 - [ ] **A · Player replacement.** Mount Track under the waist pivot. Preserve the current controller, fallback player, map marker and camera. Animate idle, walking, Jump, Flip and Boost.
 - [ ] **B · Wardrobe.** Mix tops, bottoms, footwear, optional gloves, fringes and hairstyles on one skeleton. Retain a fitted base and add accessory anchors.
 - [ ] **C · Appearance.** Change skin, hair, eyes and clothing colors independently. Add eye silhouettes, tilt and blinking.

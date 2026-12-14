@@ -4,7 +4,7 @@ body {
   margin:0;overflow:hidden;background:var(--surface-page);color:var(--text-primary);
   font:var(--font-size-sm) var(--font-sans);user-select:none;-webkit-user-select:none
 }
-[hidden],.editing :is(.top,#pad,#jump,#hint) {display:none!important}
+[hidden],:is(.editing,.fitting) :is(.top,#pad,#jump,#hint,#operate) {display:none!important}
 canvas {display:block;touch-action:none;cursor:grab}
 canvas:active {cursor:grabbing}
 button,input,select {font:inherit;color:inherit}

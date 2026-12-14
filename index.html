@@ -2,7 +2,7 @@
 <link rel="stylesheet" href="./hud.css">
 <link rel="stylesheet" href="./baseline.css">
 
-<link rel="stylesheet" href="./builder.css"><link rel="stylesheet" href="./skypanel.css"><link rel="stylesheet" href="./studio.css"><script type="importmap">{"imports":{"three":"./vendor/three-r187/three.webgpu.js","three/webgpu":"./vendor/three-r187/three.webgpu.js","three/tsl":"./vendor/three-r187/three.tsl.js","three/addons/":"./vendor/three-r187/addons/","three-mesh-bvh":"./vendor/three-mesh-bvh/index.module.js"}}</script><script type="module" src="./zest/elements/z-button.js"></script></head><body>
+<link rel="stylesheet" href="./builder.css"><link rel="stylesheet" href="./skypanel.css"><link rel="stylesheet" href="./studio.css"><link rel="stylesheet" href="./avatars/fitting.css"><script type="importmap">{"imports":{"three":"./vendor/three-r187/three.webgpu.js","three/webgpu":"./vendor/three-r187/three.webgpu.js","three/tsl":"./vendor/three-r187/three.tsl.js","three/addons/":"./vendor/three-r187/addons/","three-mesh-bvh":"./vendor/three-mesh-bvh/index.module.js"}}</script><script type="module" src="./zest/elements/z-button.js"></script></head><body>
 <div id="notice" hidden role="alert"><section class="glass"><h1>Little Elsewhere</h1>
 <p id="reason"></p><z-button id="retry">Retry 3D</z-button></section></div>
 <div class="top">
@@ -105,6 +105,7 @@ import {readBaseline} from './baseline-scenes.js'
 import {createBaselineSession} from './baseline.js'
 import {createMotion} from './motion.js'
 import {createBuilder} from './builder.js'
+import {createFittingRoom,isWardrobeRecord,isWithinReach} from './avatars/fitting.js'
 import {createViewpoint} from './viewpoint.js'
 import {createStretch} from './stretch.js'
 import {startFollowZoom,wideDistance} from './gestures.js'
@@ -506,15 +507,51 @@ const builder = createBuilder({
   }
 })
 
+const fittingRoom = createFittingRoom({
+  renderer,
+  toast,
+  canSave:!baseline,
+  onClose:() => keys.clear()
+})
+
+const openFittingRoom = () => {
+  skyPanel.close()
+  keys.clear()
+  stick.x = 0
+  stick.z = 0
+  cameraDrag.cancel()
+  fittingRoom.open()
+}
+
+// Tapping a dresser or wardrobe while playing opens the fitting
+// room when the player is close enough. Build mode still edits it.
+const tryOpenWardrobe = event => {
+  const isPlaying = !building && !photo.isOpen()
+  if (!isPlaying) return false
+  const record = builder.pickObject(event)
+  const isWardrobe = isWardrobeRecord(record)
+  if (!isWardrobe) return false
+  const isClose = isWithinReach(record,avatar.position)
+  if (!isClose) {
+    toast('Walk closer to open the wardrobe')
+    return true
+  }
+  openFittingRoom()
+  return true
+}
+
 const handleTap = event => {
   if (baseline) return
+  if (fittingRoom.isOpen()) return
   const isBuildingWalls = building && $('panel').hidden
   if (isBuildingWalls) return
+  const wasHandled = tryOpenWardrobe(event)
+  if (wasHandled) return
   builder.tap(event)
 }
 const cameraDrag = bindOrbit(renderer.domElement,()=>{},handleTap,()=>building)
 addEventListener('keydown',event => {
-  if (baseline || photo.isOpen()) return
+  if (baseline || photo.isOpen() || fittingRoom.isOpen()) return
   const isTyping = event.target === $('search')
   if (isTyping) return
   const key = event.key.toLowerCase()
@@ -722,6 +759,11 @@ const aimBaselineCamera = share => {
 const tick = frameTime => {
   const dt = Math.min(clock.getDelta(),.05)
   const time = clock.elapsedTime
+  if (fittingRoom.isOpen()) {
+    fittingRoom.update(dt)
+    fittingRoom.render()
+    return
+  }
   softCorners.update(performance.now())
   weather.update(dt,time,avatar.position,daylight.getNight())
   daylight.setWeather(weather.getState())
