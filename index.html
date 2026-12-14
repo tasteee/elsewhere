@@ -79,7 +79,7 @@ import {createLights} from './lights.js'
 import {createAtmosphere} from './atmosphere.js'
 import {createSkyPanel,formatClock} from './skypanel.js'
 import {createVignette} from './vignette.js'
-import {createFireflies} from './fireflies.js'
+import {createFireflies,createDust} from './fireflies.js'
 import {createEmbers} from './embers.js'
 import {createGamePost} from './gamepost.js'
 import {patchMaterial,addOpenOcclusion} from './lighting/materials.js'
@@ -310,10 +310,11 @@ $('jump').onclick = event => {
   if (keyboard) jump()
 }
 const keys = new Set()
-const lights = createLights({scene,camera,objects,avatar,settings:graphics.settings,getBlockers:() => studio?.houses.root.children ?? [],locate:position => studio?.houses.locate(position)})
+const lights = createLights({scene,camera,objects,avatar,settings:graphics.settings,getBlockers:() => studio?.houses.root.children ?? [],locate:position => studio?.houses.locate(position),getWindows:() => studio?.houses.windows})
 const daylight = createAtmosphere({scene,camera,sun,hemi,focus:avatar})
 const gamePost = graphics.settings.usesComposer ? createGamePost(renderer,scene,camera,graphics.settings,daylight) : null
 const fireflies = createFireflies(scene)
+const dust = createDust(scene)
 const embers = createEmbers(scene)
 const phoneVignette = graphics.settings.usesComposer ? null : createVignette()
 const skyPanel = createSkyPanel(daylight)
@@ -452,7 +453,7 @@ selectView(activeView)
 
 studio = createStudio({
   camera,scene,surface:renderer.domElement,avatar,objects,builder,toast,uid,orbit,selectView,
-  world:[ground,meadow,ocean,pond,shadows.mesh,daylight.dome,fireflies.points,embers.points],
+  world:[ground,meadow,ocean,pond,shadows.mesh,daylight.dome,fireflies.points,dust.points,embers.points],
   cancelOrbit:cameraDrag.cancel,startZoom,endZoom,
   setBuilding:value=>{
     endZoom()
@@ -553,12 +554,20 @@ const tick = () => {
   const time = clock.elapsedTime
   softCorners.update(performance.now())
   daylight.update(dt)
-  phoneVignette?.update(daylight.getNight())
+  phoneVignette?.update(daylight.getNight(),daylight.getSunColor())
   if (!graphics.settings.usesComposer) renderer.toneMappingExposure = 1+daylight.getNight()*.2
-  fireflies.update(dt,time,daylight.getNight(),avatar.position)
+  const nightGlow = Math.max(0,(daylight.getNight()-.55)/.45)
+  const sunShare = daylight.getSunHeightShare()
+  const isSunUp = sunShare > .02
+  const lowSunShare = isSunUp ? 1-Math.min(1,sunShare/.6) : 0
+  const dustGlow = isSunUp ? .25+lowSunShare*.75 : 0
+  fireflies.update(time,nightGlow,avatar.position)
+  dust.update(time,dustGlow,avatar.position)
   embers.update(time,lights.getFireAnchors(),camera.position)
   showTime()
-  lights.update(dt,daylight.getNight())
+  const sunHeightShare = daylight.getSunHeightShare()
+  const sunForLights = {direction:daylight.getCurrentSunDirection(),share:Math.max(0,sunHeightShare),color:daylight.getSunColor()}
+  lights.update(dt,daylight.getNight(),sunForLights)
   const updateSolids = needsShadows && !building
   if (updateSolids) motion.refresh(objects,studio.houses.solids)
   cameraDrag.update(dt)

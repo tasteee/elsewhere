@@ -71,3 +71,7 @@ export const skyLight = uniform(new T.Color(1,1,1))
 // 0..1. Window glass glows when it is dark and a lamp is on in
 // a house. Set by lights.js.
 export const windowGlow = uniform(0)
+
+// Where the sun (or moon) glitters on water. Set by atmosphere.js.
+export const glitterDirection = uniform(new T.Vector3(0,1,0))
+export const glitterStrength = uniform(0)

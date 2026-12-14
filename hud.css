@@ -85,3 +85,9 @@ button:enabled:active {opacity:.78}
   background:radial-gradient(ellipse at center,transparent 55%,rgb(0 0 0 / var(--vignette-strength,.14)) 100%)
 }
 .editing .screen-vignette {display:none}
+
+.screen-grade {
+  position:fixed;inset:0;pointer-events:none;z-index:1;
+  mix-blend-mode:multiply;background:var(--grade-tint,rgb(255 255 255))
+}
+.editing .screen-grade {display:none}

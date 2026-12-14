@@ -121,7 +121,7 @@ Lessons so far:
 ### Phase 4: Post chain in the game
 
 - [~] Desktop (High tier): screen AO, bloom, grade and vignette run through the post chain (`gamepost.js`), and strengthen at night. Edges are left off to keep the look.
-- [~] Phones: soft vignette overlay that deepens at night (`vignette.js`). Night exposure lift on Medium and Low. Color grade and emissive glow are not done.
+- [x] Phones: soft vignette, a flat multiply tint (warm at low sun, cool at night) and a night exposure lift (`vignette.js`). Emissive-only glow is not done.
 
 ### Phase 5: Time of day and atmosphere
 
@@ -130,7 +130,7 @@ Lessons so far:
 - [x] Sky dome: gradient, sun disk and halo, horizon glow, moon, stars.
 - [x] One shadow-casting sky light that hands off from sun to moon.
 - [x] Camera-following sun shadow map (2048, 140 m wide) with texel snapping. Not checked while walking on a real GPU.
-- [~] Fog warms toward the sun's color at low sun. Real height fog is not done.
+- [x] Fog: distance fog plus a low ground mist, warmed toward a low sun (`fogNode` in `atmosphere.js`). Checked on WebGL2 only.
 - [~] Ocean and pond tint toward the low sun and sparkle more at dusk and dawn. Sparkle also rises at night (moon glint, simple). A sun path is not done.
 
 **Done when:** scrubbing the time moves everything together, and dawn and dusk look their best.
@@ -138,7 +138,7 @@ Lessons so far:
 ### Phase 6: Windows and rooms
 
 - [x] Window glass glows at night when lamps inside are on (not checked up close yet).
-- [ ] Daylight through windows: real shadow on desktop, spot light on phones.
+- [~] Daylight through windows: High uses the sun shadow. Phones get one spot light outside the nearest sunny window (`lights.js`). Runs without errors; the beam was not clearly seen in headless.
 - [~] Indoor lights are 30% as strong when you stand outside that house. High tier: one lamp casts real shadows, so walls block it. Medium and low: range capped at 5 m, so some light can still leak. Not checked on a phone.
 - [x] Cutaway: walls facing the camera lower smoothly when you are inside.
 
@@ -150,10 +150,10 @@ Lessons so far:
 
 ### Phase 8: Polish
 
-- [ ] Light shafts when the sun is low (desktop).
-- [ ] Depth of field for the diorama feel (desktop).
-- [~] Fireflies at night (`fireflies.js`). Embers rise from lit fires (`embers.js`, not seen clearly in headless). Dust in light is not done.
-- [ ] Water glitter path toward a low sun.
+- [x] Light shafts toward a low sun (desktop, High). Sun position on screen is checked on WebGL2 only; WebGPU may need a flip.
+- [x] Tilt-shift softening at the top and bottom of the screen (desktop, High).
+- [x] Fireflies at night, dust motes in low sun (`fireflies.js`), embers rising from lit fires (`embers.js`, not seen clearly in headless).
+- [x] Water glitter path under the sun or moon (ocean and ponds).
 
 ## Risks
 

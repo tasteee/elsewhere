@@ -1,10 +1,11 @@
 import * as T from 'three/webgpu'
 import {
   uniform,vec3,vec4,float,dot,normalize,positionLocal,smoothstep,mix,pow,max,
-  floor,fract,sin,step,clamp
+  floor,fract,sin,step,clamp,fog,rangeFogFactor,exponentialHeightFogFactor,
+  positionWorld,cameraPosition
 } from 'three/tsl'
 import {toSceneColor} from './lighting/display.js'
-import {nightLevel,waterTint,glintBoost,skyLight} from './lighting/display.js'
+import {nightLevel,waterTint,glintBoost,skyLight,glitterDirection,glitterStrength} from './lighting/display.js'
 import {skyMoods,createMoodState,blendMoods} from './atmosphere-moods.js'
 
 // Time of day and the sky.
@@ -165,6 +166,24 @@ export const createAtmosphere = world => {
 
   world.scene.add(dome.mesh)
 
+  // Fog: the old distance fog, plus a low ground mist, plus a
+  // warm tint when you look toward a low sun.
+  const fogUniforms = {
+    color:uniform(new T.Color()),
+    sunColor:uniform(new T.Color()),
+    sunDirection:uniform(new T.Vector3(0,1,0)),
+    sunShare:uniform(0),
+    near:uniform(55),
+    far:uniform(125)
+  }
+  const fogViewDirection = normalize(positionWorld.sub(cameraPosition))
+  const fogTowardSun = max(dot(fogViewDirection,fogUniforms.sunDirection),float(0))
+  const fogSunGlow = pow(fogTowardSun,float(4)).mul(fogUniforms.sunShare)
+  const fogTinted = mix(fogUniforms.color,fogUniforms.sunColor,fogSunGlow)
+  const fogDistance = rangeFogFactor(fogUniforms.near,fogUniforms.far)
+  const fogMist = exponentialHeightFogFactor(float(.004),float(3)).mul(.5)
+  world.scene.fogNode = fog(fogTinted,max(fogDistance,fogMist))
+
   // The sun's shadow map follows the player. The focus point is
   // snapped to whole shadow texels in light space, so shadow
   // edges do not shimmer while walking.
@@ -219,6 +238,9 @@ export const createAtmosphere = world => {
     world.hemi.groundColor.copy(state.hemiGround)
     world.hemi.intensity = state.hemi
     world.scene.fog.color.copy(state.fog)
+    fogUniforms.color.value.copy(state.fog)
+    fogUniforms.sunColor.value.copy(state.light)
+    fogUniforms.sunDirection.value.copy(direction)
     const hasBackground = world.scene.background !== null
     if (hasBackground) world.scene.background.copy(state.horizon)
 
@@ -234,10 +256,16 @@ export const createAtmosphere = world => {
     skyLight.value.setRGB(ratioRed,ratioGreen,ratioBlue)
     const twilightShare = 1-smoothstepNumber(.04,.4,Math.abs(sunHeight))
     waterTint.value.copy(whiteTint).lerp(state.light,twilightShare*.6)
+    glitterDirection.value.copy(lightDirection)
+    const glitterPower = isSun ? 1 : .45
+    glitterStrength.value = lightShare*glitterPower
     const moonGlint = night*.55
     glintBoost.value = Math.max(twilightShare,moonGlint)
     state.fog.lerp(state.light,twilightShare*.3)
     world.scene.fog.color.copy(state.fog)
+    fogUniforms.color.value.copy(state.fog)
+    const isSunUp = sunHeight > 0
+    fogUniforms.sunShare.value = isSunUp ? .12+twilightShare*.5 : 0
     dome.uniforms.sky.value.copy(state.sky)
     dome.uniforms.horizon.value.copy(state.horizon)
     dome.uniforms.sunDirection.value.copy(direction)
@@ -319,6 +347,9 @@ export const createAtmosphere = world => {
   }
 
   const getTime = () => hours
+  const getCurrentSunDirection = () => direction
+  const getSunColor = () => state.light
+  const getSunHeightShare = () => T.MathUtils.clamp(getSunHeight(hours)/noonHeight,-1,1)
   const getMood = () => moodId
   const getMoodStrength = () => moodStrength
   const getLightStrength = () => lightStrength
@@ -331,7 +362,7 @@ export const createAtmosphere = world => {
   return {
     dome:dome.mesh,update,setTime,getTime,getNight,getSky,setSecondsPerDay,toggleCycling,
     setMood,getMood,setMoodStrength,getMoodStrength,setLightStrength,getLightStrength,
-    getSecondsPerDay,getIsCycling
+    getSecondsPerDay,getIsCycling,getCurrentSunDirection,getSunColor,getSunHeightShare
   }
 }
 

@@ -150,6 +150,58 @@ export const createLights = world => {
 
   for (const index of Array.from({length:poolSize}).keys()) slots.push(createSlot())
 
+  // Daylight through a window, for tiers without sun shadows.
+  // One spot light is placed outside the nearest window on the
+  // sun's side, and fades in while you stand in that house.
+  const windowSun = new T.SpotLight('#fff0d4',0,14,.5,.85,1.4)
+  windowSun.castShadow = false
+  const windowTarget = new T.Object3D()
+  windowSun.target = windowTarget
+  world.scene.add(windowSun,windowTarget)
+  let windowSunLevel = 0
+  const windowSunPower = 55
+  const windowReach = 6
+  const windowMinFacing = .15
+  const windowCenter = new T.Vector3()
+
+  const findSunWindow = (cell,sun) => {
+    const windows = world.getWindows?.() ?? []
+    const player = world.avatar.position
+    let best = null
+    let bestDistance = Infinity
+    for (const item of windows) {
+      const isSameHouse = item.owner === cell.owner && item.floor === cell.f
+      if (!isSameHouse) continue
+      const facing = item.outwardX*sun.direction.x+item.outwardZ*sun.direction.z
+      const isSunSide = facing > windowMinFacing
+      if (!isSunSide) continue
+      const distance = Math.hypot(item.x-player.x,item.z-player.z)
+      if (distance >= bestDistance) continue
+      best = item
+      bestDistance = distance
+    }
+    return best
+  }
+
+  const updateWindowSun = (dt,sun) => {
+    const hasSun = sun !== undefined && sun.share > .05
+    const canUse = world.settings.usesShadows !== true && hasSun
+    const cell = canUse ? world.locate?.(world.avatar.position) : null
+    const found = cell ? findSunWindow(cell,sun) : null
+    const goal = found ? 1 : 0
+    windowSunLevel += (goal-windowSunLevel)*Math.min(1,dt*3)
+    if (found) {
+      windowCenter.set(found.x,found.y,found.z)
+      windowSun.position.copy(windowCenter).addScaledVector(sun.direction,windowReach)
+      windowTarget.position.copy(windowCenter).addScaledVector(sun.direction,-3)
+      windowSun.color.copy(sun.color)
+    }
+    const isDark = windowSunLevel < .01
+    if (isDark) windowSunLevel = 0
+    const strength = hasSun ? sun.share : 0
+    windowSun.intensity = windowSunPower*windowSunLevel*strength
+  }
+
   const getAnchor = object => {
     const key = getTransformKey(object)
     const isFresh = object.userData.lightKey === key
@@ -284,7 +336,8 @@ export const createLights = world => {
     slot.light.intensity = power*slot.level*flicker
   }
 
-  const update = (dt,night) => {
+  const update = (dt,night,sun) => {
+    updateWindowSun(dt,sun)
     frameCount += 1
     clock += dt
     const isRefreshFrame = frameCount%refreshEveryFrames === 1

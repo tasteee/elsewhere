@@ -25,6 +25,7 @@ export const createHouses = game => {
   const roofs = []
   const entries = []
   const solids = []
+  const windows = []
   const steps = []
   const world = game.world
   const action = document.getElementById('operate')
@@ -113,6 +114,12 @@ export const createHouses = game => {
     mark.visible = false
     mesh.add(mark)
     const {x,y,z} = info
+    const isWindow = edge.port && edge.port.kind==='window'
+    if (isWindow) {
+      const outwardX = edge.v ? -info.outside : 0
+      const outwardZ = edge.v ? 0 : info.outside
+      windows.push({x,y:y+1.6,z,outwardX,outwardZ,owner:info.owner,floor:edge.f})
+    }
     const door = edge.port && edge.port.kind!=='window'
     const w = edge.v ? .2 : 2
     const d = edge.v ? 2 : .2
@@ -141,7 +148,7 @@ export const createHouses = game => {
     root.traverse(part => part.geometry?.dispose())
     root.clear()
     wallMeshes.clear()
-    for (const list of [floors,roofs,entries,solids,steps]) list.length = 0
+    for (const list of [floors,roofs,entries,solids,steps,windows]) list.length = 0
     plan = analyze(state.walls)
     for (const object of game.objects.values()) anchorObject(object)
     lastMask = ''
@@ -321,5 +328,5 @@ export const createHouses = game => {
     const label = verb+' '+kind
     if (action.textContent!==label) action.textContent = label
   }
-  return {root,anchorObject,rebuild,highlight,pick,locate,floorAt,operate,update,solids,floors}
+  return {root,anchorObject,rebuild,highlight,pick,locate,floorAt,operate,update,solids,floors,windows}
 }

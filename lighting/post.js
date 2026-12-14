@@ -3,7 +3,8 @@ import {
   pass,mrt,output,normalView,packNormalToRGB,unpackRGBToNormal,sample,
   uniform,color,float,vec2,vec3,vec4,uv,dot,mix,smoothstep,clamp,abs,
   step,length,sign,renderOutput,screenCoordinate,interleavedGradientNoise,
-  perspectiveDepthToViewZ,getViewPosition,Fn
+  perspectiveDepthToViewZ,getViewPosition,getScreenPosition,cameraViewMatrix,
+  cameraProjectionMatrix,Fn
 } from 'three/tsl'
 import {ao} from 'three/addons/tsl/display/GTAONode.js'
 import {denoise} from 'three/addons/tsl/display/DenoiseNode.js'
@@ -139,6 +140,51 @@ const createHighStage = (scene,camera) => {
   const bloomRadius = uniform(.55)
   const bloomThreshold = uniform(1)
 
+  // Light shafts: rays of sky light that reach through gaps
+  // between trees, drawn toward the sun on screen.
+  const shaft = {
+    direction:uniform(new T.Vector3(0,1,0)),
+    color:uniform(color(1,1,1)),
+    strength:uniform(0)
+  }
+  const shaftTaps = 16
+
+  const buildShafts = base => {
+    const sunViewPosition = cameraViewMatrix.mul(vec4(shaft.direction,0)).xyz.mul(500)
+    const sunUv = getScreenPosition(sunViewPosition,cameraProjectionMatrix)
+    const isInFront = step(sunViewPosition.z,float(0))
+    const jitter = interleavedGradientNoise(screenCoordinate.xy)
+    let skyLight = float(0)
+    for (const tap of Array.from({length:shaftTaps}).keys()) {
+      const along = jitter.mul(.35).add(tap).div(shaftTaps)
+      const samplePoint = mix(uv(),sunUv,along.mul(.85))
+      const isSky = step(float(.9999),sceneDepth.sample(samplePoint).x)
+      skyLight = skyLight.add(isSky.mul(float(1).sub(along)))
+    }
+    const averaged = skyLight.div(shaftTaps)
+    const nearSun = float(1).sub(smoothstep(float(.2),float(1.3),length(uv().sub(sunUv))))
+    const shaftAmount = averaged.mul(nearSun).mul(shaft.strength).mul(isInFront)
+    return base.add(shaft.color.mul(shaftAmount))
+  }
+
+  // A gentle tilt-shift: the top and bottom of the screen soften,
+  // so the island reads like a small diorama.
+  const tilt = {strength:uniform(0),radius:uniform(2.4)}
+  const tiltOffsets = [[1,0],[.7,.7],[0,1],[-.7,.7],[-1,0],[-.7,-.7],[0,-1],[.7,-.7]]
+
+  const buildTiltShift = base => {
+    const fromMiddle = abs(uv().y.sub(.5))
+    const blurShare = smoothstep(float(.2),float(.5),fromMiddle).mul(tilt.strength)
+    const reach = edge.texel.mul(edge.reach).mul(tilt.radius).mul(blurShare)
+    let blurred = vec3(0,0,0)
+    for (const offset of tiltOffsets) {
+      const samplePoint = uv().add(vec2(offset[0],offset[1]).mul(reach))
+      blurred = blurred.add(sceneColor.sample(samplePoint).rgb)
+    }
+    const averaged = blurred.div(tiltOffsets.length)
+    return mix(base,averaged,clamp(blurShare.mul(2),0,1))
+  }
+
   const build = flags => {
     let linearColor = sceneColor.rgb
 
@@ -149,6 +195,9 @@ const createHighStage = (scene,camera) => {
     }
 
     if (flags.usesEdges) linearColor = applyEdges(linearColor)
+
+    if (flags.usesTiltShift) linearColor = buildTiltShift(linearColor)
+    if (flags.usesShafts) linearColor = buildShafts(linearColor)
 
     if (flags.usesGlow) {
       const glow = bloom(vec4(linearColor,1),bloomStrength,bloomRadius,bloomThreshold)
@@ -163,6 +212,15 @@ const createHighStage = (scene,camera) => {
     bloomStrength.value = look.bloom.strength
     bloomRadius.value = look.bloom.radius
     bloomThreshold.value = look.bloom.threshold
+    tilt.strength.value = look.tiltShift ?? 0
+    const hasShafts = look.shafts !== undefined
+    if (!hasShafts) {
+      shaft.strength.value = 0
+      return
+    }
+    shaft.direction.value.copy(look.shafts.direction)
+    shaft.color.value.copy(look.shafts.color)
+    shaft.strength.value = look.shafts.strength
   }
 
   const resize = renderer => {
@@ -188,8 +246,10 @@ const getFlags = (settings,look,layers) => {
   const usesEdges = hasScreenEffects && layers.edges
   const usesGlow = hasScreenEffects && layers.glow
   const usesGrade = layers.grade
+  const usesShafts = hasScreenEffects && Boolean(layers.shafts)
+  const usesTiltShift = hasScreenEffects && Boolean(layers.tiltShift)
   const toneMapping = look.toneMapping
-  return {usesScreenOcclusion,usesEdges,usesGlow,usesGrade,toneMapping}
+  return {usesScreenOcclusion,usesEdges,usesGlow,usesGrade,usesShafts,usesTiltShift,toneMapping}
 }
 
 export const createPost = (renderer,scene,camera,settings) => {
