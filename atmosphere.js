@@ -211,7 +211,7 @@ export const createAtmosphere = world => {
   const getSky = () => state.horizon
 
   apply()
-  return {update,setTime,getTime,getNight,getSky,setSecondsPerDay,toggleCycling}
+  return {dome:dome.mesh,update,setTime,getTime,getNight,getSky,setSecondsPerDay,toggleCycling}
 }
 
 const smoothstepNumber = (low,high,value) => {
