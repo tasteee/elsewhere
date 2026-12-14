@@ -29,7 +29,7 @@
   <div class="pills" id="sceneTools">
     <button id="sceneMenu" aria-label="Scene tools" aria-expanded="false" aria-controls="sceneOptions">•••</button>
     <div id="sceneOptions" class="glass" hidden>
-      <z-button id="time" kind="ghost">Day</z-button>
+      <z-button id="time" kind="ghost" aria-expanded="false" aria-controls="skySettings">Day</z-button>
       <z-button id="photo" kind="ghost">Photo</z-button>
       <button id="showGrid" aria-pressed="true" hidden>Grid</button>
     </div>
@@ -711,6 +711,7 @@ const skyPanel = createSkyPanel(daylight,weather,{
     location.assign(url.href)
   }
 })
+skyPanel.element.id = 'skySettings'
 document.body.append(skyPanel.element)
 let photoEffects = null
 const photo = createPhotoMode({
@@ -722,27 +723,40 @@ const photo = createPhotoMode({
 })
 $('photo').onclick = () => {
   if (baseline) return
-  $('sceneOptions').hidden = true
-  $('sceneMenu').setAttribute('aria-expanded','false')
-  skyPanel.close()
+  closeSceneTools()
   keys.clear()
   studio.cancel()
   photo.open(focus)
 }
 const sceneOptions = $('sceneOptions')
 const sceneMenu = $('sceneMenu')
+const timeButton = $('time')
+
+const showSkyToolsState = isOpen => {
+  timeButton.setAttribute('kind',isOpen ? 'soft' : 'ghost')
+  timeButton.setAttribute('aria-expanded',String(isOpen))
+}
+
+const closeSceneTools = () => {
+  sceneOptions.hidden = true
+  sceneMenu.setAttribute('aria-expanded','false')
+  skyPanel.close()
+  showSkyToolsState(false)
+}
+
 sceneMenu.textContent = ''
 drawIcon(sceneMenu,'Scene')
 sceneMenu.onclick = () => {
-  sceneOptions.hidden = !sceneOptions.hidden
-  sceneMenu.setAttribute('aria-expanded',String(!sceneOptions.hidden))
+  if (!sceneOptions.hidden) return closeSceneTools()
+  sceneOptions.hidden = false
+  sceneMenu.setAttribute('aria-expanded','true')
 }
 document.addEventListener('pointerdown',event => {
-  const isSceneControl = event.target.closest?.('#sceneDock, .sky-panel')
-  if (isSceneControl) return
-  sceneOptions.hidden = true
-  sceneMenu.setAttribute('aria-expanded','false')
-})
+  if (sceneOptions.hidden) return
+  const target = event.target
+  const isInside = sceneMenu.contains(target) || sceneOptions.contains(target) || skyPanel.element.contains(target)
+  if (!isInside) closeSceneTools()
+},true)
 const timeNames = [{label:'Dawn',hours:6.5},{label:'Day',hours:12},{label:'Dusk',hours:17.6},{label:'Night',hours:0}]
 const getTimeLabel = () => {
   const hours = daylight.getTime()
@@ -761,12 +775,9 @@ const showTime = () => {
   const label = getTimeLabel()
   if (label === lastClockText) return
   lastClockText = label
-  $('time').textContent = label
+  timeButton.textContent = label
 }
-$('time').onclick = () => {
-  const isOpen = skyPanel.toggle()
-  $('time').setAttribute('kind',isOpen ? 'soft' : 'ghost')
-}
+timeButton.onclick = () => showSkyToolsState(skyPanel.toggle())
 showTime()
 const history = createEditorHistory()
 const builder = createBuilder({
@@ -795,7 +806,7 @@ const fittingRoom = createFittingRoom({
 })
 
 const openFittingRoom = () => {
-  skyPanel.close()
+  closeSceneTools()
   keys.clear()
   stick.x = 0
   stick.z = 0
