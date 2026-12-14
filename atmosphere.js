@@ -1,3 +1,4 @@
+import {weatherUniforms} from './weather.js'
 import * as T from 'three/webgpu'
 import {
   uniform,vec3,vec4,float,dot,normalize,positionLocal,smoothstep,mix,pow,max,
@@ -6,6 +7,7 @@ import {
 } from 'three/tsl'
 import {toSceneColor} from './lighting/display.js'
 import {nightLevel,waterTint,glintBoost,skyLight,glitterDirection,glitterStrength} from './lighting/display.js'
+import {readMoods,moodExamples} from './mood-library.js'
 import {skyMoods,createMoodState,blendMoods} from './atmosphere-moods.js'
 
 // Time of day and the sky.
@@ -47,7 +49,7 @@ const scratchLight = new T.Color()
 
 const defaultSaved = {hours:12,mood:'natural',moodStrength:1,lightStrength:1,secondsPerDay:300}
 
-const readSaved = () => {
+const readSaved = knownMoods => {
   const saved = {...defaultSaved}
   try {
     const text = localStorage.getItem(storageKey)
@@ -58,7 +60,7 @@ const readSaved = () => {
     const parsed = JSON.parse(text)
     const isHoursValid = parsed.hours >= 0 && parsed.hours < 24
     if (isHoursValid) saved.hours = parsed.hours
-    const isMoodKnown = skyMoods[parsed.mood] !== undefined
+    const isMoodKnown = Object.hasOwn(knownMoods,parsed.mood)
     if (isMoodKnown) saved.mood = parsed.mood
     if (parsed.moodStrength >= 0 && parsed.moodStrength <= 1) saved.moodStrength = parsed.moodStrength
     if (parsed.lightStrength >= .4 && parsed.lightStrength <= 1.6) saved.lightStrength = parsed.lightStrength
@@ -108,6 +110,7 @@ const createState = () => {
 
 const createDome = () => {
   const uniforms = {
+    cloudTime:uniform(0),
     sky:uniform(new T.Color()),
     horizon:uniform(new T.Color()),
     sunDirection:uniform(new T.Vector3(0,1,0)),
@@ -135,7 +138,12 @@ const createDome = () => {
   const isStar = step(float(.9965),seed)
   const starLight = vec3(1,1,1).mul(isStar).mul(uniforms.night).mul(smoothstep(float(.05),float(.3),height)).mul(.9)
 
-  const screenColor = base.add(sunLight).add(moonLight).add(starLight)
+  const cloudUv = direction.xz.div(max(height,.15)).add(weatherUniforms.wind.mul(uniforms.cloudTime))
+  const waves = sin(cloudUv.x.mul(3)).mul(sin(cloudUv.y.mul(2.5))).add(sin(cloudUv.x.add(cloudUv.y).mul(5)).mul(.25))
+  const cloudMask = smoothstep(.19,.87,waves).mul(smoothstep(.015,.3,height))
+  const cover = cloudMask.mul(weatherUniforms.cloud.mul(.72).add(.19))
+  const cloudShade = mix(vec3(.88,.9,.92),vec3(.13,.17,.24),uniforms.night)
+  const screenColor = mix(base,cloudShade,cover).add(sunLight.mul(float(1).sub(cover))).add(moonLight).add(starLight.mul(float(1).sub(cover)))
   const material = new T.MeshBasicNodeMaterial({side:T.BackSide,depthWrite:false,fog:false})
   material.colorNode = vec4(toSceneColor(clamp(screenColor,float(0),float(1))),1)
   const mesh = new T.Mesh(new T.SphereGeometry(900,32,16),material)
@@ -151,16 +159,21 @@ export const createAtmosphere = (world,baselineHours) => {
   const state = createState()
   const direction = new T.Vector3()
   const isBaseline = baselineHours !== undefined
-  const saved = isBaseline ? {...defaultSaved,hours:baselineHours} : readSaved()
+  const custom = isBaseline ? [] : readMoods()
+  const savedMoods = Object.fromEntries(custom.map(item => ['custom:'+item.name,item.mood]))
+  const knownMoods = {...skyMoods,...moodExamples,...savedMoods}
+  const saved = isBaseline ? {...defaultSaved,hours:baselineHours} : readSaved(knownMoods)
   const mood = createMoodState()
   let hours = saved.hours
+  let previewHours = null
+  let weather = {cloud:0,flash:0}
   let isCycling = false
   let night = 0
   let secondsPerDay = saved.secondsPerDay
   let moodStrength = saved.moodStrength
   let lightStrength = saved.lightStrength
-  let fromMood = skyMoods[saved.mood]
-  let toMood = skyMoods[saved.mood]
+  let fromMood = knownMoods[saved.mood]
+  let toMood = knownMoods[saved.mood]
   let moodShare = 1
   let moodId = saved.mood
   const whiteTint = new T.Color(1,1,1)
@@ -214,7 +227,8 @@ export const createAtmosphere = (world,baselineHours) => {
   }
 
   const apply = () => {
-    const sunHeight = getSunHeight(hours)
+    const shownHours = previewHours ?? hours
+    const sunHeight = getSunHeight(shownHours)
     const normalizedHeight = sunHeight/noonHeight
     blendKeyframes(normalizedHeight,state)
     blendMoods(fromMood,toMood,moodShare,mood)
@@ -223,7 +237,10 @@ export const createAtmosphere = (world,baselineHours) => {
     const powerScale = 1+(mood.power-1)*moodStrength
     const hemiScale = 1+(mood.hemi-1)*moodStrength
     state.hemi *= hemiScale
-    getSunDirection(hours,direction)
+    state.sky.lerp(state.fog,weather.cloud*.55)
+    state.horizon.lerp(state.fog,weather.cloud*.2)
+    state.fog.lerp(new T.Color('#9aaabc'),weather.cloud*.38)
+    getSunDirection(shownHours,direction)
 
     const isSun = sunHeight >= 0
     const lightDirection = isSun ? direction.clone() : direction.clone().negate()
@@ -234,10 +251,11 @@ export const createAtmosphere = (world,baselineHours) => {
     currentLightDirection.copy(lightDirection)
     placeSun()
     world.sun.color.copy(state.light)
-    world.sun.intensity = power*lightShare*powerScale*lightStrength
+    world.sun.intensity = power*lightShare*powerScale*lightStrength*(1-weather.cloud*.66)+weather.flash*2.5
     world.hemi.color.copy(state.hemiSky)
     world.hemi.groundColor.copy(state.hemiGround)
-    world.hemi.intensity = state.hemi
+    const fill = world.settings?.usesEnvironment ? 1 : 1.16
+    world.hemi.intensity = state.hemi*fill*(1-weather.cloud*.16)+weather.flash*.65
     world.scene.fog.color.copy(state.fog)
     fogUniforms.color.value.copy(state.fog)
     fogUniforms.sunColor.value.copy(state.light)
@@ -266,7 +284,7 @@ export const createAtmosphere = (world,baselineHours) => {
     world.scene.fog.color.copy(state.fog)
     fogUniforms.color.value.copy(state.fog)
     const isSunUp = sunHeight > 0
-    fogUniforms.sunShare.value = isSunUp ? .12+twilightShare*.5 : 0
+    fogUniforms.sunShare.value = isSunUp ? (.12+twilightShare*.5)*(1-weather.cloud) : 0
     dome.uniforms.sky.value.copy(state.sky)
     dome.uniforms.horizon.value.copy(state.horizon)
     dome.uniforms.sunDirection.value.copy(direction)
@@ -298,16 +316,24 @@ export const createAtmosphere = (world,baselineHours) => {
     if (wasDone) fromMood = toMood
   }
 
+  let lastWeather = ""
   const update = dt => {
     dome.mesh.position.copy(world.camera.position)
+    dome.uniforms.cloudTime.value += dt*.035
     placeSun()
     const isFading = moodShare < 1
     if (isFading && !isCycling) {
       advanceMood(dt)
       apply()
     }
-    if (!isCycling) return
-    hours = (hours+dt*24/secondsPerDay)%24
+    const weatherKey = Math.round(weather.cloud*140)+'/'+Math.round(weather.flash*110)
+    const weatherChanged = weatherKey !== lastWeather
+    lastWeather = weatherKey
+    if (!isCycling) {
+      if (weatherChanged) apply()
+      return
+    }
+    if (previewHours === null) hours = (hours+dt*24/secondsPerDay)%24
     advanceMood(dt)
     apply()
   }
@@ -325,15 +351,27 @@ export const createAtmosphere = (world,baselineHours) => {
 
   // Starts easing from what is on screen now toward the new mood.
   const setMood = id => {
-    const isKnown = skyMoods[id] !== undefined
+    const isKnown = Object.hasOwn(knownMoods,id)
     if (!isKnown) return
     const current = createMoodState()
     blendMoods(fromMood,toMood,moodShare,current)
     fromMood = current
-    toMood = skyMoods[id]
+    toMood = knownMoods[id]
     moodShare = 0
     moodId = id
     save()
+  }
+
+  const setCustomMood = (name,data) => {
+    const id = 'custom:'+name
+    knownMoods[id] = data
+    setMood(id)
+  }
+
+  const resetMood = () => {
+    setMood('natural')
+    setMoodStrength(1)
+    setLightStrength(1)
   }
 
   const setMoodStrength = value => {
@@ -348,10 +386,15 @@ export const createAtmosphere = (world,baselineHours) => {
     save()
   }
 
-  const getTime = () => hours
+  const setPreviewTime = value => {
+    previewHours = value === null ? null : ((value%24)+24)%24
+    apply()
+  }
+
+  const getTime = () => previewHours ?? hours
   const getCurrentSunDirection = () => direction
   const getSunColor = () => state.light
-  const getSunHeightShare = () => T.MathUtils.clamp(getSunHeight(hours)/noonHeight,-1,1)
+  const getSunHeightShare = () => T.MathUtils.clamp(getSunHeight(getTime())/noonHeight,-1,1)
   const getMood = () => moodId
   const getMoodStrength = () => moodStrength
   const getLightStrength = () => lightStrength
@@ -362,8 +405,8 @@ export const createAtmosphere = (world,baselineHours) => {
 
   apply()
   return {
-    dome:dome.mesh,update,setTime,getTime,getNight,getSky,setSecondsPerDay,toggleCycling,
-    setMood,getMood,setMoodStrength,getMoodStrength,setLightStrength,getLightStrength,
+    dome:dome.mesh,update,setWeather:value => { weather = value },setTime,setPreviewTime,getTime,getNight,getSky,setSecondsPerDay,toggleCycling,
+    setMood,getMood,getMoodData:() => structuredClone(toMood),setCustomMood,resetMood,setMoodStrength,getMoodStrength,setLightStrength,getLightStrength,
     getSecondsPerDay,getIsCycling,getCurrentSunDirection,getSunColor,getSunHeightShare
   }
 }

@@ -1,5 +1,6 @@
+import {weatherUniforms} from './weather.js'
 import * as T from 'three/webgpu'
-import {vec4} from 'three/tsl'
+import {vec4,vec3,positionLocal,time,sin,attribute} from 'three/tsl'
 import {skyLight} from './lighting/display.js'
 import {height,shore,land} from './landscape.js'
 
@@ -15,6 +16,7 @@ export const createMeadow = () => {
   const random = makeRandom()
   const points = []
   const colors = []
+  const tips = []
   const blades = [0,1,2,3]
   const base = new T.Color('#488345')
   const fresh = new T.Color('#bddc66')
@@ -30,6 +32,7 @@ export const createMeadow = () => {
       const dz = .055*Math.sin(angle)
       const top = y+.11+random()*.21
       points.push(x-dx,y,z-dz,x+dx,y,z+dz,x+dz*3,top,z-dx*3)
+      tips.push(0,0,1)
       colors.push(base.r,base.g,base.b,base.r,base.g,base.b,tip.r,tip.g,tip.b)
     }
   }
@@ -51,10 +54,13 @@ export const createMeadow = () => {
   const shades = new T.Float32BufferAttribute(colors,3)
   geometry.setAttribute('position',positions)
   geometry.setAttribute('color',shades)
+  geometry.setAttribute('bladeTip',new T.Float32BufferAttribute(tips,1))
   geometry.computeVertexNormals()
   // Unlit, so it follows the time of day through skyLight.
   const material = new T.MeshBasicNodeMaterial({vertexColors:true,side:T.DoubleSide})
   material.colorNode = vec4(skyLight,1)
+  const gust = sin(positionLocal.x.mul(.29).add(positionLocal.z.mul(.37)).add(time.mul(3))).mul(attribute('bladeTip','float'))
+  material.positionNode = positionLocal.add(vec3(weatherUniforms.wind.x.mul(gust).mul(.13),0,weatherUniforms.wind.y.mul(gust).mul(.13)))
   const mesh = new T.Mesh(geometry,material)
   return mesh
 }

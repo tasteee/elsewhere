@@ -1,13 +1,28 @@
+import {weatherUniforms} from './weather.js'
 import * as T from 'three/webgpu'
-import {texture,vec4,max} from 'three/tsl'
+import {texture,vec4,max,vec3,mix,smoothstep,float} from 'three/tsl'
+import {addOpenOcclusion,patchMaterial} from './lighting/materials.js'
 import {skyLight} from './lighting/display.js'
 
-const foliage = new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+const foliage = patchMaterial(new T.MeshLambertNodeMaterial({vertexColors:true,side:T.DoubleSide}))
 const plane = new T.PlaneGeometry()
 const sphere = new T.Sphere()
 const transform = new T.Matrix4()
 const scale = new T.Vector3()
 const frustum = new T.Frustum()
+const sway = new T.Matrix4()
+const swayed = new T.Matrix4()
+const swayAxis = new T.Vector3()
+
+const tintSeason = rgb => {
+  const leaf = smoothstep(.015,.15,rgb.g.sub(rgb.r))
+  const autumn = max(float(0),float(1).sub(weatherUniforms.season.sub(1).abs()))
+  const winter = max(float(0),float(1).sub(weatherUniforms.season.sub(2).abs()))
+  const warm = rgb.mul(vec3(1.52,.8,.5))
+  const fall = mix(rgb,warm,leaf.mul(autumn).mul(.68))
+  return mix(fall,vec3(.68,.76,.8),leaf.mul(winter.mul(.32).add(weatherUniforms.snow.mul(.3))))
+}
+foliage.colorNode = vec4(tintSeason(foliage.colorNode.rgb),foliage.colorNode.a)
 
 // Local plants have solid, untextured materials. Bake their
 // node transforms and colors once, before cloning the model.
@@ -59,6 +74,7 @@ export const bakePlant = model => {
   result.computeBoundingBox()
   result.translate(0,-result.boundingBox.min.y,0)
   result.computeBoundingSphere()
+  addOpenOcclusion(result)
   const mesh = new T.Mesh(result,foliage)
   const group = new T.Group()
   group.add(mesh)
@@ -101,7 +117,7 @@ const makePortrait = (game,geometry) => {
   // Correct dark fringes where mipmaps average in clear pixels.
   const portrait = texture(target.texture)
   const fringeFree = portrait.rgb.div(max(portrait.a,.05))
-  material.colorNode = vec4(fringeFree.mul(skyLight),portrait.a)
+  material.colorNode = vec4(tintSeason(fringeFree).mul(skyLight),portrait.a)
   material.addEventListener('dispose',()=>target.dispose())
   return material
 }
@@ -153,10 +169,19 @@ export const createScenery = game => {
     const isNew = !batches.has(name)
     if (isNew) {
       geometry.computeBoundingSphere()
+      if (isPlant) addOpenOcclusion(geometry)
       const detail = makeInstances(game.scene,geometry,part.material,1024)
       detail.receiveShadow = true
       detail.castShadow = true
-      batches.set(name,{detail,isRock,card:null,items:new Set()})
+      const batch = {detail,isRock,card:null,items:new Set()}
+      batches.set(name,batch)
+      if (isPlant) game.bakePlant?.(geometry,name,() => {
+        if (!batch.card) return
+        game.scene.remove(batch.card)
+        batch.card.material.dispose()
+        batch.card.dispose()
+        batch.card = null
+      })
     }
     const batch = batches.get(name)
     batch.items.add(object)
@@ -181,7 +206,7 @@ export const createScenery = game => {
     return bigger
   }
 
-  const updateBatch = (batch,isMap,selected) => {
+  const updateBatch = (batch,isMap,selected,time) => {
     const capacity = batch.items.size
     batch.detail = grow(batch.detail,capacity)
     const detail = batch.detail
@@ -199,7 +224,14 @@ export const createScenery = game => {
     for (const object of batch.items) {
       if (!object.visible) continue
       const part = object.children[0]
-      const matrix = part.matrixWorld
+      const source = part.matrixWorld
+      const wind = weatherUniforms.wind.value
+      const distanceToPlayer = camera.position.distanceTo(object.position)
+      const range = Math.max(0,1-distanceToPlayer/75)
+      const gust = Math.sin(time*(1.35+range*.65)+object.position.x*.4+object.position.z*.25)
+      swayAxis.set(wind.y,0,-wind.x).normalize()
+      sway.makeRotationAxis(swayAxis,gust*wind.length()*.05*range)
+      const matrix = batch.isRock ? source : swayed.multiplyMatrices(source,sway)
       sphere.copy(geometry.boundingSphere).applyMatrix4(matrix)
       const onScreen = frustum.intersectsSphere(sphere)
       if (!onScreen) continue
@@ -221,10 +253,20 @@ export const createScenery = game => {
     if (batch.card) finishBatch(batch.card)
   }
 
-  const update = (isMap,selected) => {
+  const update = (isMap,selected,time) => {
     transform.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     frustum.setFromProjectionMatrix(transform)
-    for (const batch of batches.values()) updateBatch(batch,isMap,selected)
+    for (const batch of batches.values()) updateBatch(batch,isMap,selected,time)
   }
-  return {register,remove,update}
+  const getPlants = center => {
+    const sources = []
+    for (const batch of batches.values()) {
+      if (batch.isRock) continue
+      for (const object of batch.items) {
+        if (object.position.distanceToSquared(center) < 144) sources.push(object)
+      }
+    }
+    return sources
+  }
+  return {register,remove,update,getPlants}
 }

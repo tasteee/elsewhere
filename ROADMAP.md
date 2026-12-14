@@ -20,6 +20,8 @@ The seven game phases below are proposed work in recommended order. Unchecked it
 
 ## 1. Visual polish
 
+The [Phase 1 guide](docs/phase-one.md) has the fixture controls, comparison scenes and device sign-off steps.
+
 ### 1.1 Establish a visual and performance baseline
 
 The [baseline guide](docs/visual-baseline/README.md) has the scene links, graphics probe, captures and device checklist.
@@ -33,54 +35,56 @@ The [baseline guide](docs/visual-baseline/README.md) has the scene links, graphi
 
 ### 1.2 Bring material definition into the game
 
-- [ ] Replace the blanket Lambert conversion in `index.html` for catalog models with a shared material factory in `lighting/materials.js`. Preserve maps, vertex colors, alpha, sidedness, emissive channels and baked occlusion.
-- [ ] Define named finishes for fabric, wood, painted surfaces, polished tile, metal, glass and displays. Prefer explicit asset metadata, then known material names, with a matte fallback for unknown parts.
-- [ ] Enable environment reflections on High and tune cheaper fill lighting on lower tiers. Keep palette correction adjustable. Cache shared finishes and isolate edits to individual placements.
+- [x] Replace the blanket Lambert conversion in `index.html` for catalog models with a shared material factory in `lighting/materials.js`. Preserve maps, vertex colors, alpha, sidedness, emissive channels and baked occlusion.
+- [x] Define named finishes for fabric, wood, painted surfaces, polished tile, metal, glass and displays. Prefer explicit asset metadata, then known material names, with a matte fallback for unknown parts.
+- [x] Enable environment reflections on High and tune cheaper fill lighting on lower tiers. Keep palette correction adjustable. Cache shared finishes and isolate edits to individual placements.
 - [ ] Compare the same chair and lamp in the look test and game. Check transparent panes, foliage cutouts, dark fabrics, pale walls and gold hardware under all five moods.
 
 **Ready when** the materials are distinguishable under the same lamp, the original colors survive and loading an old island requires no asset edits.
 
 ### 1.3 Make each source match its fixture
 
-- [ ] Extend `record.light` with optional local anchors, direction, emitter shape, emitting material slots and independent glow intensity. Preserve existing schedules and values. Keep the current height estimate as a fallback for untagged assets.
-- [ ] Read bulb, shade and screen positions from named mesh bounds or asset metadata. Add a draggable anchor preview and reset action in Furnish. Verify rotation, lift, scale, duplicate, undo and reload.
-- [ ] Add bulb and ring options alongside lamp, fire, glow, strip and screen. Distribute samples along strips and rings within the tier budget. Give screens a forward wash. Separate surface brightness from the amount of light reaching furniture.
-- [ ] Keep glow optional, especially around TVs and rings. Add custom colors, a continuous dimmer and a live night preview. Test a candle, TV, pendant, mirror and string lights together.
-- [ ] Use room membership and openings to limit spill through closed walls. Test two adjoining rooms, a door opening, an upstairs lamp and a window viewed from outside on every tier.
+- [x] Extend `record.light` with optional local anchors, direction, emitter shape, emitting material slots and independent glow intensity. Preserve existing schedules and values. Keep the current height estimate as a fallback for untagged assets.
+- [x] Read bulb, shade and screen positions from named mesh bounds or asset metadata. Add a draggable anchor preview and reset action in Furnish. Verify rotation, lift, scale, duplicate, undo and reload.
+- [x] Add bulb and ring options alongside lamp, fire, glow, strip and screen. Distribute samples along strips and rings within the tier budget. Give screens a forward wash. Separate surface brightness from the amount of light reaching furniture.
+- [x] Keep glow optional, especially around TVs and rings. Add custom colors, a continuous dimmer and a live night preview. Test a candle, TV, pendant, mirror and string lights together.
+- [x] Use room membership and openings to limit spill through closed walls. Test two adjoining rooms, a door opening, an upstairs lamp and a window viewed from outside on every tier.
 
 **Ready when** a rotated screen lights the chair in front of it, switching glow off preserves that light, and the adjacent closed room stays dark.
 
 ### 1.4 Add indirect light and finish the image
 
-- [ ] Sample nearby floor and wall colors for a restrained bounce contribution. Start with one warm lamp. Limit its reach to the room, fade changes and cap energy so white surfaces retain detail.
-- [ ] Compare floor contact shading with wall corners and furniture seams. Try a soft wall treatment without reintroducing bake streaks. Connect shared plant bakes to instanced scenery and check distant portraits.
-- [ ] Tune the existing High stack in order — exposure, ambient occlusion, color grade, bloom, vignette, shafts and tilt-shift. Try the disabled edge highlights at low strength. Check thin rails and moving foliage for shimmer.
-- [ ] Prototype selective bloom on capable phones behind a quality option. Keep the direct rendering path available. Reject halos around large displays, blown-out bulbs and effects that exceed the measured budget.
-- [ ] Add editable mood copies, named save/load, blending strength and reset. Include cozy and neon night examples. Keep time, weather and mood independently adjustable.
+- [x] Sample nearby floor and wall colors for a restrained bounce contribution. Start with one warm lamp. Limit its reach to the room, fade changes and cap energy so white surfaces retain detail.
+- [x] Compare floor contact shading with wall corners and furniture seams. Try a soft wall treatment without reintroducing bake streaks. Connect shared plant bakes to instanced scenery and check distant portraits.
+- [x] Tune the existing High stack in order — exposure, ambient occlusion, color grade, bloom, vignette, shafts and tilt-shift. Try the disabled edge highlights at low strength. Check thin rails and moving foliage for shimmer.
+- [x] Prototype selective bloom on capable phones behind a quality option. Keep the direct rendering path available. Reject halos around large displays, blown-out bulbs and effects that exceed the measured budget.
+- [x] Add editable mood copies, named save/load, blending strength and reset. Include cozy and neon night examples. Keep time, weather and mood independently adjustable.
 
 **Ready when** the reference room keeps shadow detail, warm pools of light and readable edges in motion. Keep each optional effect only if side-by-side captures show a benefit.
 
 ### 1.5 Keep editing responsive
 
-- [ ] Profile placement, dragging and house rebuilds. If baking stalls input, move geometry calculations into a worker, cancel superseded work and apply results only to the matching object revision.
-- [ ] Measure a street with more active lights than the current 16/8/4 slots. Prioritize visible rooms and fade slot changes. Prototype clustered lighting on supported devices if the pool visibly drops important sources.
+- [x] Move geometry splitting and ray work into a worker, discard superseded results and retain the sliced fallback.
+- [ ] Profile placement, dragging and house rebuilds on the device matrix.
+- [x] Add a crowded street fixture with a fixed walk, visible-room priority, faded slot handoffs and light-pool measurements.
+- [ ] Compare visible light loss on hardware and prototype clustered lighting if the pool drops important sources.
 - [ ] Repeat the route with a cold cache, a warm cache and repeated edits. Track frame spikes, memory growth and stale shadows. Retain the fixed pool as a fallback.
 
 **Ready when** furniture can move continuously, cached islands reopen correctly and a crowded street has no abrupt light changes during the test walk.
 
 ### 1.6 Bring the outdoors to life
 
-- [ ] Drive foliage, grass and clouds from shared wind direction and strength. Keep trunks rooted, vary branch motion and fade movement with distance. Match tree portraits to nearby geometry.
-- [ ] Add small groups of butterflies by day and drifting leaves near trees. Reuse particle budgets with fireflies, dust and embers. Offer reduced motion.
-- [ ] Start weather with clear skies, overcast and rain. Blend cloud cover, fog, shadows, surface wetness, puddles and sound. Use room and roof data to keep rain outside.
-- [ ] Follow with thunderstorms, optional lightning flashes, snow and seasonal foliage palettes. Save weather overrides separately from permanent terrain and player colors.
+- [x] Drive foliage, grass and clouds from shared wind direction and strength. Keep trunks rooted, vary branch motion and fade movement with distance. Match tree portraits to nearby geometry.
+- [x] Add small groups of butterflies by day and drifting leaves near trees. Reuse particle budgets with fireflies, dust and embers. Offer reduced motion.
+- [x] Start weather with clear skies, overcast and rain. Blend cloud cover, fog, shadows, surface wetness, puddles and sound. Use room and roof data to keep rain outside.
+- [x] Follow with thunderstorms, optional lightning flashes, snow and seasonal foliage palettes. Save weather overrides separately from permanent terrain and player colors.
 
 **Ready when** a clear afternoon can turn into rain and back without a lighting jump, indoor particles or persistent changes to painted objects.
 
 ### 1.7 Photography
 
-- [ ] Add a camera mode with hidden HUD, free orbit, framing guides, field of view, exposure and focus distance. Keep depth of field optional on supported devices.
-- [ ] Let players pause the clock, preview weather and filters, save camera bookmarks and export a clean image. Restore the previous camera and atmosphere on exit unless explicitly applied.
+- [x] Add a camera mode with hidden HUD, free orbit, framing guides, field of view, exposure and focus distance. Keep depth of field optional on supported devices.
+- [x] Let players pause the clock, preview weather and filters, save camera bookmarks and export a clean image. Restore the previous camera and atmosphere on exit unless explicitly applied.
 
 **Ready when** a player can reproduce the same shot at three times of day and return to play with the island unchanged.
 

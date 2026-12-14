@@ -29,3 +29,8 @@
 }
 .sky-slider {grid-column:1 / -1;width:100%;accent-color:var(--accent-primary)}
 .editing .sky-panel {display:none!important}
+.sky-panel {max-height:calc(100dvh - 90px);overflow:auto}
+.sky-panel details {padding:7px;border-top:1px solid var(--border-default)}
+.sky-panel summary {cursor:pointer}
+.sky-panel details output {display:block;font-size:12px}
+.sky-option {display:flex;gap:9px;align-items:center;justify-content:space-between;margin:7px 0;font-size:13px}

@@ -55,3 +55,32 @@
 #handles #resize {cursor:nesw-resize}
 #handles button:active {color:var(--text-inverse);background:var(--surface-inverse)}
 #handles svg {width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+
+#lightRow {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#lightRow label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+}
+
+#lightRow input[type="range"] {
+  width: clamp(52px,14vw,110px);
+}
+
+#lightAnchorHandle {
+  position: fixed;
+  z-index: 7;
+  width: 42px;
+  padding: 0;
+  transform: translate(-50%,-50%);
+  touch-action: none;
+  color: #231b11;
+  background: #ffce82;
+  border: 2px solid #fff7e7;
+  border-radius: 50%;
+}

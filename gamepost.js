@@ -20,13 +20,14 @@ const getShaftStrength = sunShare => {
   return .05+lowness*.2
 }
 
-const buildLook = (night,sky,sunShare,sunDirection,sunColor) => ({
+const buildLook = (night,sky,sunShare,sunDirection,sunColor,photo) => ({
   toneMapping:'aces',
-  exposure:1,
+  exposure:photo?.exposure ?? 1,
+  focus:photo?.focus ?? 0,
   background:'#'+sky.getHexString(),
-  screenOcclusion:.55,
-  bloom:{strength:.1+night*.22,radius:.5,threshold:1},
-  tiltShift:.55,
+  screenOcclusion:.42,
+  bloom:{strength:.08+night*.16,radius:.38,threshold:.9},
+  tiltShift:.32,
   shafts:{direction:sunDirection,color:shaftColor.copy(sunColor),strength:getShaftStrength(sunShare)},
   grade:{
     shadowTint:dayGrade.shadowTint,
@@ -39,7 +40,7 @@ const buildLook = (night,sky,sunShare,sunDirection,sunColor) => ({
 
 const gameLayers = {
   screenOcclusion:true,
-  edges:false,
+  edges:true,
   glow:true,
   grade:true,
   shafts:true,
@@ -49,14 +50,15 @@ const gameLayers = {
 export const createGamePost = (renderer,scene,camera,settings,daylight) => {
   const post = createPost(renderer,scene,camera,settings)
   let lastKey = ''
+  let photo = null
 
   const refresh = () => {
     const night = daylight.getNight()
     const sunShare = daylight.getSunHeightShare()
-    const key = night+'/'+sunShare+'/'+daylight.getTime()
+    const key = [night,sunShare,daylight.getTime(),daylight.getSky().getHexString(),photo?.exposure,photo?.focus].join('/')
     if (key === lastKey) return
     lastKey = key
-    post.apply(buildLook(night,daylight.getSky(),sunShare,daylight.getCurrentSunDirection(),daylight.getSunColor()),gameLayers)
+    post.apply(buildLook(night,daylight.getSky(),sunShare,daylight.getCurrentSunDirection(),daylight.getSunColor(),photo),gameLayers)
   }
 
   const render = () => {
@@ -66,5 +68,5 @@ export const createGamePost = (renderer,scene,camera,settings,daylight) => {
 
   scene.background = null
   refresh()
-  return {render,resize:post.resize}
+  return {render,resize:post.resize,setPhoto:value => { photo = value }}
 }

@@ -72,8 +72,9 @@ const makeControls = (baseline,startWalk,getReport,loseContext) => {
   return {walk,status}
 }
 
-export const createBaselineSession = (baseline,graphics,softCorners,probe) => {
+export const createBaselineSession = (baseline,graphics,softCorners,probe,getLighting) => {
   const stats = softCorners.stats
+  const params = new URLSearchParams(location.search)
   const failures = []
   const frames = []
   let firstFrameMs = null
@@ -110,7 +111,8 @@ export const createBaselineSession = (baseline,graphics,softCorners,probe) => {
     effects:{
       sunShadow:graphics.settings.usesShadows,
       lampShadowSize:graphics.settings.lampShadowSize,
-      postChain:graphics.settings.usesComposer
+      postChain:graphics.settings.usesComposer,
+      selectiveBloom:graphics.tier === 'medium' && baseline.overrides.post && params.get('bloom') === 'on'
     },
     firstFrameMs,
     interactiveMs,
@@ -118,6 +120,7 @@ export const createBaselineSession = (baseline,graphics,softCorners,probe) => {
     frames:summarizeFrames(frames),
     walk:summarizeFrames(walkFrames ?? []),
     bake:{...stats,milliseconds:round(stats.milliseconds),cachedMilliseconds:round(stats.cachedMilliseconds)},
+    lighting:getLighting?.(),
     assetFailures:failures.slice(),
     graphicsLost:isGraphicsLost()
   })
@@ -128,7 +131,6 @@ export const createBaselineSession = (baseline,graphics,softCorners,probe) => {
     walkStart = performance.now()
   }
 
-  const params = new URLSearchParams(location.search)
   const hideControls = params.get('hud') === 'off'
   const canTestLoss = Boolean(probe) && graphics.backend === 'WebGL2'
   const lossExtension = canTestLoss ? graphics.renderer.backend.gl.getExtension('WEBGL_lose_context') : null

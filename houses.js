@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu'
-import {analyze,key,tile,story} from './plan.js'
-import {makeWall,makeFloor,makeSteps,makeDoor,makeRoofs,wallInfo} from './house-art.js'
+import {analyze,key,tile,story,neighbors} from './plan.js'
+import {makeWall,makeFloor,makeSteps,makeDoor,makeRoofs,wallInfo,getWallColor} from './house-art.js'
 import {height} from './landscape.js'
 
 const selectionMaterial = new T.MeshBasicMaterial({color:0xb8ff59,transparent:true,opacity:.42,depthWrite:false})
@@ -22,6 +22,7 @@ export const createHouses = game => {
   const sky = game.scene.background
   const wallMeshes = new Map()
   const floors = []
+  const lightWalls = []
   const roofs = []
   const entries = []
   const solids = []
@@ -86,7 +87,7 @@ export const createHouses = game => {
         leaves.push(other)
       }
     }
-    const entry = {mesh,leaves,x,z,block,info,port,edge,open:false,progress:0}
+    const entry = {mesh,leaves,x,z,block,info,port,edge,open:port.previewOpen === true,progress:0}
     entries.push(entry)
     solids.push({...block,touches:(x,z)=>!entry.open && block.touches(x,z)})
     const exterior = info.front !== info.back
@@ -106,19 +107,28 @@ export const createHouses = game => {
 
   const addWall = edge => {
     const info = wallInfo(edge,plan)
-    const mesh = makeWall(edge,info)
+    const wall = makeWall(edge,info)
+    const mesh = wall.mesh
     add(mesh,info.owner,edge.f)
-    wallMeshes.set(key(edge),mesh)
+    const id = key(edge)
+    wallMeshes.set(id,mesh)
+    mesh.userData.isWall = true
+    const cells = neighbors(edge).map(tileId => plan.rooms.get(tileId))
+    const [front,back] = cells
+    const axis = edge.v ? 'x' : 'z'
+    const along = edge.v ? 'z' : 'x'
+    lightWalls.push({id,axis,along,position:info[axis],center:info[along],bottom:info.y,top:info.y+story,front,back,port:edge.port,color:getWallColor(edge.inner)})
     const mark = new T.Mesh(outline,selectionMaterial)
     mark.position.y = 1.6
     mark.visible = false
     mesh.add(mark)
+    if (wall.glass) mesh.add(wall.glass)
     const {x,y,z} = info
     const isWindow = edge.port && edge.port.kind==='window'
     if (isWindow) {
       const outwardX = edge.v ? -info.outside : 0
       const outwardZ = edge.v ? 0 : info.outside
-      windows.push({x,y:y+1.6,z,outwardX,outwardZ,owner:info.owner,floor:edge.f})
+      windows.push({x,y:y+1.6,z,outwardX,outwardZ,owner:info.owner,floor:edge.f,room:front?.room ?? back?.room,glow:wall.glow})
     }
     const door = edge.port && edge.port.kind!=='window'
     const w = edge.v ? .2 : 2
@@ -145,10 +155,13 @@ export const createHouses = game => {
   }
 
   const rebuild = state => {
-    root.traverse(part => part.geometry?.dispose())
+    root.traverse(part => {
+      if (part.material?.isMeshPhysicalNodeMaterial) part.material.dispose()
+      part.geometry?.dispose()
+    })
     root.clear()
     wallMeshes.clear()
-    for (const list of [floors,roofs,entries,solids,steps,windows]) list.length = 0
+    for (const list of [floors,roofs,entries,solids,steps,windows,lightWalls]) list.length = 0
     plan = analyze(state.walls)
     for (const object of game.objects.values()) anchorObject(object)
     lastMask = ''
@@ -232,6 +245,33 @@ export const createHouses = game => {
     if (!cell) return null
     const within = position.y>=cell.y-.32 && position.y<cell.y+story-.1
     return within ? cell : null
+  }
+
+  const getLightWalls = () => lightWalls
+  const isLightOpening = wall => {
+    if (!wall.port || wall.port.kind === 'window') return false
+    return entries.some(item => item.port.id === wall.port.id && item.open)
+  }
+
+  const isLightBlocked = (from,to) => {
+    for (const wall of lightWalls) {
+      const start = from[wall.axis]-wall.position
+      const finish = to[wall.axis]-wall.position
+      if (start*finish >= 0) continue
+      const share = start/(start-finish)
+      const along = T.MathUtils.lerp(from[wall.along],to[wall.along],share)
+      if (Math.abs(along-wall.center) > 1) continue
+      const y = T.MathUtils.lerp(from.y,to.y,share)
+      if (y < wall.bottom || y > wall.top) continue
+      const window = wall.port?.kind === 'window'
+      const isPane = window && y > wall.bottom+.83 && y < wall.bottom+2.75
+      if (isPane) continue
+      const isDoor = isLightOpening(wall) && y < wall.bottom+2.7
+      if (isDoor) continue
+      return true
+    }
+
+    return false
   }
 
   const floorAt = (x,z,f) => {
@@ -328,5 +368,5 @@ export const createHouses = game => {
     const label = verb+' '+kind
     if (action.textContent!==label) action.textContent = label
   }
-  return {root,anchorObject,rebuild,highlight,pick,locate,floorAt,operate,update,solids,floors,windows}
+  return {root,anchorObject,rebuild,highlight,pick,locate,floorAt,operate,update,solids,floors,windows,getLightWalls,isLightBlocked,isLightOpening}
 }

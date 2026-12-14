@@ -66,12 +66,11 @@ export const createGraphics = async (isMobile,overrides,probe) => {
   document.body.prepend(renderer.domElement)
   const budget = isMobile ? 1000000 : 3200000
   const maxRatio = Math.sqrt(budget/(innerWidth*innerHeight))
-  const resolution = Math.max(1,Math.min(devicePixelRatio,1.5,maxRatio))
+  const resolution = Math.max(1,Math.min(devicePixelRatio,settings.pixelRatioCap,maxRatio))
   renderer.setPixelRatio(resolution)
   renderer.setSize(innerWidth,innerHeight)
-  // The sun shadow is High only. One lamp shadow runs on Medium too.
-  const hasLampShadow = settings.lampShadowSize > 0
-  renderer.shadowMap.enabled = settings.usesShadows || hasLampShadow
+  // Procedural light masks also use the renderer shadow route.
+  renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
   renderer.toneMapping = T.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1

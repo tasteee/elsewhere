@@ -1,9 +1,9 @@
 import * as T from 'three/webgpu'
 import {
-  pass,mrt,output,normalView,packNormalToRGB,unpackRGBToNormal,sample,
+  pass,mrt,output,emissive,normalView,packNormalToRGB,unpackRGBToNormal,sample,
   uniform,color,float,vec2,vec3,vec4,uv,dot,mix,smoothstep,clamp,abs,
   step,length,sign,renderOutput,screenCoordinate,interleavedGradientNoise,
-  perspectiveDepthToViewZ,getViewPosition,getScreenPosition,cameraViewMatrix,
+  perspectiveDepthToViewZ,select,getViewPosition,getScreenPosition,cameraViewMatrix,
   cameraProjectionMatrix,Fn
 } from 'three/tsl'
 import {ao} from 'three/addons/tsl/display/GTAONode.js'
@@ -106,12 +106,13 @@ const createEdgeBuilder = (camera,normalTexture,depthTexture,edge) => {
 
 const createHighStage = (scene,camera) => {
   const scenePass = pass(scene,camera)
-  scenePass.setMRT(mrt({output,normal:packNormalToRGB(normalView)}))
+  scenePass.setMRT(mrt({output,normal:packNormalToRGB(normalView),emitters:vec4(emissive,1)}))
   scenePass.getTexture('normal').type = T.UnsignedByteType
   const sceneColor = scenePass.getTextureNode('output')
   const sceneAlpha = sceneColor.a
   const sceneNormalTexture = scenePass.getTextureNode('normal')
   const sceneDepth = scenePass.getTextureNode('depth')
+  const sceneEmission = scenePass.getTextureNode('emitters')
   const sceneNormal = sample(sampleUv => unpackRGBToNormal(sceneNormalTexture.sample(sampleUv)))
 
   const occlusion = ao(sceneDepth,sceneNormal,camera)
@@ -128,8 +129,8 @@ const createHighStage = (scene,camera) => {
   const edge = {
     texel:uniform(new T.Vector2(1,1)),
     reach:uniform(1),
-    lightAmount:uniform(.28),
-    darkAmount:uniform(.32),
+    lightAmount:uniform(.09),
+    darkAmount:uniform(.12),
     near:uniform(camera.near),
     far:uniform(camera.far)
   }
@@ -169,12 +170,15 @@ const createHighStage = (scene,camera) => {
 
   // A gentle tilt-shift: the top and bottom of the screen soften,
   // so the island reads like a small diorama.
-  const tilt = {strength:uniform(0),radius:uniform(2.4)}
+  const tilt = {strength:uniform(0),radius:uniform(2.4),focus:uniform(0)}
   const tiltOffsets = [[1,0],[.7,.7],[0,1],[-.7,.7],[-1,0],[-.7,-.7],[0,-1],[.7,-.7]]
 
   const buildTiltShift = base => {
     const fromMiddle = abs(uv().y.sub(.5))
-    const blurShare = smoothstep(float(.2),float(.5),fromMiddle).mul(tilt.strength)
+    const regular = smoothstep(float(.2),float(.5),fromMiddle).mul(tilt.strength)
+    const viewDistance = perspectiveDepthToViewZ(sceneDepth.sample(uv()).x,edge.near,edge.far).negate()
+    const defocus = smoothstep(1,Math.max(2,10),abs(viewDistance.sub(tilt.focus))).mul(.72)
+    const blurShare = select(tilt.focus.greaterThan(0),defocus,regular)
     const reach = edge.texel.mul(edge.reach).mul(tilt.radius).mul(blurShare)
     let blurred = vec3(0,0,0)
     for (const offset of tiltOffsets) {
@@ -200,7 +204,7 @@ const createHighStage = (scene,camera) => {
     if (flags.usesShafts) linearColor = buildShafts(linearColor)
 
     if (flags.usesGlow) {
-      const glow = bloom(vec4(linearColor,1),bloomStrength,bloomRadius,bloomThreshold)
+      const glow = bloom(sceneEmission,bloomStrength,bloomRadius,bloomThreshold)
       linearColor = linearColor.add(glow.rgb)
     }
 
@@ -213,6 +217,7 @@ const createHighStage = (scene,camera) => {
     bloomRadius.value = look.bloom.radius
     bloomThreshold.value = look.bloom.threshold
     tilt.strength.value = look.tiltShift ?? 0
+    tilt.focus.value = look.focus ?? 0
     const hasShafts = look.shafts !== undefined
     if (!hasShafts) {
       shaft.strength.value = 0
@@ -232,10 +237,18 @@ const createHighStage = (scene,camera) => {
   return {build,applyLook,resize}
 }
 
-const createLightStage = (scene,camera) => {
+const createLightStage = (scene,camera,settings) => {
   const scenePass = pass(scene,camera)
-  const build = () => ({linearColor:scenePass.rgb,alpha:scenePass.a})
-  const applyLook = () => {}
+  if (settings.selectiveBloom) scenePass.setMRT(mrt({output,emitters:vec4(emissive,1)}))
+  const strength = uniform(.12)
+  const build = flags => {
+    const source = scenePass.getTextureNode('output')
+    if (!flags.usesGlow) return {linearColor:source.rgb,alpha:source.a}
+    const highlights = scenePass.getTextureNode('emitters')
+    const glow = bloom(highlights,strength,.3,.85)
+    return {linearColor:source.rgb.add(glow.rgb),alpha:source.a}
+  }
+  const applyLook = look => { strength.value = Math.min(.17,look.bloom.strength) }
   const resize = () => {}
   return {build,applyLook,resize}
 }
@@ -244,7 +257,7 @@ const getFlags = (settings,look,layers) => {
   const hasScreenEffects = settings.usesComposer
   const usesScreenOcclusion = hasScreenEffects && layers.screenOcclusion
   const usesEdges = hasScreenEffects && layers.edges
-  const usesGlow = hasScreenEffects && layers.glow
+  const usesGlow = (hasScreenEffects || settings.selectiveBloom) && layers.glow
   const usesGrade = layers.grade
   const usesShafts = hasScreenEffects && Boolean(layers.shafts)
   const usesTiltShift = hasScreenEffects && Boolean(layers.tiltShift)
@@ -259,7 +272,7 @@ export const createPost = (renderer,scene,camera,settings) => {
   const backgroundColor = uniform(color(0,0,0))
   renderer.setClearColor(0x000000,0)
   const createStage = settings.usesComposer ? createHighStage : createLightStage
-  const stage = createStage(scene,camera)
+  const stage = createStage(scene,camera,settings)
   let builtKey = ''
 
   const rebuild = flags => {

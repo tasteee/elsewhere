@@ -1,3 +1,4 @@
+import {weatherUniforms} from './weather.js'
 import * as T from 'three/webgpu'
 import {attribute,vertexColor,positionLocal,normalLocal,texture,varying,float,vec2,vec3,vec4,abs,max,dot,step,mix,dFdx,dFdy} from 'three/tsl'
 
@@ -80,6 +81,9 @@ export const createGroundMaterial = () => {
   const tile = createTile()
   const material = new T.MeshLambertNodeMaterial()
   const shading = buildVertexShading()
-  material.colorNode = vec4(buildSoilColor(tile,shading),1)
+  const dry = buildSoilColor(tile,shading)
+  const wet = dry.mul(float(1).sub(weatherUniforms.wet.mul(.29)))
+  const cover = max(normalLocal.y,0).mul(weatherUniforms.snow.mul(.81))
+  material.colorNode = vec4(mix(wet,vec3(.83,.9,.95),cover),1)
   return material
 }
