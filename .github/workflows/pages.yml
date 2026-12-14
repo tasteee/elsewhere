@@ -9,6 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
@@ -20,6 +21,8 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      PAGES_ARTIFACT: github-pages-${{ github.run_attempt }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -34,7 +37,25 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with:
           path: .
+          name: ${{ env.PAGES_ARTIFACT }}
+
+      - name: Wait for Pages artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          endpoint="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts"
+          for attempt in {1..12}; do
+            names=$(gh api "$endpoint" --jq '.artifacts[] | select(.expired == false) | .name') || names=""
+            if grep -Fxq "$PAGES_ARTIFACT" <<< "$names"; then
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::The Pages artifact did not appear in the Actions API."
+          exit 1
 
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT }}
