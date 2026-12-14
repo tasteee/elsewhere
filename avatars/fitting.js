@@ -2,18 +2,6 @@ import * as T from 'three/webgpu'
 import {buildItemIndex,clothingSlots,createAvatar,getSource,loadCatalog,optionalSlots} from './wardrobe.js'
 import {createProfileFromPreset,readProfile,writeProfile} from './profile.js'
 
-const wardrobePattern = /dresser|wardrobe/i
-
-// Only real furniture opens the fitting room. A photo pinned to a
-// dresser mirror is a decoration, not a place to change clothes.
-export const isWardrobeRecord = record => {
-  const asset = record?.asset
-  if (!asset) return false
-  const isFurniture = asset.category === 'furniture'
-  const hasWardrobeName = wardrobePattern.test(asset.name || '')
-  return isFurniture && hasWardrobeName
-}
-
 const tabs = [
   {id:'looks',label:'Looks'},
   {id:'top',label:'Tops'},

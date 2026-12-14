@@ -5,6 +5,8 @@ const couchWords = /\b(sofa|couch|loveseat|settee|daybed|futon|sectional)s?\b/
 const bedWords = /\b(bed|cot|bunk|hammock|mattress)s?\b/
 const seatWords = /\b(chair|stool|bench|recliner|armchair|ottoman|pew|throne)s?\b/
 
+const wardrobePattern = /dresser|wardrobe/i
+const wardrobeOption = {id:'wardrobe',label:'Change outfit',icon:'hanger'}
 const sitOption = {id:'sit',label:'Sit',icon:'sit'}
 const lieOption = {id:'lie',label:'Lie down',icon:'lie'}
 
@@ -29,11 +31,24 @@ const getLightOptions = (record,lights,night) => {
   return [{id:'light-on',label:onLabel,icon:'light-on'}]
 }
 
+// Only real furniture opens the fitting room. A photo pinned to a
+// dresser mirror is a decoration, not a place to change clothes.
+export const isWardrobeRecord = record => {
+  const asset = record?.asset
+  if (!asset) return false
+  const isFurniture = asset.category === 'furniture'
+  const hasWardrobeName = wardrobePattern.test(asset.name || '')
+  return isFurniture && hasWardrobeName
+}
+
+// The first option is the main action. It is what a single tap
+// or the E key does.
 export const getInteractions = (record,context) => {
   const name = String(record.asset?.name ?? '').toLowerCase()
+  const wardrobeOptions = isWardrobeRecord(record) ? [wardrobeOption] : []
   const lightOptions = getLightOptions(record,context.lights,context.night)
   const seatOptions = getSeatOptions(name)
-  return [...lightOptions,...seatOptions]
+  return [...wardrobeOptions,...lightOptions,...seatOptions]
 }
 
 export const getDoorInteractions = entry => {
