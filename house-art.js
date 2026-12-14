@@ -2,8 +2,13 @@ import * as T from 'three/webgpu'
 import {tile,key,neighbors,elevation,story} from './plan.js'
 import {height} from './landscape.js'
 import {patchMaterial,addOpenOcclusion} from './lighting/materials.js'
+import {vec3} from 'three/tsl'
+import {windowGlow} from './lighting/display.js'
 
 const material = patchMaterial(new T.MeshLambertNodeMaterial({vertexColors:true,side:T.FrontSide}))
+// Window glass is its own mesh so it can glow at night.
+const glassMaterial = new T.MeshLambertNodeMaterial({vertexColors:true})
+glassMaterial.emissiveNode = vec3(1,.78,.45).mul(windowGlow).mul(1.2)
 const cube = new T.BoxGeometry(1,1,1).toNonIndexed().attributes.position
 const colors = new Map()
 const getColor = shade => {
@@ -15,7 +20,7 @@ const getColor = shade => {
 }
 
 // Batch siding, hardware and trim into one draw per selectable section.
-const batch = () => {
+const batch = (batchMaterial = material) => {
   const positions = []
   const shades = []
   const box = (x,y,z,w,h,d,shade,roll=0) => {
@@ -34,8 +39,9 @@ const batch = () => {
     geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
     geometry.setAttribute('color',new T.Float32BufferAttribute(shades,3))
     geometry.computeVertexNormals()
-    addOpenOcclusion(geometry)
-    const mesh = new T.Mesh(geometry,material)
+    const needsOcclusion = batchMaterial === material
+    if (needsOcclusion) addOpenOcclusion(geometry)
+    const mesh = new T.Mesh(geometry,batchMaterial)
     mesh.castShadow = true
     mesh.receiveShadow = true
     return mesh
@@ -106,6 +112,7 @@ export const wallInfo = (edge,plan) => {
 
 export const makeWall = (edge,info) => {
   const art = batch()
+  const glassArt = batch(glassMaterial)
   const box = art.box
   const outside = edge.outer || 'Plaster'
   const inside = edge.inner || 'Linen'
@@ -131,8 +138,8 @@ export const makeWall = (edge,info) => {
     if (isWindow) {
       panel(0,bottom/2,2,bottom)
       const middle = (top+bottom)/2
-      box(0,middle,0,2,top-bottom,.045,'#82cbd3')
-      box(0,top-.12,.03,1.98,.10,.08,'#b0e6e5')
+      glassArt.box(0,middle,0,2,top-bottom,.045,'#82cbd3')
+      glassArt.box(0,top-.12,.03,1.98,.10,.08,'#b0e6e5')
       box(0,bottom,0,2,.11,.37,trim)
       if (port.style==='Divided') {
         box(0,middle,0,2,.065,.14,trim)

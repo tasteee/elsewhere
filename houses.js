@@ -138,7 +138,7 @@ export const createHouses = game => {
   }
 
   const rebuild = state => {
-    for (const child of root.children) child.geometry.dispose()
+    root.traverse(part => part.geometry?.dispose())
     root.clear()
     wallMeshes.clear()
     for (const list of [floors,roofs,entries,solids,steps]) list.length = 0

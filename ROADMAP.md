@@ -137,9 +137,9 @@ Lessons so far:
 
 ### Phase 6: Windows and rooms
 
-- [ ] Window glass glows at night when lamps inside are on.
+- [x] Window glass glows at night when lamps inside are on (not checked up close yet).
 - [ ] Daylight through windows: real shadow on desktop, spot light on phones.
-- [ ] Indoor lights only join the pool when the camera is in or near that house (stops light leaking through walls).
+- [~] Indoor lights are 30% as strong when you stand outside that house. Walls still do not block light.
 - [ ] Cutaway: walls facing the camera fade out.
 
 ### Phase 7: Moods and authoring

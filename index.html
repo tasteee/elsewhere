@@ -307,7 +307,7 @@ $('jump').onclick = event => {
   if (keyboard) jump()
 }
 const keys = new Set()
-const lights = createLights({scene,camera,objects,settings:graphics.settings,getBlockers:() => studio?.houses.root.children ?? []})
+const lights = createLights({scene,camera,objects,avatar,settings:graphics.settings,getBlockers:() => studio?.houses.root.children ?? [],locate:position => studio?.houses.locate(position)})
 const daylight = createAtmosphere({scene,camera,sun,hemi})
 const gamePost = graphics.settings.usesComposer ? createGamePost(renderer,scene,camera,graphics.settings,daylight) : null
 const timeSteps = [{label:'Dawn',hours:6.5},{label:'Day',hours:12},{label:'Dusk',hours:17.6},{label:'Night',hours:0}]
@@ -464,7 +464,7 @@ selectView(activeView)
 
 studio = createStudio({
   camera,scene,surface:renderer.domElement,avatar,objects,builder,toast,uid,orbit,selectView,
-  world:[ground,meadow,ocean,pond,shadows.mesh],
+  world:[ground,meadow,ocean,pond,shadows.mesh,daylight.dome],
   cancelOrbit:cameraDrag.cancel,startZoom,endZoom,
   setBuilding:value=>{
     endZoom()
