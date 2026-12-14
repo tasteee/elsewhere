@@ -87,7 +87,7 @@ Lessons so far:
 - [x] Shadows: one sun map on High, none on Medium and Low (as before on phones). The Map view hides them by lowering shadow intensity, so nothing recompiles.
 - [ ] Verify on the Pixel 10 (WebGPU, both browsers) and a desktop with a real GPU: fps against the old game, shadows, tree cards, ponds.
 - [ ] Crafted material pipeline (PBR, matte, palette) for models. Held back so the island looks the same; lands with Phase 2.
-- [ ] Bake tree cards under neutral light and tint them in the shader, so they follow time of day (Phase 5 needs it).
+- [x] Tree cards and grass follow time of day through the shared `skyLight` tint (`atmosphere.js`). Cards are still daylight portraits, tinted, not rebaked.
 
 Lessons so far:
 - WebGPURenderer tone maps the whole frame at the end, and ignores per-material `toneMapped:false`. Surfaces drawn as exact screen colors (water, ponds) go through `lighting/display.js`, which pre-compensates for ACES so they come out unchanged.
@@ -139,7 +139,7 @@ Lessons so far:
 
 - [x] Window glass glows at night when lamps inside are on (not checked up close yet).
 - [ ] Daylight through windows: real shadow on desktop, spot light on phones.
-- [~] Indoor lights are 30% as strong when you stand outside that house. Walls still do not block light.
+- [~] Indoor lights are 30% as strong when you stand outside that house. High tier: one lamp casts real shadows, so walls block it. Medium and low: range capped at 5 m, so some light can still leak. Not checked on a phone.
 - [ ] Cutaway: walls facing the camera fade out.
 
 ### Phase 7: Moods and authoring
