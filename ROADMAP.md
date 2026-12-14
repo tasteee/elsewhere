@@ -45,10 +45,12 @@ The [baseline guide](docs/visual-baseline/README.md) has the scene links, graphi
 ### 1.3 Make each source match its fixture
 
 - [x] Extend `record.light` with optional local anchors, direction, emitter shape, emitting material slots and independent glow intensity. Preserve existing schedules and values. Keep the current height estimate as a fallback for untagged assets.
-- [x] Read bulb, shade and screen positions from named mesh bounds or asset metadata. Add a draggable anchor preview and reset action in Furnish. Verify rotation, lift, scale, duplicate, undo and reload.
+- [x] Read bulb, shade and screen positions from named mesh bounds or asset metadata. Add a draggable anchor preview and reset action in Furnish.
+- [ ] Compare rotated, lifted and scaled fixtures across the device matrix. Duplicate, undo and anchor reload have a software smoke check.
 - [x] Add bulb and ring options alongside lamp, fire, glow, strip and screen. Distribute samples along strips and rings within the tier budget. Give screens a forward wash. Separate surface brightness from the amount of light reaching furniture.
 - [x] Keep glow optional, especially around TVs and rings. Add custom colors, a continuous dimmer and a live night preview. Test a candle, TV, pendant, mirror and string lights together.
-- [x] Use room membership and openings to limit spill through closed walls. Test two adjoining rooms, a door opening, an upstairs lamp and a window viewed from outside on every tier.
+- [x] Use room membership and openings to limit spill through closed walls.
+- [ ] Compare the adjoining rooms, open door, upstairs lamp and exterior window on the device matrix.
 
 **Ready when** a rotated screen lights the chair in front of it, switching glow off preserves that light, and the adjacent closed room stays dark.
 

@@ -5,6 +5,7 @@ const metadataByFile = {
   'low-poly-tv-43-inch.glb':{slots:['Screen','Screen · 43-inch TV'],shape:'screen',direction:[0,0,1]},
   'floor-lamp-arc-lounge-lamp.glb':{slots:['Diffusers','Arc lounge lamp opal bulb']},
   'low-poly-paper-column-floor-lamp.glb':{slots:['Bulb','Shade']},
+  'low-poly-round-brass-mirror.glb':{slots:['Frame','Frame · Round Brass Mirror'],shape:'ring'},
   'commercial-open-neon-sign.glb':{slots:['neon-pink-tube'],shape:'strip'}
 }
 
@@ -88,7 +89,7 @@ export const getFixture = (object,light) => {
   const local = getTuple(spec.anchor,center.toArray())
   const direction = getTuple(spec.direction,[0,0,1])
   const shape = spec.shape ?? light.kind
-  const fixture = {signature,parts,local,size,direction,shape}
+  const fixture = {signature,parts,local,size,direction,shape,kind:light.kind}
   object.userData.fixture = fixture
   return fixture
 }
@@ -124,10 +125,11 @@ export const getFixtureSamples = (object,fixture,limit) => {
   return samples
 }
 
-export const updateFixtureGlow = (object,fixture,color,level) => {
+export const updateFixtureGlow = (object,fixture,color,level,isLighting = false) => {
   const previous = object.userData.fixtureGlow
   const changed = previous?.fixture !== fixture
   if (changed && previous) {
+    for (const mesh of previous.shadeMeshes) mesh.castShadow = true
     for (const entry of previous.entries) {
       entry.mesh.material = entry.original
       for (const material of entry.clones) material.dispose()
@@ -158,11 +160,22 @@ export const updateFixtureGlow = (object,fixture,color,level) => {
       part.mesh.material = Array.isArray(original) ? slots : slots[0]
       entries.push({mesh:part.mesh,original,clones})
     }
-    object.userData.fixtureGlow = {fixture,entries}
+    const shadeMeshes = []
+    const usesBulb = ['lamp','bulb','ring'].includes(fixture.kind)
+    if (usesBulb) {
+      object.traverse(mesh => {
+        if (!mesh.isMesh || !mesh.castShadow) return
+        const isShade = /shade|lining|diffuser|bulb|filament/.test(mesh.name.toLowerCase())
+        if (!isShade) return
+        shadeMeshes.push(mesh)
+      })
+    }
+    object.userData.fixtureGlow = {fixture,entries,shadeMeshes}
   }
 
   const active = object.userData.fixtureGlow
   if (!active) return
+  for (const mesh of active.shadeMeshes) mesh.castShadow = !isLighting
   const tint = new T.Color(color).multiplyScalar(level)
   for (const entry of active.entries) {
     for (const material of entry.clones) {

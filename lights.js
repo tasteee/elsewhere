@@ -216,7 +216,7 @@ export const createLights = world => {
       const samples = getFixtureSamples(object,fixture,limit)
       const glowDefault = light.kind === 'screen' || light.kind === 'ring' ? .32 : .8
       const glow = Math.max(0,light.glow ?? glowDefault)
-      updateFixtureGlow(object,fixture,light.color,glow)
+      updateFixtureGlow(object,fixture,light.color,glow,true)
       const cell = world.locate?.(object.position)
       const hasPlayerRoom = playerCell?.room !== undefined
       const isSameRoom = cell?.room === playerCell?.room

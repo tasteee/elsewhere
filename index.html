@@ -399,6 +399,7 @@ const lights = createLights({
   isLightBlocked:(from,to) => studio?.houses.isLightBlocked(from,to)
 })
 const daylight = createAtmosphere({scene,camera,sun,hemi,focus:avatar,settings:graphics.settings},baseline?.hours)
+if (baseline?.mood) daylight.setMood(baseline.mood)
 if (graphics.settings.usesEnvironment) {
   const environment = createEnvironment(renderer)
   scene.environment = environment.build({top:'#add6e5',horizon:'#e6d7bc',bottom:'#957962'})

@@ -24,7 +24,7 @@ const buildHouse = (corners,paint,roof) => {
   return {walls,stairs:[]}
 }
 
-const getRoom = () => {
+const getRoom = params => {
   const house = buildHouse(
     [{x:-3,z:-2},{x:3,z:-2},{x:3,z:1},{x:-3,z:1},{x:-3,z:-2}],
     'Plaster','Gable'
@@ -33,10 +33,14 @@ const getRoom = () => {
   house.walls.push(...divider)
   house.walls[1].port = {id:'room-window',index:0,n:1,style:'Picture',kind:'window'}
 
+  const usesPaper = params?.get('lamp') === 'paper'
+  const lamp = usesPaper
+    ? 'low-poly-lamps/low-poly-paper-column-floor-lamp.glb'
+    : 'floor-lamps/floor-lamp-arc-lounge-lamp.glb'
   const items = [
     place('table','Shaker coffee table','coffee-tables/coffee-table-shaker-rectangle.glb',-3.1,-1.6),
     place('chair','Upholstered reading chair','armchairs/armchair-upholstered-reading.glb',-4.8,-2.65,{r:.65}),
-    place('lamp','Brass floor lamp','floor-lamps/floor-lamp-arc-lounge-lamp.glb',-4.8,-3.5,{
+    place('lamp','Floor lamp',lamp,-4.8,-3.5,{
       light:lit('lamp','#ffc487',1.4)
     }),
     place('console','Media console','media-consoles/media-console-low-modern-credenza.glb',-1.35,-3.35),
@@ -87,7 +91,7 @@ const getShoreline = () => {
 }
 
 const getFixtures = params => {
-  const room = getRoom()
+  const room = getRoom(params)
   const divider = room.house.walls[19]
   divider.port = {id:'room-divider',index:0,n:1,style:'Oak',kind:'door',previewOpen:params.get('door') === 'open'}
   const ground = room.house.walls.slice(0,18)
@@ -98,8 +102,15 @@ const getFixtures = params => {
     place('pendant','Pendant','low-poly-light-fixtures/low-poly-dome-pendant-light.glb',-3.3,-.5,{lift:2.42,light:lit('bulb','#ffdbae',.55)}),
     place('mirror','Brass wall mirror','low-poly-wall-decor/low-poly-round-brass-mirror.glb',-2.5,-3.6,{lift:1.7,light:lit('ring','#fff2c0',.38)}),
     place('strings','Globe string lights','low-poly-christmas-string-lights/low-poly-christmas-lights-globe-g40.glb',-4.3,-3.7,{lift:2.5,light:lit('strip','#ffc383',.55)}),
+    place('screen-chair','Chair in the screen wash','armchairs/armchair-upholstered-reading.glb',-1.95,-.71,{r:2.9}),
     place('upstairs','Upstairs lamp','low-poly-lamps/low-poly-paper-column-floor-lamp.glb',3.1,-2.2,{storey:1,light:lit('lamp','#83b4ff',1)})
   )
+  if (params.get('view') === 'outside') {
+    room.camera = [1.8,10.1,15]
+    room.target = [0,5.15,0]
+    room.start = [-2,4.8]
+    room.end = [2,4.8]
+  }
   return room
 }
 
@@ -134,5 +145,5 @@ export const readBaseline = () => {
   const isKnownTime = Object.hasOwn(baselineTimes,requestedTime)
   const time = isKnownTime ? requestedTime : 'noon'
   const overrides = {shadows:params.get('shadows') !== 'off',post:params.get('post') !== 'off'}
-  return {name,time,hours:baselineTimes[time],overrides,buildScene:() => scenes[name](params)}
+  return {name,time,hours:baselineTimes[time],mood:params.get('mood'),overrides,buildScene:() => scenes[name](params)}
 }

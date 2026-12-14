@@ -72,7 +72,12 @@ export const createBakeService = () => {
 
     service.addEventListener('error',onError)
     service.addEventListener('message',onMessage)
-    service.postMessage({...task,id},transfers)
+    try {
+      service.postMessage({...task,id},transfers)
+    } catch (error) {
+      cleanup()
+      reject(error)
+    }
   })
 
   const runBake = async (service,meshes,options) => {
