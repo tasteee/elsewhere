@@ -28,3 +28,20 @@ Use a fresh browser profile for a cold bake. Reload the same scene in the same p
 | Desktop with a hardware GPU | High | WebGPU and WebGL2, low-sun shaft alignment, shadow stability during the walk, and toggling shadows independently of post |
 
 On each device compare fog and pond glitter at sunset, dust in low sun, window beams in daylight, pane glow at night, and campfire embers. Use the regular island's Sky panel to check scrubbing time, toggling a cycle and switching moods. Track the 30 fps Medium and 60 fps High walk targets separately from visual defects.
+
+## First capture
+
+The first pass used Chromium 145 on Linux with SwiftShader and forced WebGL2. Medium used a touch viewport at 412 × 760 and High used a desktop viewport at 720 × 540. Catalog files were served from a local copy for these runs, so load times exclude the network trip to GitHub. Use the measurements to compare this software run with future software runs. The phone and desktop performance targets still need hardware measurements.
+
+[Medium reference frames](reference-frames.webp) · [High room at noon](high-noon.webp) · [Raw measurements](measurements.json)
+
+| Noon run | Walk fps | p95 frame | Interactive | Cold bake | Cached reload |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Room, Medium | 5.3 | 383.3 ms | 1.37 s | 2.12 s | 4.74 s |
+| Storefront, Medium | 1.9 | 1266.6 ms | 8.54 s | 1.24 s | 9.75 s |
+| Shoreline, Medium | 3.6 | 550 ms | 8.53 s | 3.56 s | 6.86 s |
+| Room, High | 1.3 | 1333.3 ms | 2.96 s | 3.32 s | Pending |
+
+At night, the game's TV lights the nearby wall while the display stays dark. The storefront sign creates a pink pool while its lettering is hard to read. The look-test lamps visibly glow and produce warmer pools on the floor. The shared upholstery and tabletop read more distinctly in the look test at daylight. These are starting points for the material and emitter work. The closed room stayed visibly darker in the Medium capture. It still needs checks across engines and tiers.
+
+After simulated WebGL2 context loss, **Retry 3D** reopened the game at Low after starting at Medium. The island, house and atmosphere save entries matched their original values.

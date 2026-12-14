@@ -25,7 +25,7 @@ The seven game phases below are proposed work in recommended order. Unchecked it
 The [baseline guide](docs/visual-baseline/README.md) has the scene links, graphics probe, captures and device checklist.
 
 - [x] Save three repeatable scenes with fixed camera poses and times. Use a cozy lamp-lit room, a neon storefront and a tree-lined shoreline. Include a second room behind a closed wall to expose light leaks.
-- [ ] Compare the actual game with `look-test.html`. Record the device, browser, engine, tier, frame times, time to first interaction, cold and cached bake times, and any graphics loss. Keep screenshots beside the measurements.
+- [x] Compare the game with `look-test.html` in a repeatable software run. Keep captures, frame times, startup, bake timings and recovery results together.
 - [ ] Check Pixel 10 Chrome and the in-app browser on Medium and Low, plus desktop High. Compare WebGPU with WebGL2 where supported. Isolate shadow maps and full-screen effects in the device probe before enabling more phone effects.
 - [ ] Check sun shaft alignment, shadow stability while walking, fog, pond glitter, window beams, glowing panes, embers, dust and sky controls. Verify manual recovery and a lower tier after graphics loss.
 

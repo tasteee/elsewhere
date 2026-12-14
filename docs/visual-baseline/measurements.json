@@ -1,0 +1,682 @@
+{
+  "probe-recovery": {
+    "scene": "room",
+    "time": "sunset",
+    "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/145.0.7632.6 Safari/537.36",
+    "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "engine": "WebGL2",
+    "tier": "low",
+    "tierReason": "Lowered from Medium after the last visit stopped early",
+    "pixelRatio": 1,
+    "viewport": {
+      "width": 412,
+      "height": 760
+    },
+    "probeOverrides": {
+      "shadows": false,
+      "post": false
+    },
+    "effects": {
+      "sunShadow": false,
+      "lampShadowSize": 0,
+      "postChain": false
+    },
+    "firstFrameMs": 795.7,
+    "interactiveMs": null,
+    "settledMs": null,
+    "frames": null,
+    "walk": null,
+    "bake": {
+      "lastError": "",
+      "baked": 0,
+      "cached": 0,
+      "vertices": 0,
+      "milliseconds": 0,
+      "cachedMilliseconds": 0,
+      "pending": 0,
+      "isRunning": false
+    },
+    "assetFailures": [],
+    "graphicsLost": false
+  },
+  "room-high-cold": {
+    "scene": "room",
+    "time": "noon",
+    "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/145.0.7632.6 Safari/537.36",
+    "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "engine": "WebGL2",
+    "tier": "high",
+    "tierReason": "Chosen by you",
+    "pixelRatio": 1,
+    "viewport": {
+      "width": 720,
+      "height": 540
+    },
+    "probeOverrides": {
+      "shadows": true,
+      "post": true
+    },
+    "effects": {
+      "sunShadow": true,
+      "lampShadowSize": 512,
+      "postChain": true
+    },
+    "firstFrameMs": 1733.7,
+    "interactiveMs": 2962.4,
+    "settledMs": 30602.8,
+    "frames": {
+      "samples": 10,
+      "fps": 1.5,
+      "p50Ms": 683.4,
+      "p95Ms": 1333.3,
+      "maxMs": 1333.3
+    },
+    "walk": {
+      "samples": 7,
+      "fps": 1.3,
+      "p50Ms": 733.3,
+      "p95Ms": 1333.3,
+      "maxMs": 1333.3
+    },
+    "bake": {
+      "lastError": "",
+      "baked": 8,
+      "cached": 2,
+      "vertices": 245442,
+      "milliseconds": 3315.8,
+      "cachedMilliseconds": 4250.1,
+      "pending": 0,
+      "isRunning": false
+    },
+    "assetFailures": [],
+    "graphicsLost": false
+  },
+  "room-medium-cold": {
+    "scene": "room",
+    "time": "noon",
+    "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/145.0.7632.6 Safari/537.36",
+    "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "engine": "WebGL2",
+    "tier": "medium",
+    "tierReason": "Chosen by you",
+    "pixelRatio": 1,
+    "viewport": {
+      "width": 412,
+      "height": 760
+    },
+    "probeOverrides": {
+      "shadows": true,
+      "post": true
+    },
+    "effects": {
+      "sunShadow": false,
+      "lampShadowSize": 256,
+      "postChain": false
+    },
+    "firstFrameMs": 836.8,
+    "interactiveMs": 1365.6,
+    "settledMs": 9862.6,
+    "frames": {
+      "samples": 34,
+      "fps": 5.3,
+      "p50Ms": 183.3,
+      "p95Ms": 383.3,
+      "maxMs": 400
+    },
+    "walk": {
+      "samples": 30,
+      "fps": 5.3,
+      "p50Ms": 183.3,
+      "p95Ms": 383.3,
+      "maxMs": 400
+    },
+    "bake": {
+      "lastError": "",
+      "baked": 8,
+      "cached": 0,
+      "vertices": 245766,
+      "milliseconds": 2118.2,
+      "cachedMilliseconds": 0,
+      "pending": 0,
+      "isRunning": false
+    },
+    "assetFailures": [],
+    "graphicsLost": false
+  },
+  "room-medium-night": {
+    "scene": "room",
+    "time": "night",
+    "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/145.0.7632.6 Safari/537.36",
+    "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "engine": "WebGL2",
+    "tier": "medium",
+    "tierReason": "Chosen by you",
+    "pixelRatio": 1,
+    "viewport": {
+      "width": 412,
+      "height": 760
+    },
+    "probeOverrides": {
+      "shadows": true,
+      "post": true
+    },
+    "effects": {
+      "sunShadow": false,
+      "lampShadowSize": 256,
+      "postChain": false
+    },
+    "firstFrameMs": 8328.6,
+    "interactiveMs": 9395.9,
+    "settledMs": 22500.3,
+    "frames": {
+      "samples": 1,
+      "fps": 1.3,
+      "p50Ms": 750.1,
+      "p95Ms": 750.1,
+      "maxMs": 750.1
+    },
+    "walk": null,
+    "bake": {
+      "lastError": "",
+      "baked": 0,
+      "cached": 10,
+      "vertices": 0,
+      "milliseconds": 0,
+      "cachedMilliseconds": 7382.3,
+      "pending": 0,
+      "isRunning": false
+    },
+    "assetFailures": [],
+    "graphicsLost": false
+  },
+  "room-medium-sunset": {
+    "scene": "room",
+    "time": "sunset",
+    "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/145.0.7632.6 Safari/537.36",
+    "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "engine": "WebGL2",
+    "tier": "medium",
+    "tierReason": "Chosen by you",
+    "pixelRatio": 1,
+    "viewport": {
+      "width": 412,
+      "height": 760
+    },
+    "probeOverrides": {
+      "shadows": true,
+      "post": true
+    },
+    "effects": {
+      "sunShadow": false,
+      "lampShadowSize": 256,
+      "postChain": false
+    },
+    "firstFrameMs": 3882.3,
+    "interactiveMs": 4461.4,
+    "settledMs": 10788.2,
+    "frames": {
+      "samples": 1,
+      "fps": 6,
+      "p50Ms": 166.7,
+      "p95Ms": 166.7,
+      "maxMs": 166.7
+    },
+    "walk": null,
+    "bake": {
+      "lastError": "",
+      "baked": 0,
+      "cached": 9,
+      "vertices": 0,
+      "milliseconds": 0,
+      "cachedMilliseconds": 4255.8,
+      "pending": 0,
+      "isRunning": false
+    },
+    "assetFailures": [],
+    "graphicsLost": false
+  },
+  "room-medium-warm": {
+    "scene": "room",
+    "time": "noon",
+    "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/145.0.7632.6 Safari/537.36",
+    "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "engine": "WebGL2",
+    "tier": "medium",
+    "tierReason": "Chosen by you",
+    "pixelRatio": 1,
+    "viewport": {
+      "width": 412,
+      "height": 760
+    },
+    "probeOverrides": {
+      "shadows": true,
+      "post": true
+    },
+    "effects": {
+      "sunShadow": false,
+      "lampShadowSize": 256,
+      "postChain": false
+    },
+    "firstFrameMs": 4368.9,
+    "interactiveMs": 4906.4,
+    "settledMs": 12075.5,
+    "frames": {
+      "samples": 36,
+      "fps": 5.7,
+      "p50Ms": 183.3,
+      "p95Ms": 233.3,
+      "maxMs": 333.4
+    },
+    "walk": {
+      "samples": 33,
+      "fps": 5.7,
+      "p50Ms": 183.3,
+      "p95Ms": 233.3,
+      "maxMs": 333.4
+    },
+    "bake": {
+      "lastError": "",
+      "baked": 0,
+      "cached": 9,
+      "vertices": 0,
+      "milliseconds": 0,
+      "cachedMilliseconds": 4743.1,
+      "pending": 0,
+      "isRunning": false
+    },
+    "assetFailures": [],
+    "graphicsLost": false
+  },
+  "shoreline-medium-cold": {
+    "scene": "shoreline",
+    "time": "noon",
+    "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/145.0.7632.6 Safari/537.36",
+    "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "engine": "WebGL2",
+    "tier": "medium",
+    "tierReason": "Chosen by you",
+    "pixelRatio": 1,
+    "viewport": {
+      "width": 412,
+      "height": 760
+    },
+    "probeOverrides": {
+      "shadows": true,
+      "post": true
+    },
+    "effects": {
+      "sunShadow": false,
+      "lampShadowSize": 256,
+      "postChain": false
+    },
+    "firstFrameMs": 7880.3,
+    "interactiveMs": 8526.2,
+    "settledMs": 23028.1,
+    "frames": {
+      "samples": 23,
+      "fps": 3.6,
+      "p50Ms": 266.7,
+      "p95Ms": 550,
+      "maxMs": 600.1
+    },
+    "walk": {
+      "samples": 20,
+      "fps": 3.6,
+      "p50Ms": 266.7,
+      "p95Ms": 550,
+      "maxMs": 600.1
+    },
+    "bake": {
+      "lastError": "",
+      "baked": 1,
+      "cached": 0,
+      "vertices": 146484,
+      "milliseconds": 3560.3,
+      "cachedMilliseconds": 0,
+      "pending": 0,
+      "isRunning": false
+    },
+    "assetFailures": [],
+    "graphicsLost": false
+  },
+  "shoreline-medium-night": {
+    "scene": "shoreline",
+    "time": "night",
+    "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/145.0.7632.6 Safari/537.36",
+    "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "engine": "WebGL2",
+    "tier": "medium",
+    "tierReason": "Chosen by you",
+    "pixelRatio": 1,
+    "viewport": {
+      "width": 412,
+      "height": 760
+    },
+    "probeOverrides": {
+      "shadows": true,
+      "post": true
+    },
+    "effects": {
+      "sunShadow": false,
+      "lampShadowSize": 256,
+      "postChain": false
+    },
+    "firstFrameMs": 6083.2,
+    "interactiveMs": 6704.5,
+    "settledMs": 16136,
+    "frames": {
+      "samples": 1,
+      "fps": 4,
+      "p50Ms": 250,
+      "p95Ms": 250,
+      "maxMs": 250
+    },
+    "walk": null,
+    "bake": {
+      "lastError": "",
+      "baked": 0,
+      "cached": 1,
+      "vertices": 0,
+      "milliseconds": 0,
+      "cachedMilliseconds": 6411.9,
+      "pending": 0,
+      "isRunning": false
+    },
+    "assetFailures": [],
+    "graphicsLost": false
+  },
+  "shoreline-medium-sunset": {
+    "scene": "shoreline",
+    "time": "sunset",
+    "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/145.0.7632.6 Safari/537.36",
+    "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "engine": "WebGL2",
+    "tier": "medium",
+    "tierReason": "Chosen by you",
+    "pixelRatio": 1,
+    "viewport": {
+      "width": 412,
+      "height": 760
+    },
+    "probeOverrides": {
+      "shadows": true,
+      "post": true
+    },
+    "effects": {
+      "sunShadow": false,
+      "lampShadowSize": 256,
+      "postChain": false
+    },
+    "firstFrameMs": 6130.2,
+    "interactiveMs": 6905.1,
+    "settledMs": 18850.9,
+    "frames": {
+      "samples": 1,
+      "fps": 4,
+      "p50Ms": 250,
+      "p95Ms": 250,
+      "maxMs": 250
+    },
+    "walk": null,
+    "bake": {
+      "lastError": "",
+      "baked": 0,
+      "cached": 1,
+      "vertices": 0,
+      "milliseconds": 0,
+      "cachedMilliseconds": 8185.5,
+      "pending": 0,
+      "isRunning": false
+    },
+    "assetFailures": [],
+    "graphicsLost": false
+  },
+  "shoreline-medium-warm": {
+    "scene": "shoreline",
+    "time": "noon",
+    "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/145.0.7632.6 Safari/537.36",
+    "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "engine": "WebGL2",
+    "tier": "medium",
+    "tierReason": "Chosen by you",
+    "pixelRatio": 1,
+    "viewport": {
+      "width": 412,
+      "height": 760
+    },
+    "probeOverrides": {
+      "shadows": true,
+      "post": true
+    },
+    "effects": {
+      "sunShadow": false,
+      "lampShadowSize": 256,
+      "postChain": false
+    },
+    "firstFrameMs": 5857.1,
+    "interactiveMs": 6397.1,
+    "settledMs": 16292.8,
+    "frames": {
+      "samples": 24,
+      "fps": 3.6,
+      "p50Ms": 266.6,
+      "p95Ms": 483.3,
+      "maxMs": 599.9
+    },
+    "walk": {
+      "samples": 20,
+      "fps": 3.6,
+      "p50Ms": 266.6,
+      "p95Ms": 483.3,
+      "maxMs": 599.9
+    },
+    "bake": {
+      "lastError": "",
+      "baked": 0,
+      "cached": 1,
+      "vertices": 0,
+      "milliseconds": 0,
+      "cachedMilliseconds": 6860.3,
+      "pending": 0,
+      "isRunning": false
+    },
+    "assetFailures": [],
+    "graphicsLost": false
+  },
+  "storefront-medium-cold": {
+    "scene": "storefront",
+    "time": "noon",
+    "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/145.0.7632.6 Safari/537.36",
+    "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "engine": "WebGL2",
+    "tier": "medium",
+    "tierReason": "Chosen by you",
+    "pixelRatio": 1,
+    "viewport": {
+      "width": 412,
+      "height": 760
+    },
+    "probeOverrides": {
+      "shadows": true,
+      "post": true
+    },
+    "effects": {
+      "sunShadow": false,
+      "lampShadowSize": 256,
+      "postChain": false
+    },
+    "firstFrameMs": 7949.6,
+    "interactiveMs": 8542.5,
+    "settledMs": 24799.5,
+    "frames": {
+      "samples": 12,
+      "fps": 1.6,
+      "p50Ms": 500,
+      "p95Ms": 1283.2,
+      "maxMs": 1283.2
+    },
+    "walk": {
+      "samples": 10,
+      "fps": 1.9,
+      "p50Ms": 466.7,
+      "p95Ms": 1266.6,
+      "maxMs": 1266.6
+    },
+    "bake": {
+      "lastError": "",
+      "baked": 4,
+      "cached": 0,
+      "vertices": 148866,
+      "milliseconds": 1237.6,
+      "cachedMilliseconds": 0,
+      "pending": 0,
+      "isRunning": false
+    },
+    "assetFailures": [],
+    "graphicsLost": false
+  },
+  "storefront-medium-night": {
+    "scene": "storefront",
+    "time": "night",
+    "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/145.0.7632.6 Safari/537.36",
+    "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "engine": "WebGL2",
+    "tier": "medium",
+    "tierReason": "Chosen by you",
+    "pixelRatio": 1,
+    "viewport": {
+      "width": 412,
+      "height": 760
+    },
+    "probeOverrides": {
+      "shadows": true,
+      "post": true
+    },
+    "effects": {
+      "sunShadow": false,
+      "lampShadowSize": 256,
+      "postChain": false
+    },
+    "firstFrameMs": 7722.1,
+    "interactiveMs": 8154.5,
+    "settledMs": 19588,
+    "frames": {
+      "samples": 1,
+      "fps": 2.9,
+      "p50Ms": 350,
+      "p95Ms": 350,
+      "maxMs": 350
+    },
+    "walk": null,
+    "bake": {
+      "lastError": "",
+      "baked": 0,
+      "cached": 6,
+      "vertices": 0,
+      "milliseconds": 0,
+      "cachedMilliseconds": 7496.5,
+      "pending": 0,
+      "isRunning": false
+    },
+    "assetFailures": [],
+    "graphicsLost": false
+  },
+  "storefront-medium-sunset": {
+    "scene": "storefront",
+    "time": "sunset",
+    "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/145.0.7632.6 Safari/537.36",
+    "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "engine": "WebGL2",
+    "tier": "medium",
+    "tierReason": "Chosen by you",
+    "pixelRatio": 1,
+    "viewport": {
+      "width": 412,
+      "height": 760
+    },
+    "probeOverrides": {
+      "shadows": true,
+      "post": true
+    },
+    "effects": {
+      "sunShadow": false,
+      "lampShadowSize": 256,
+      "postChain": false
+    },
+    "firstFrameMs": 6681.4,
+    "interactiveMs": 7104.7,
+    "settledMs": 17767,
+    "frames": {
+      "samples": 1,
+      "fps": 3,
+      "p50Ms": 333.3,
+      "p95Ms": 333.3,
+      "maxMs": 333.3
+    },
+    "walk": null,
+    "bake": {
+      "lastError": "",
+      "baked": 0,
+      "cached": 6,
+      "vertices": 0,
+      "milliseconds": 0,
+      "cachedMilliseconds": 7895.9,
+      "pending": 0,
+      "isRunning": false
+    },
+    "assetFailures": [],
+    "graphicsLost": false
+  },
+  "storefront-medium-warm": {
+    "scene": "storefront",
+    "time": "noon",
+    "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/145.0.7632.6 Safari/537.36",
+    "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "engine": "WebGL2",
+    "tier": "medium",
+    "tierReason": "Chosen by you",
+    "pixelRatio": 1,
+    "viewport": {
+      "width": 412,
+      "height": 760
+    },
+    "probeOverrides": {
+      "shadows": true,
+      "post": true
+    },
+    "effects": {
+      "sunShadow": false,
+      "lampShadowSize": 256,
+      "postChain": false
+    },
+    "firstFrameMs": 7348.7,
+    "interactiveMs": 7819.3,
+    "settledMs": 21699.8,
+    "frames": {
+      "samples": 17,
+      "fps": 2.6,
+      "p50Ms": 383.3,
+      "p95Ms": 783.3,
+      "maxMs": 783.3
+    },
+    "walk": {
+      "samples": 14,
+      "fps": 2.8,
+      "p50Ms": 383.3,
+      "p95Ms": 783.3,
+      "maxMs": 783.3
+    },
+    "bake": {
+      "lastError": "",
+      "baked": 0,
+      "cached": 6,
+      "vertices": 0,
+      "milliseconds": 0,
+      "cachedMilliseconds": 9748.2,
+      "pending": 0,
+      "isRunning": false
+    },
+    "assetFailures": [],
+    "graphicsLost": false
+  }
+}
