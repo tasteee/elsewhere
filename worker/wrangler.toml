@@ -1,13 +1,19 @@
+# Elsewhere API Worker (elsewhere-api.grayrockie.workers.dev)
+# Copy this file and worker.js into a `worker/` folder in the
+# tasteee/elsewhere repo. No secret values belong in this file:
+# GOOGLE_CLIENT_SECRET and SESSION_SECRET are synced from GitHub
+# Actions secrets by the deploy workflow.
+
 name = "elsewhere-api"
-main = "src/index.js"
-compatibility_date = "2025-01-01"
+main = "worker.js"
+compatibility_date = "2024-11-01"
+workers_dev = true
 
 [vars]
-# Origins that may call the API and receive sign-in redirects.
-ALLOWED_ORIGINS = "https://tasteee.github.io,http://localhost:8000,http://localhost:8080"
+# Public OAuth Client ID, safe to commit.
+GOOGLE_CLIENT_ID = "693299972100-p9qj52d3mn4psu6v2j4bbcq2al42mje9.apps.googleusercontent.com"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "elsewhere"
-# The deploy workflow swaps this for the real database id.
-database_id = "REPLACE_WITH_DATABASE_ID"
+database_name = "elsewhere-db"
+database_id = "796ebc4b-73f6-4e91-9875-71f89ab2e875"

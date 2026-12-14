@@ -1,0 +1,183 @@
+#furnishViewport {
+  position:fixed;inset:0;z-index:2;pointer-events:none
+}
+#panel {
+  box-sizing:border-box;width:min(740px,96%);max-width:none;
+  padding:var(--space-2-5);bottom:max(8px,env(safe-area-inset-bottom));
+  left:0;right:0;margin:auto;transform:none;pointer-events:auto;
+  transition:opacity .16s;display:flex;flex-direction:column;gap:var(--space-2)
+}
+#panel.isKeyboardOpen {
+  width:100%;bottom:0;margin:0;padding:8px;
+  border-radius:16px 16px 0 0;border-bottom:0
+}
+#panel .row,#facets {display:flex;align-items:center;gap:var(--space-1-5)}
+#panel #facets select {
+  flex:1;min-width:0;border:1px solid var(--border-default);background:var(--surface-page);
+  border-radius:var(--radius-md);padding:7px;font:inherit;font-size:var(--font-size-sm);
+  color:var(--text-primary);text-transform:capitalize
+}
+#panel.isSelected :is(#catalogTools,#catalogSearch,#facets,#items) {display:none}
+#catalogTools {display:flex;align-items:center;gap:6px;min-width:0}
+#categoryChips {display:flex;gap:4px;overflow:auto;scrollbar-width:none;flex:1}
+#categoryChips button {white-space:nowrap;min-height:36px;font-size:var(--font-size-xs)}
+#categoryChips button[aria-pressed="true"] {background:var(--surface-inverse);color:var(--text-inverse)}
+#panel.isKeyboardOpen #categoryChips button {min-height:32px}
+#panel.isKeyboardOpen:has(#facets:not([hidden])) #catalogTools {display:none}
+#catalogSearch #search {flex:1;min-width:0}
+#catalogSearch #search::part(control) {font-size:16px}
+#items {
+  --tile-size:76px;
+  display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;padding:4px 16px;
+  overscroll-behavior:contain;touch-action:pan-x;scrollbar-width:none;
+  mask-image:linear-gradient(to right,transparent,#000 16px,#000 calc(100% - 16px),transparent)
+}
+@media (min-width:700px) {#items {--tile-size:84px}}
+#panel.isKeyboardOpen #items {--tile-size:72px}
+#items .item {
+  position:relative;overflow:hidden;display:grid;place-items:center;
+  flex:0 0 var(--tile-size);width:var(--tile-size);height:var(--tile-size);
+  aspect-ratio:1;min-height:0;padding:0;border:0;border-radius:12px;
+  background:radial-gradient(ellipse at 52% 46%,#797782,#484652 62%,#34323d);
+  cursor:grab;touch-action:pan-x;transition:transform 90ms;
+}
+#items .item::after {
+  position:absolute;inset:0;border-radius:inherit;pointer-events:none;content:'';
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);transition:box-shadow 90ms
+}
+#items .item:active {transform:scale(.95);opacity:1}
+#items .item:active::after {box-shadow:inset 0 0 0 1px rgba(255,255,255,.24)}
+#items .item:focus-visible {outline-offset:-3px}
+.item>* {pointer-events:none}
+.item img {width:100%;height:100%;object-fit:cover;display:block}
+.item b {font-size:28px;color:#fff}
+.tile-finishes {
+  position:absolute;right:6px;bottom:6px;display:flex;gap:3px;
+  border-radius:99px;padding:3px 4px;background:#17151dcc
+}
+.tile-finishes i {width:5px;height:5px;border-radius:50%;box-shadow:0 0 0 1px #fff4}
+.placing #panel {opacity:.35}
+#sizing {display:grid;gap:6px}
+.selection-identity,.selection-actions {display:flex;align-items:center;gap:4px;min-width:0}
+#objectName {flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.selection-identity .swatches {flex-wrap:nowrap;max-width:25%;overflow:auto;scrollbar-width:none}
+.selection-identity .swatches button {flex:none}
+.selection-actions #remove {margin-left:auto}
+.selection-actions z-button {--z-button-padding-inline:clamp(5px,1.5vw,12px)}
+#lightMode {--z-button-radius:var(--radius-full)}
+.light-chip-dot {
+  width:8px;height:8px;border-radius:50%;background:var(--light-color,#ffd29d);
+  box-shadow:0 0 8px var(--light-color,#ffd29d)
+}
+#lightMode.isOff .light-chip-dot {box-shadow:none;opacity:.55}
+#lightStudio {display:grid;gap:8px}
+#panel[data-inspector]:not([data-inspector=""]) :is(#sizing,#lightStudio,#lightOrigin):not([hidden]) {
+  animation:light-view-in 160ms ease-out
+}
+@keyframes light-view-in {from {opacity:0} to {opacity:1}}
+@media (prefers-reduced-motion:reduce) {
+  #panel[data-inspector]:not([data-inspector=""]) :is(#sizing,#lightStudio,#lightOrigin):not([hidden]) {animation:none}
+  #items .item,#items .item::after {transition:none}
+}
+.light-studio-header {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(36px,1fr);align-items:center;gap:4px}
+#lightBack {justify-self:start;max-width:100%;min-width:0;--z-button-padding-inline:6px}
+#lightBack::part(base) {min-width:0}
+#lightBack::part(label) {min-width:0}
+#lightBackName {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.light-schedule {
+  display:flex;align-items:center;gap:2px;padding:2px;
+  background:var(--surface-page);border-radius:var(--radius-full)
+}
+.light-schedule z-button {--z-button-radius:var(--radius-full);--z-button-padding-inline:9px}
+.light-schedule [aria-pressed="true"] {--z-button-bg:#f5f5f7;--z-button-color:#1d1b20}
+#nightPreview {
+  justify-self:end;--z-button-radius:var(--radius-full);
+  --z-button-border-color:var(--border-default)
+}
+#nightPreview::part(base) {width:36px;height:36px}
+#nightPreview[aria-pressed="true"] {
+  --z-button-bg:#ffce8222;--z-button-border-color:#ffce82;--z-button-color:#ffe3a8
+}
+#lightStudio svg {width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#lightAppearance {display:grid;gap:4px}
+#lightAppearance.isOff {opacity:.4;pointer-events:none}
+#lightPalette {
+  display:flex;align-items:center;gap:10px;overflow-x:auto;scrollbar-width:none;
+  padding:5px 4px;touch-action:pan-x
+}
+.light-swatch {
+  flex:none;--z-button-radius:var(--radius-full);--z-button-bg:var(--swatch);
+  --z-button-border-color:#ffffff40;--z-button-color:#fff
+}
+.light-swatch::part(base) {width:28px;height:28px;padding:0}
+.light-swatch[aria-pressed="true"]::part(base) {outline:2px solid #fff;outline-offset:2px}
+.light-custom::part(base) {
+  background:conic-gradient(#ff7b67,#efda67,#69dc9a,#59b9fa,#b77dfc,#ff7b67);
+  color:#1d1b20
+}
+.light-custom[aria-pressed="true"]::part(base) {background:var(--custom-color);text-shadow:0 0 3px #fff}
+.light-sliders {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding-inline:4px}
+.light-slider {min-width:0}
+.light-slider-label {display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:var(--font-size-sm)}
+.light-slider-label output {font-size:var(--font-size-xs);color:#a1a1aa;font-variant-numeric:tabular-nums}
+.light-slider z-slider {
+  --tone:#f5f5f7;--z-slider-track-height:4px;--z-slider-track-bg:rgba(255,255,255,.14);
+  --z-slider-thumb-size:18px;touch-action:none
+}
+.light-slider z-slider:active {--z-slider-thumb-size:22px}
+.light-slider z-slider::part(control) {height:36px;touch-action:none}
+.light-slider z-slider::part(value) {display:none}
+.light-studio-tools {display:flex;align-items:center;gap:6px}
+.light-studio-tools z-button {--z-button-radius:var(--radius-full)}
+.fixture-options {display:grid;grid-template-columns:repeat(2,1fr);gap:4px;padding:4px}
+#lightOrigin {display:flex;align-items:center;gap:4px;font-size:var(--font-size-xs)}
+#lightOrigin span {flex:1}
+#handles {position:absolute;left:0;top:0;display:flex;gap:9px;z-index:1}
+#handles button {
+  display:grid;place-items:center;width:46px;height:46px;border-radius:50%;padding:0;
+  color:var(--text-strong);background:var(--surface-default);border:1px solid var(--border-strong);
+  box-shadow:var(--shadow-overlay);touch-action:none;cursor:ns-resize
+}
+#handles #resize {cursor:nesw-resize}
+#handles button:active {color:var(--text-inverse);background:var(--surface-inverse)}
+#handles svg {width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+
+#lightAnchorHandle {
+  position: fixed;
+  z-index: 7;
+  width: 42px;
+  padding: 0;
+  transform: translate(-50%,-50%);
+  touch-action: none;
+  color: #231b11;
+  background: #ffce82;
+  border: 2px solid #fff7e7;
+  border-radius: 50%;
+}
+
+.placement-actions {display:flex;gap:4px;flex-shrink:0}
+.placement-actions [aria-pressed="true"] {background:var(--surface-inverse);color:var(--text-inverse)}
+.swatches {display:flex;flex-wrap:wrap;gap:1px;justify-content:center}
+.swatches button {
+  display:grid;place-items:center;width:25px;height:25px;min-height:0;padding:0;
+  background:transparent;border-radius:50%
+}
+.swatches button::before {
+  content:"";width:15px;height:15px;border-radius:50%;
+  background:var(--swatch);box-shadow:0 0 0 1px #fff5
+}
+.swatches button[aria-pressed="true"]::before {outline:1px solid white;outline-offset:2px}
+#transformFeedback {
+  position:fixed;z-index:7;transform:translate(-50%,-100%);
+  padding:6px 10px;background:var(--surface-overlay);color:var(--text-strong);
+  border:1px solid var(--border-default);border-radius:99px;pointer-events:none
+}
+#rotateHandle {
+  position:absolute;top:0;left:0;z-index:2;width:43px;min-height:28px;padding:2px;
+  border-radius:99px;touch-action:none;cursor:grab
+}
+#rotateHandle svg {
+  display:block;margin:auto;width:19px;height:19px;fill:none;
+  stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round
+}
+.in-photo :is(#rotateHandle,#lightAnchorHandle) {display:none!important}
