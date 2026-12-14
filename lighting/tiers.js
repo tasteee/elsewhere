@@ -19,6 +19,7 @@ export const tierSettings = {
     usesEnvironment:true,
     usesBounce:true,
     stringLightCount:4,
+    lightPool:16,
     occlusionRays:10,
     tessellationEdge:.162
   },
@@ -30,6 +31,7 @@ export const tierSettings = {
     usesEnvironment:false,
     usesBounce:true,
     stringLightCount:2,
+    lightPool:8,
     occlusionRays:10,
     tessellationEdge:.16
   },
@@ -41,6 +43,7 @@ export const tierSettings = {
     usesEnvironment:false,
     usesBounce:false,
     stringLightCount:1,
+    lightPool:4,
     occlusionRays:8,
     tessellationEdge:.2
   }

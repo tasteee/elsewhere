@@ -14,6 +14,7 @@
     </div>
   </div>
   <span id="mapHint" role="status" hidden></span>
+  <z-button id="time" kind="ghost">Day</z-button>
   <z-button id="build">Build</z-button>
 </div>
 <div id="hint" class="hint">WASD to walk · Space to jump · Click scenery to edit</div><div id="toast" class="toast"></div><button id="jump" aria-label="Jump"><svg viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M16 24V5M7 14l9-9 9 9M6 28h20"/></svg><span id="jumpLabel">Jump</span></button>
@@ -48,6 +49,9 @@
   </div>
   <div id="sizing" hidden>
     <z-button id="moveItem">Move</z-button>
+    <z-button id="lightMode" kind="soft" hidden>Light</z-button>
+    <z-button id="lightColor" kind="ghost" hidden>Warm</z-button>
+    <z-button id="lightStrength" kind="ghost" hidden>Medium</z-button>
     <output id="dimensions"></output>
     <z-button id="remove" kind="soft" tone="danger">Delete</z-button>
   </div>
@@ -70,6 +74,8 @@ import {createMeadow,createShadows} from './meadow.js'
 import {createScenery,bakePlant} from './scenery.js'
 import {createStudio} from './studio.js'
 import {createSoftCorners} from './softcorners.js'
+import {createLights} from './lights.js'
+import {createDaylight} from './daylight.js'
 import {patchMaterial,addOpenOcclusion} from './lighting/materials.js'
 import {createMotion} from './motion.js'
 import {createBuilder} from './builder.js'
@@ -298,8 +304,23 @@ $('jump').onclick = event => {
   if (keyboard) jump()
 }
 const keys = new Set()
+const lights = createLights({scene,camera,objects,settings:graphics.settings})
+const daylight = createDaylight({scene,sun,hemi})
+const timeSteps = [{label:'Day',night:0},{label:'Dusk',night:.6},{label:'Night',night:1}]
+const getTimeStepIndex = () => {
+  const night = daylight.getNight()
+  const distances = timeSteps.map(step => Math.abs(step.night-night))
+  return distances.indexOf(Math.min(...distances))
+}
+const showTimeStep = () => { $('time').textContent = timeSteps[getTimeStepIndex()].label }
+$('time').onclick = () => {
+  const nextIndex = (getTimeStepIndex()+1)%timeSteps.length
+  daylight.setNight(timeSteps[nextIndex].night)
+  showTimeStep()
+}
+showTimeStep()
 const builder = createBuilder({
-  camera,scene,ground,objects,scenery,save,toast,uid,add,starter,getModel,getBase,surface:renderer.domElement,
+  lights,camera,scene,ground,objects,scenery,save,toast,uid,add,starter,getModel,getBase,surface:renderer.domElement,
   inspect: record => studio.inspect(record),
   level: () => studio.level(),
   floorAt: (x,z,f) => studio.houses.floorAt(x,z,f),
@@ -507,6 +528,7 @@ const tick = () => {
   const dt = Math.min(clock.getDelta(),.05)
   const time = clock.elapsedTime
   softCorners.update(performance.now())
+  lights.update(dt,daylight.getNight())
   const updateSolids = needsShadows && !building
   if (updateSolids) motion.refresh(objects,studio.houses.solids)
   cameraDrag.update(dt)
