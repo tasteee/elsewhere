@@ -14,7 +14,7 @@ import {height} from './landscape.js'
 // Everything runs in short slices so frames keep drawing, and
 // finished bakes are cached by signature (see bakecache.js).
 
-const bakeVersion = 'v3'
+const bakeVersion = 'v4'
 const reach = .55
 const settleMs = 700
 const houseSettleMs = 1500
