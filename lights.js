@@ -29,7 +29,6 @@ const outsideShare = .3
 // Walls do not block light on phones, so a lamp inside a house
 // is kept short enough to stay mostly inside its room.
 const indoorRange = 5
-const shadowMapSize = 512
 
 export const lightColors = [
   {name:'Warm',color:'#ffc98f'},
@@ -133,7 +132,8 @@ export const createLights = world => {
 
   const createSlot = () => {
     const light = new T.PointLight(warmWhite,0,lightRange,lightDecay)
-    const isShadowSlot = slots.length === 0 && world.settings.usesShadows === true
+    const shadowMapSize = world.settings.lampShadowSize ?? 0
+    const isShadowSlot = slots.length === 0 && shadowMapSize > 0
     light.castShadow = isShadowSlot
     if (isShadowSlot) {
       light.shadow.mapSize.set(shadowMapSize,shadowMapSize)
@@ -158,6 +158,19 @@ export const createLights = world => {
     return object.userData.lightAnchor
   }
 
+  const nearWallDistance = 6
+
+  const isNearWall = anchor => {
+    const blockers = world.getBlockers?.() ?? []
+    for (const part of blockers) {
+      if (!part.userData.isWall) continue
+      const box = new T.Box3().setFromObject(part)
+      const distance = box.distanceToPoint(anchor)
+      if (distance < nearWallDistance) return true
+    }
+    return false
+  }
+
   const collectEmitters = night => {
     emitters.clear()
     const playerCell = world.locate?.(world.avatar.position)
@@ -174,9 +187,10 @@ export const createLights = world => {
       const cell = world.locate?.(anchor)
       const owner = cell?.owner
       const isIndoor = owner !== undefined
+      const isNearHouse = isIndoor || isNearWall(anchor)
       const share = isIndoor && owner !== playerOwner ? outsideShare : 1
       hideLampShadow(object)
-      emitters.set(record.uid,{id:record.uid,light,anchor,isIndoor,share})
+      emitters.set(record.uid,{id:record.uid,light,anchor,isIndoor,isNearHouse,share})
     }
   }
 
@@ -220,14 +234,15 @@ export const createLights = world => {
     }
   }
 
-  // On High, slot 0 casts real shadows, so it goes to the best
-  // indoor lamp. That is where light leaking through walls shows.
+  // Slot 0 casts real shadows (High and Medium), so it goes to a
+  // lamp in or next to a house. That is where light leaking
+  // through walls shows.
   const giveShadowToIndoorLamp = () => {
     const shadowSlot = slots[0]
     const isShadowSlot = shadowSlot.light.castShadow
     if (!isShadowSlot) return
     const heldSlots = slots.filter(slot => emitters.has(slot.emitterId))
-    const indoorSlots = heldSlots.filter(slot => emitters.get(slot.emitterId).isIndoor)
+    const indoorSlots = heldSlots.filter(slot => emitters.get(slot.emitterId).isNearHouse)
     const hasIndoorLamp = indoorSlots.length > 0
     if (!hasIndoorLamp) return
     const isAlreadyIndoor = indoorSlots.includes(shadowSlot)

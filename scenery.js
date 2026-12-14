@@ -75,10 +75,14 @@ const makePortrait = (game,geometry) => {
   camera.position.add(bounds.center)
   camera.lookAt(bounds.center)
   const stage = new T.Scene()
-  const light = game.sun.clone()
-  light.castShadow = false
+  // Fixed noon light, not the live sky. Portraits are baked once,
+  // and skyLight tints them later. Using the live light baked
+  // them dark whenever the game loaded at night.
+  const light = new T.DirectionalLight('#fff4db',2.3)
+  light.position.set(-79,78,32)
+  const noonHemi = new T.HemisphereLight('#fff9eb','#9cb5ba',1.6)
   const plant = new T.Mesh(geometry,foliage)
-  stage.add(game.hemi.clone(),light,plant)
+  stage.add(noonHemi,light,plant)
 
   const target = new T.RenderTarget(256,256,{
     generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,depthBuffer:true

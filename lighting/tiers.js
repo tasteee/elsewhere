@@ -20,6 +20,7 @@ export const tierSettings = {
     usesBounce:true,
     stringLightCount:4,
     lightPool:16,
+    lampShadowSize:512,
     occlusionRays:10,
     tessellationEdge:.162
   },
@@ -32,6 +33,7 @@ export const tierSettings = {
     usesBounce:true,
     stringLightCount:2,
     lightPool:8,
+    lampShadowSize:256,
     occlusionRays:10,
     tessellationEdge:.16
   },
@@ -44,6 +46,7 @@ export const tierSettings = {
     usesBounce:false,
     stringLightCount:1,
     lightPool:4,
+    lampShadowSize:0,
     occlusionRays:8,
     tessellationEdge:.2
   }

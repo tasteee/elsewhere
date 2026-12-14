@@ -71,8 +71,9 @@ export const createShadows = scene => {
   const texture = new T.DataTexture(pixels,size,size)
   texture.magFilter = T.LinearFilter
   texture.needsUpdate = true
+  const shadowColor = new T.Color('#1a412e')
   const material = new T.MeshBasicMaterial({
-    map:texture,color:'#1a412e',opacity:.47,transparent:true,depthWrite:false,toneMapped:false
+    map:texture,color:shadowColor.clone(),opacity:.47,transparent:true,depthWrite:false,toneMapped:false
   })
   const plane = new T.PlaneGeometry(1,1)
   plane.rotateX(-Math.PI/2)
@@ -112,7 +113,10 @@ export const createShadows = scene => {
     shadows.instanceMatrix.needsUpdate = true
   }
 
+  // The blobs are unlit, so they dim with the time of day like
+  // the grass does. Otherwise they look lighter than the ground.
   const follow = avatar => {
+    material.color.copy(shadowColor).multiply(skyLight.value)
     avatar.userData.span = 1.83
     apply(avatar,0)
     shadows.instanceMatrix.addUpdateRange(0,16)
