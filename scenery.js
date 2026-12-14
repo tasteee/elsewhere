@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu'
 import {texture,vec4,max} from 'three/tsl'
+import {skyLight} from './lighting/display.js'
 
 const foliage = new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
 const plane = new T.PlaneGeometry()
@@ -96,7 +97,7 @@ const makePortrait = (game,geometry) => {
   // Correct dark fringes where mipmaps average in clear pixels.
   const portrait = texture(target.texture)
   const fringeFree = portrait.rgb.div(max(portrait.a,.05))
-  material.colorNode = vec4(fringeFree,portrait.a)
+  material.colorNode = vec4(fringeFree.mul(skyLight),portrait.a)
   material.addEventListener('dispose',()=>target.dispose())
   return material
 }
