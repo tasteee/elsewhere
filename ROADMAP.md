@@ -110,9 +110,9 @@ Lessons so far:
 ### Phase 3: Light sources
 
 - [x] Record schema (first cut): `record.light = {kind, color, intensity, schedule}`, saved with the island. `glow` and `anchor` come later.
-- [ ] Kinds: bulb, lamp, ring, strip, screen, fire. Recipes as in `lighting/emitters.js`.
+- [ ] Kinds: lamp, fire (flicker) and glow (wide, soft) are in. Strip and screen are not.
 - [x] Fixed light pool (high 16, medium 8, low 4), assigned by brightness and distance, with fades (`lights.js`).
-- [ ] Placement solver: anchor from geometry, then short raycasts push lights off walls (no hot circles).
+- [x] Placement: anchor from the object's own height, pushed out of wall boxes (no hot circles).
 - [x] Light controls in the object panel: schedule, color, strength. Kind and glow are not there yet.
 - [x] Schedules: always, night, off. A temporary Day/Dusk/Night button (`daylight.js`) stands in for Phase 5.
 

@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu'
+import {nightLevel} from './lighting/display.js'
 
 // A simple day-to-night dial. Phase 5 replaces this with a real
 // sky and time of day. It exists now so lamps have a dark room
@@ -36,6 +37,7 @@ export const createDaylight = world => {
     world.hemi.groundColor.copy(dayHemiGround).lerp(nightGround,night)
     world.scene.background.copy(daySky).lerp(nightSky,night)
     world.scene.fog.color.copy(dayFog).lerp(nightFog,night)
+    nightLevel.value = night
   }
 
   const setNight = value => {

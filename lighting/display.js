@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu'
-import {mat3,vec3,float,sqrt,max,clamp,sRGBTransferEOTF} from 'three/tsl'
+import {mat3,vec3,float,sqrt,max,clamp,mix,uniform,sRGBTransferEOTF} from 'three/tsl'
 
 // WebGPURenderer tone maps the whole frame at the end. Per-material
 // toneMapped:false is ignored. Some game surfaces (water, ponds)
@@ -53,3 +53,9 @@ export const toSceneColor = displayColor => {
   const unscaled = beforeInput.mul(.6)
   return max(unscaled,vec3(0))
 }
+
+// 0 by day, 1 at night. Water is drawn as exact screen colors,
+// so it does not react to scene lights. This dims and cools it.
+export const nightLevel = uniform(0)
+const nightTint = vec3(.16,.22,.4)
+export const applyNight = color => color.mul(mix(vec3(1,1,1),nightTint,nightLevel))

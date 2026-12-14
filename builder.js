@@ -2,7 +2,7 @@ import {createGizmo} from './gizmo.js'
 import {createFilters} from './catalog.js'
 import * as T from 'three/webgpu'
 import {height,land} from './landscape.js'
-import {lightColors,lightStrengths,lightSchedules} from './lights.js'
+import {lightColors,lightStrengths,lightSchedules,lightKinds,lightKindIds} from './lights.js'
 
 const get = id => document.getElementById(id)
 const turn = Math.PI/12
@@ -97,19 +97,22 @@ export const createBuilder = game => {
     const isLit = schedule !== 'off'
     get('lightMode').hidden = !record
     get('lightColor').hidden = !isLit
+    get('lightKind').hidden = !isLit
     get('lightStrength').hidden = !isLit
     get('lightMode').textContent = scheduleLabels[schedule]
     if (!light) return
     const colorMatch = lightColors.find(item => item.color === light.color)
     const strengthMatch = lightStrengths.find(item => item.value === light.intensity)
     get('lightColor').textContent = colorMatch?.name ?? 'Custom'
+    get('lightKind').textContent = (lightKinds[light.kind] ?? lightKinds.lamp).label
     get('lightStrength').textContent = strengthMatch?.name ?? 'Custom'
   }
 
   const changeLight = change => {
     if (!current) return
+    const previousLight = current.light ? {...current.light} : null
     game.lights.edit(current,change)
-    game.save()
+    remember({type:'light',record:current,previousLight})
     showLightControls(current)
   }
 
@@ -119,6 +122,13 @@ export const createBuilder = game => {
     const index = lightSchedules.indexOf(schedule)
     const next = lightSchedules[(index+1)%lightSchedules.length]
     changeLight({schedule:next})
+  }
+
+  const cycleLightKind = () => {
+    const light = game.lights.getLight(current)
+    const index = lightKindIds.indexOf(light.kind)
+    const next = lightKindIds[(index+1)%lightKindIds.length]
+    changeLight({kind:next})
   }
 
   const cycleLightColor = () => {
@@ -137,6 +147,7 @@ export const createBuilder = game => {
 
   get('lightMode').onclick = cycleLightMode
   get('lightColor').onclick = cycleLightColor
+  get('lightKind').onclick = cycleLightKind
   get('lightStrength').onclick = cycleLightStrength
 
   const showSelection = record => {
@@ -212,11 +223,17 @@ export const createBuilder = game => {
     const wasAdded = type === 'add'
     const wasEdited = type === 'edit'
     const wasRemoved = type === 'remove'
+    const wasLightEdit = type === 'light'
     if (wasAdded) detach(record)
     if (wasEdited) {
       Object.assign(record,before)
       delete objects.get(record.uid).userData.pickBounds
       applyTransform(objects.get(record.uid),record)
+      showSelection(record)
+    }
+    if (wasLightEdit) {
+      if (action.previousLight) record.light = action.previousLight
+      if (!action.previousLight) delete record.light
       showSelection(record)
     }
     if (wasRemoved) {
