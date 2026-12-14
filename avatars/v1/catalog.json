@@ -1,0 +1,166 @@
+{
+  "version": 1,
+  "rig": "elsewhere-17-v1",
+  "defaultPreset": "track",
+  "core": [
+    "Body",
+    "Base",
+    "Face",
+    "Expression",
+    "Eyes",
+    "Hair_Base"
+  ],
+  "presets": [
+    {
+      "id": "track",
+      "label": "Track",
+      "file": "Track.glb",
+      "slots": {
+        "top": "Top_Track",
+        "bottom": "Bottom_Track",
+        "feet": "Feet_Track",
+        "hands": "Hands_Track",
+        "fringe": "Hair_Sweep",
+        "hair": "Hair_Bun"
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#304eb1",
+        "hair": "#7c4038"
+      },
+      "triangles": 19316,
+      "primitives": 35,
+      "bytes": 1893976,
+      "sha256": "14ff9db65b1041dc8dde77bd5f750888e50ceb292fb55bec2fe0476045e75992"
+    },
+    {
+      "id": "sundae",
+      "label": "Sundae",
+      "file": "Sundae.glb",
+      "slots": {
+        "top": "Top_Sundae",
+        "bottom": "Bottom_Sundae",
+        "feet": "Feet_Sundae",
+        "hands": null,
+        "fringe": "Hair_Bangs",
+        "hair": "Hair_Bob"
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#3288bd",
+        "hair": "#efacce"
+      },
+      "triangles": 30832,
+      "primitives": 37,
+      "bytes": 3105436,
+      "sha256": "298338d341cd7cc8f0de713baa182aa9e32f7eae973ab9dc6842bbaeb1a9132e"
+    },
+    {
+      "id": "nocturne",
+      "label": "Nocturne",
+      "file": "Nocturne.glb",
+      "slots": {
+        "top": "Top_Nocturne",
+        "bottom": "Bottom_Nocturne",
+        "feet": "Feet_Nocturne",
+        "hands": "Hands_Nocturne",
+        "fringe": "Hair_Sweep",
+        "hair": "Hair_Waves"
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#73549d",
+        "hair": "#dbd7f1"
+      },
+      "triangles": 22128,
+      "primitives": 31,
+      "bytes": 2285624,
+      "sha256": "fd80e9facf439e34b9c17ab10650e3cecbc8080dce8b5d725b23604148c7e1ca"
+    },
+    {
+      "id": "muse",
+      "label": "Muse",
+      "file": "Muse.glb",
+      "slots": {
+        "top": "Top_Muse",
+        "bottom": "Bottom_Muse",
+        "feet": "Feet_Muse",
+        "hands": null,
+        "fringe": "Hair_Sweep",
+        "hair": "Hair_Straight"
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#9e4631",
+        "hair": "#2a2337"
+      },
+      "triangles": 20620,
+      "primitives": 27,
+      "bytes": 2146764,
+      "sha256": "dfacd19b0769076e00c7fd01dba31ff87a75850a13bfb26485c1e62c3b4d8bae"
+    },
+    {
+      "id": "raven",
+      "label": "Raven",
+      "file": "Raven.glb",
+      "slots": {
+        "top": "Top_Raven",
+        "bottom": "Bottom_Raven",
+        "feet": "Feet_Raven",
+        "hands": "Hands_Raven",
+        "fringe": "Hair_Sweep",
+        "hair": "Hair_Ponytail"
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#197e7f",
+        "hair": "#34263d"
+      },
+      "triangles": 26712,
+      "primitives": 32,
+      "bytes": 2993412,
+      "sha256": "fe7c0974dce0729fc9b7310c6b3e3e542c7bff64c3a7e2eebaa731f0f375ca5a"
+    },
+    {
+      "id": "rebel",
+      "label": "Rebel",
+      "file": "Rebel.glb",
+      "slots": {
+        "top": "Top_Rebel",
+        "bottom": "Bottom_Rebel",
+        "feet": "Feet_Rebel",
+        "hands": null,
+        "fringe": "Hair_Bangs",
+        "hair": "Hair_Waves"
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#ab395e",
+        "hair": "#b94c6b"
+      },
+      "triangles": 23488,
+      "primitives": 29,
+      "bytes": 2658348,
+      "sha256": "3d3f9d6bc816fbdb5e863bec1b0eba8a57106bdef90d41d4d1a13d8ef00facb4"
+    }
+  ],
+  "joints": [
+    "Hips",
+    "Spine",
+    "Chest",
+    "Neck",
+    "Head",
+    "UpperArm.L",
+    "Forearm.L",
+    "Hand.L",
+    "UpperArm.R",
+    "Forearm.R",
+    "Hand.R",
+    "Thigh.L",
+    "Shin.L",
+    "Foot.L",
+    "Thigh.R",
+    "Shin.R",
+    "Foot.R"
+  ]
+}
