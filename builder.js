@@ -344,7 +344,7 @@ export const createBuilder = game => {
     }
   }
 
-  const getObject = hit => {
+  const getObjectHit = hit => {
     const candidates = []
     for (const object of objects.values()) {
       if (!object.visible) continue
@@ -361,7 +361,19 @@ export const createBuilder = game => {
       const owner = parent.userData.record
       if (owner) record = owner
     })
-    return record
+    if (!record) return null
+    return {record,distance:result.distance}
+  }
+
+  const getObject = hit => {
+    const found = getObjectHit(hit)
+    return found?.record ?? null
+  }
+
+  // The record under a tap and how far along the ray it was.
+  const pickObjectHit = event => {
+    const ground = getHit(event)
+    return getObjectHit(ground)
   }
 
   const pickObject = event => {
@@ -772,5 +784,5 @@ export const createBuilder = game => {
     stopGesture(pointer)
   }
 
-  return {cancelGesture,getSelection,tap,toggle,update,rotate,deselect,pickObject,selectObject:showSelection}
+  return {cancelGesture,getSelection,tap,toggle,update,rotate,deselect,pickObject,pickObjectHit,selectObject:showSelection}
 }

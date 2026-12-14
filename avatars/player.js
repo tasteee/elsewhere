@@ -61,5 +61,10 @@ export const createPlayerAvatar = game => {
 
   const animate = (stride,tuck) => avatar?.pose(stride,tuck)
 
-  return {start,refresh,animate}
+  const setStance = stance => {
+    avatar?.setStance(stance)
+    avatar?.pose(0,0)
+  }
+
+  return {start,refresh,animate,setStance}
 }
