@@ -68,22 +68,13 @@ body {
   body {--jump-bottom:calc(30px + env(safe-area-inset-bottom));--jump-size:68px}
   #hint {display:none}
 }
-#mapTarget {position:relative;display:flex}
-#mapTarget svg {
-  position:absolute;inset:1px;width:calc(100% - 2px);height:calc(100% - 2px);
-  pointer-events:none;overflow:visible
+@media (hover: hover) and (pointer: fine) {
+  body {
+    --jump-bottom:max(22px,env(safe-area-inset-bottom));
+    --jump-size:0px
+  }
+  #jump {display:none}
 }
-#mapMeter {
-  fill:none;stroke:var(--accent-primary);stroke-width:3;
-  stroke-dasharray:1;stroke-dashoffset:1
-}
-.top #mapHint {
-  position:absolute;top:calc(100% + 8px);pointer-events:none;
-  padding:8px 13px;font-size:var(--font-size-xs);text-align:center;
-  background:var(--surface-overlay);box-shadow:var(--shadow-card);
-  border-radius:var(--radius-full);color:var(--text-primary)
-}
-@media(max-width:510px){#mapTarget{flex:1}}
 .screen-vignette {
   position:fixed;inset:0;pointer-events:none;z-index:1;
   background:radial-gradient(ellipse at center,transparent 55%,rgb(0 0 0 / var(--vignette-strength,.14)) 100%)

@@ -57,7 +57,6 @@
   import { createPlayerAvatar } from '../engine/avatars/player.js'
   import { createInteraction } from '../engine/interact.js'
   import { createViewpoint } from '../engine/viewpoint.js'
-  import { createStretch } from '../engine/stretch.js'
   import { startFollowZoom, wideDistance } from '../engine/gestures.js'
   import { bindOrbit, bindPad, stick, orbit } from '../engine/controls.js'
   import { getPlant } from '../engine/plants.js'
@@ -721,53 +720,67 @@
 
     let activeView: CameraView = 'wide'
     let followDistance = wideDistance
+    let lastFollowView: 'close' | 'wide' = 'wide'
+    let lastFollowDistance = wideDistance
 
-    const stretch = createStretch(
-      (view: CameraView) => selectView(view),
-      {
-        setHint: (message: string) => (gameState.mapHint = message),
-        setMeter: (offset: number) => (gameState.mapMeterOffset = offset)
+    const applyFollowZoom = (dist: number) => {
+      followDistance = T.MathUtils.clamp(dist, 10, wideDistance)
+      lastFollowDistance = followDistance
+      const preset: 'close' | 'wide' = followDistance < 36 ? 'close' : 'wide'
+      lastFollowView = preset
+      if (activeView !== preset) {
+        activeView = preset
+        gameState.activeView = preset
       }
-    )
-    window.addEventListener('pointerup', stretch.unlock, { once: true })
+    }
 
     const selectView = (view: CameraView) => {
-      stretch.release()
-      stretch.hide()
+      if (view === 'map') {
+        if (activeView === 'map') {
+          followDistance = lastFollowDistance
+          activeView = lastFollowView
+          gameState.activeView = lastFollowView
+          return
+        }
+        lastFollowView = activeView === 'close' ? 'close' : 'wide'
+        lastFollowDistance = followDistance
+        activeView = 'map'
+        gameState.activeView = 'map'
+        return
+      }
       followDistance = view === 'close' ? 23 : wideDistance
+      lastFollowView = view
+      lastFollowDistance = followDistance
       activeView = view
       gameState.activeView = view
     }
     gameState.onSelectView = selectView
     selectView(activeView)
 
+    const handlePlayWheel = (event: WheelEvent) => {
+      if (baseline || building || photo.isOpen() || fittingRoom.isOpen() || activeView === 'map') return
+      event.preventDefault()
+      const scale = event.deltaMode === 1 ? 24 : event.deltaMode === 2 ? 160 : 1
+      applyFollowZoom(followDistance + event.deltaY * scale * 0.04)
+    }
+    renderer.domElement.addEventListener('wheel', handlePlayWheel, { passive: false })
+
     let activePinch = false
     const endZoom = () => {
       activePinch = false
-      stretch.release()
     }
     const startZoom = (start: any) => {
-      stretch.unlock()
+      if (activeView === 'map') return () => {}
       activePinch = true
       const view = {
         name: activeView,
         distance: followDistance,
-        select: selectView,
-        zoom: (dist: number) => {
-          if (dist === wideDistance && followDistance < wideDistance) stretch.atLimit()
-          followDistance = dist
-          const preset: CameraView = dist < 36 ? 'close' : 'wide'
-          if (activeView !== preset) {
-            activeView = preset
-            gameState.activeView = preset
-          }
-        },
-        pull: stretch.pull
+        zoom: applyFollowZoom
       }
       const update = startFollowZoom(start, view)
       const yaw = orbit.yaw
       return (pair: any) => {
-        if (!activePinch || (activeView === 'map' && view.name !== 'map') || building) return
+        if (!activePinch || activeView === 'map' || building) return
         const difference = pair.angle - start.angle
         const angle = Math.atan2(Math.sin(difference), Math.cos(difference))
         if (Math.abs(angle) > 0.05) orbit.yaw = yaw - angle
@@ -822,7 +835,6 @@
         avatar.visible = !value
         interaction.hide()
         endZoom()
-        stretch.hide()
         building = value
         gameState.mode = value ? 'build' : 'play'
         keys.clear()
@@ -912,15 +924,13 @@
     }
 
     const updateCamera = (dt: number) => {
-      const tension = stretch.update(dt)
       const overview = Math.min(1320, 404 / Math.min(1, camera.aspect))
-      const goal = (building ? studio.distance() : activeView === 'map' ? overview : followDistance) + tension * 7
+      const goal = building ? studio.distance() : activeView === 'map' ? overview : followDistance
       const speed = 1 - Math.exp(-dt * 7)
       distance += (goal - distance) * speed
       mapBlend += ((!building && activeView === 'map' ? 1 : 0) - mapBlend) * speed
       focus.multiplyScalar(1 - mapBlend)
-      const rise = Math.min(0.21, 1.51 - orbit.pitch)
-      const arm = positionCamera(focus, { yaw: orbit.yaw, pitch: orbit.pitch + rise * tension }, distance, mapBlend, building, speed)
+      const arm = positionCamera(focus, { yaw: orbit.yaw, pitch: orbit.pitch }, distance, mapBlend, building, speed)
       if (editorTransition) {
         editorTransition.age += dt
         const progress = Math.min(1, editorTransition.age / 0.38)
@@ -1051,6 +1061,7 @@
       window.removeEventListener('keydown', handleKeyDown)
       window.removeEventListener('keyup', handleKeyUp)
       window.removeEventListener('blur', handleBlur)
+      renderer.domElement.removeEventListener('wheel', handlePlayWheel)
       // Prevent duplicate world objects/listeners stacking across Vite HMR updates
       if (import.meta.hot) location.reload()
     }

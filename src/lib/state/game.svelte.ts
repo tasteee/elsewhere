@@ -49,9 +49,6 @@ class GameState {
   timeLabel = $state('Day')
   isPhotoEnabled = $state(false)
 
-  mapHint = $state('')
-  mapMeterOffset = $state(1)
-
   debugText = $state<string | null>(null)
 
   interactVisible = $state(false)

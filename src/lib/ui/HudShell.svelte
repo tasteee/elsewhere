@@ -72,31 +72,16 @@
         {view.label}
       </z-button>
     {/each}
-    <div id="mapTarget">
-      <z-button
-        id="map"
-        kind={gameState.activeView === 'map' ? 'solid' : 'ghost'}
-        aria-pressed={gameState.activeView === 'map'}
-        onclick={() => gameState.onSelectView('map')}
-      >
-        Map
-      </z-button>
-      <svg aria-hidden="true">
-        <rect
-          id="mapMeter"
-          width="100%"
-          height="100%"
-          rx="10"
-          pathLength="1"
-          style:stroke-dashoffset={gameState.mapMeterOffset}
-        />
-      </svg>
-    </div>
+    <z-button
+      id="map"
+      kind={gameState.activeView === 'map' ? 'solid' : 'ghost'}
+      aria-pressed={gameState.activeView === 'map'}
+      aria-label={gameState.activeView === 'map' ? 'Exit map' : 'Map'}
+      onclick={() => gameState.onSelectView('map')}
+    >
+      Map
+    </z-button>
   </div>
-
-  <span id="mapHint" role="status" hidden={!gameState.mapHint}>
-    {gameState.mapHint}
-  </span>
 
   <div id="editorModes" class="pills" aria-label="Editor mode" hidden={!isEditing}>
     <z-button

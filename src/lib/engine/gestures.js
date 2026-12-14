@@ -85,35 +85,11 @@ export const bindPinch = options => {
 export const wideDistance = 54
 
 export const startFollowZoom = (start,view) => {
-  const startedOnMap = view.name==='map'
-  const startedWide = view.distance>=wideDistance
-  const push = Math.max(24,start.span*.2)
-  // Leave room for two fingertips at the end of a full pinch.
-  const finalGap = Math.max(40,start.span*.25)
-  const threshold = Math.max(72,start.span-finalGap)
+  if (view.name==='map') return () => {}
   const initial = view.distance
-  let hasSwitched = false
 
   return pair => {
-    if (hasSwitched) return
     const change = pair.span-start.span
-    if (startedOnMap) {
-      const shouldReturn = change>=push
-      if (!shouldReturn) return
-      hasSwitched = true
-      view.select('wide')
-      return
-    }
-    if (startedWide) {
-      const pull = (-change-6)/(threshold-6)
-      const progress = Math.min(1,Math.max(0,pull))
-      view.pull(progress)
-      const stretching = progress>0
-      if (stretching) {
-        view.zoom(wideDistance)
-        return
-      }
-    }
     const isSmall = Math.abs(change)<5
     const requested = isSmall ? initial : initial*start.span/pair.span
     const distance = Math.min(wideDistance,Math.max(10,requested))
