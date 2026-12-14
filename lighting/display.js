@@ -62,3 +62,8 @@ const nightTint = vec3(.16,.22,.4)
 export const waterTint = uniform(new T.Color(1,1,1))
 export const glintBoost = uniform(0)
 export const applyNight = color => color.mul(mix(vec3(1,1,1),nightTint,nightLevel)).mul(waterTint)
+
+// How bright the scene's light is, per color channel, compared
+// with noon (1,1,1). Unlit surfaces (distant tree cards, grass
+// blades) multiply by this so they darken with the time of day.
+export const skyLight = uniform(new T.Color(1,1,1))

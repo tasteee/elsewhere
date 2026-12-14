@@ -1,4 +1,6 @@
 import * as T from 'three/webgpu'
+import {vec4} from 'three/tsl'
+import {skyLight} from './lighting/display.js'
 import {height,shore,land} from './landscape.js'
 
 const makeRandom = () => {
@@ -50,7 +52,9 @@ export const createMeadow = () => {
   geometry.setAttribute('position',positions)
   geometry.setAttribute('color',shades)
   geometry.computeVertexNormals()
-  const material = new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
+  // Unlit, so it follows the time of day through skyLight.
+  const material = new T.MeshBasicNodeMaterial({vertexColors:true,side:T.DoubleSide})
+  material.colorNode = vec4(skyLight,1)
   const mesh = new T.Mesh(geometry,material)
   return mesh
 }

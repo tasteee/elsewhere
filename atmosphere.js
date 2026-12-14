@@ -4,7 +4,7 @@ import {
   floor,fract,sin,step,clamp
 } from 'three/tsl'
 import {toSceneColor} from './lighting/display.js'
-import {nightLevel,waterTint,glintBoost} from './lighting/display.js'
+import {nightLevel,waterTint,glintBoost,skyLight} from './lighting/display.js'
 
 // Time of day and the sky.
 //
@@ -33,6 +33,13 @@ const keyframes = [
 const colorKeys = ['sky','horizon','fog','light','hemiSky','hemiGround']
 const sunPower = 2.3
 const moonPower = .45
+
+// Light at noon, used as the reference for skyLight.
+const noonFrame = keyframes[keyframes.length-1]
+const noonLight = new T.Color(noonFrame.hemiSky).multiplyScalar(noonFrame.hemi)
+  .add(new T.Color(noonFrame.light).multiplyScalar(sunPower*.55))
+const lightFloor = .05
+const scratchLight = new T.Color()
 
 const readTime = () => {
   try {
@@ -157,6 +164,14 @@ export const createAtmosphere = world => {
 
     night = 1-smoothstepNumber(-.12,.12,sunHeight)
     nightLevel.value = night
+    scratchLight.copy(state.hemiSky).multiplyScalar(state.hemi)
+    scratchLight.r += state.light.r*world.sun.intensity*.55
+    scratchLight.g += state.light.g*world.sun.intensity*.55
+    scratchLight.b += state.light.b*world.sun.intensity*.55
+    const ratioRed = Math.pow(T.MathUtils.clamp(scratchLight.r/noonLight.r,lightFloor,1),1.3)
+    const ratioGreen = Math.pow(T.MathUtils.clamp(scratchLight.g/noonLight.g,lightFloor,1),1.3)
+    const ratioBlue = Math.pow(T.MathUtils.clamp(scratchLight.b/noonLight.b,lightFloor,1),1.3)
+    skyLight.value.setRGB(ratioRed,ratioGreen,ratioBlue)
     const twilightShare = 1-smoothstepNumber(.04,.4,Math.abs(sunHeight))
     waterTint.value.copy(whiteTint).lerp(state.light,twilightShare*.6)
     glintBoost.value = twilightShare
