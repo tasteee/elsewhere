@@ -13,11 +13,14 @@ import {height} from './landscape.js'
 // Everything runs in short slices so frames keep drawing, and
 // finished bakes are cached by signature (see bakecache.js).
 
-const bakeVersion = 'v1'
+const bakeVersion = 'v2'
 const reach = .55
 const settleMs = 700
 const houseSettleMs = 1500
 const houseEdge = .5
+// Hits closer than this are ignored, so ridges in the siding
+// do not shade each other into streaks.
+const nearLimit = .05
 const vertexLimit = 40000
 const checkEveryFrames = 12
 const groundLimit = 80
@@ -194,6 +197,7 @@ export const createSoftCorners = game => {
       rays,
       radius:reach,
       contrast:1.25,
+      near:nearLimit,
       sliceMs,
       occluders:[ground,...neighbors],
       isHiddenFacing:isUnderside,
