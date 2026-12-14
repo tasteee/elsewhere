@@ -4,7 +4,7 @@ import {
   floor,fract,sin,step,clamp
 } from 'three/tsl'
 import {toSceneColor} from './lighting/display.js'
-import {nightLevel} from './lighting/display.js'
+import {nightLevel,waterTint,glintBoost} from './lighting/display.js'
 
 // Time of day and the sky.
 //
@@ -128,7 +128,8 @@ export const createAtmosphere = world => {
   let hours = readTime()
   let isCycling = false
   let night = 0
-  const secondsPerDay = 300
+  let secondsPerDay = 300
+  const whiteTint = new T.Color(1,1,1)
 
   world.scene.add(dome.mesh)
 
@@ -156,6 +157,9 @@ export const createAtmosphere = world => {
 
     night = 1-smoothstepNumber(-.12,.12,sunHeight)
     nightLevel.value = night
+    const twilightShare = 1-smoothstepNumber(.04,.4,Math.abs(sunHeight))
+    waterTint.value.copy(whiteTint).lerp(state.light,twilightShare*.6)
+    glintBoost.value = twilightShare
     dome.uniforms.sky.value.copy(state.sky)
     dome.uniforms.horizon.value.copy(state.horizon)
     dome.uniforms.sunDirection.value.copy(direction)
@@ -180,7 +184,7 @@ export const createAtmosphere = world => {
     apply()
   }
 
-  const setCycling = value => { isCycling = value }
+  const setSecondsPerDay = value => { secondsPerDay = value }
   const toggleCycling = () => {
     isCycling = !isCycling
     if (!isCycling) setTime(hours)
@@ -192,7 +196,7 @@ export const createAtmosphere = world => {
   const getSky = () => state.horizon
 
   apply()
-  return {update,setTime,getTime,getNight,getSky,setCycling,toggleCycling}
+  return {update,setTime,getTime,getNight,getSky,setSecondsPerDay,toggleCycling}
 }
 
 const smoothstepNumber = (low,high,value) => {

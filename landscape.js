@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu'
 import {attribute,positionWorld,positionLocal,float,vec2,vec3,vec4,sin,cos,atan,length,abs,mix,smoothstep,time} from 'three/tsl'
-import {toSceneColor,applyNight} from './lighting/display.js'
+import {toSceneColor,applyNight,glintBoost} from './lighting/display.js'
 
 const ridges = [
   {x:-32,z:-28,width:28,depth:22,rise:18},
@@ -341,7 +341,7 @@ export const createWater = () => {
   const color = mix(shallow,deep,smoothstep(0,22,d))
   const foamEdge = abs(d.sub(.8).sub(wave.mul(.13)))
   const foam = float(1).sub(smoothstep(.08,.38,foamEdge))
-  const glint = smoothstep(1.76,2,wave).mul(.11)
+  const glint = smoothstep(1.76,2,wave).mul(float(.11).mul(glintBoost.mul(4).add(1)))
   material.colorNode = toDisplayColor(color.add(foam.mul(.22)).add(glint))
   return material
 }
@@ -401,7 +401,7 @@ export const createPondMaterial = () => {
   const color = mix(vec3(.31,.78,.70),vec3(.10,.47,.57),depth)
   const rimEdge = abs(depthToBank.sub(.17).sub(ripple.mul(.025)))
   const rim = float(1).sub(smoothstep(.01,.09,rimEdge))
-  const sparkle = smoothstep(1.84,2,ripple)
+  const sparkle = smoothstep(1.84,2,ripple).mul(glintBoost.mul(3).add(1))
   const shadow = smoothstep(0,.42,depthToBank)
   const lit = color.mul(shadow.mul(.26).add(.74))
   material.colorNode = toDisplayColor(lit.add(rim.mul(.15)).add(sparkle.mul(.14)))

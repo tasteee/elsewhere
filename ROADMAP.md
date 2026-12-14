@@ -131,7 +131,7 @@ Lessons so far:
 - [x] One shadow-casting sky light that hands off from sun to moon.
 - [ ] Camera-following shadow map with texel snapping.
 - [ ] Height fog with warm tint toward the sun.
-- [ ] Ocean and pond read sky colors, sun and moon glints, fog.
+- [~] Ocean and pond tint toward the low sun and sparkle more at dusk and dawn. Moon glints and a sun path are not done.
 
 **Done when:** scrubbing the time moves everything together, and dawn and dusk look their best.
 
