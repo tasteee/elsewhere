@@ -6,7 +6,7 @@ import {createShapePlayer} from './shapes.js'
 
 export const clothingSlots = ['dress','top','bottom','feet','hosiery','hands','hat','accessory']
 export const slotNames = [...clothingSlots,'fringe','hair']
-export const optionalSlots = ['dress','hosiery','hands','hat','accessory']
+export const optionalSlots = ['dress','feet','hosiery','hands','hat','accessory']
 
 // Keep the last separates so removing a dress restores them.
 export const getWornSlots = slots => {
@@ -26,6 +26,7 @@ export const getWornSlots = slots => {
 // colors are chosen once and kept through every look.
 export const underwearPatterns = ['solid','stripes','dots','gingham']
 export const defaultUnderwear = {pattern:'solid',color:'#f4b8cf',accent:'#ffffff'}
+
 
 const catalogUrl = new URL('./v1/catalog.json',import.meta.url)
 const loader = new GLTFLoader()
@@ -290,11 +291,14 @@ export const createAvatar = (catalog,baseScene) => {
     }
   }
 
-  const setColors = colors => {
+  const setColors = (colors,key = null) => {
     const meshes = getColorMeshes()
-    paintRoles(meshes,skinRoles,colors.skin,skinWarmth)
-    paintRoles(meshes,hairRoles,colors.hair,white)
-    paintRoles(meshes,irisRoles,colors.iris,white)
+    const shouldPaintSkin = !key || key === 'skin'
+    const shouldPaintHair = !key || key === 'hair'
+    const shouldPaintIris = !key || key === 'iris'
+    if (shouldPaintSkin) paintRoles(meshes,skinRoles,colors.skin,skinWarmth)
+    if (shouldPaintHair) paintRoles(meshes,hairRoles,colors.hair,white)
+    if (shouldPaintIris) paintRoles(meshes,irisRoles,colors.iris,white)
   }
 
   const buildPatternNode = pattern => {
@@ -334,8 +338,12 @@ export const createAvatar = (catalog,baseScene) => {
     }
   }
 
-  const setDyes = dyes => {
+  const setDyes = (dyes,editedSlot = null) => {
     currentDyes = dyes
+    if (editedSlot) {
+      paintDyes(editedSlot)
+      return
+    }
     for (const slot of clothingSlots) paintDyes(slot)
   }
 
@@ -571,6 +579,41 @@ export const createAvatar = (catalog,baseScene) => {
     turnGazeBone(bones.head,yaw*(1-neckShare),pitch*(1-neckShare))
   }
 
+  const setHeadwearHidden = hidden => {
+    const accessory = slotNodes.get('accessory')
+    const hat = slotNodes.get('hat')
+    const isHeadwear = /(?:^|_)(?:Cap|Hat|Beret|Bonnet|Beanie)(?:_|$)|Pearl_Band/i.test(accessory?.name ?? '')
+    if (isHeadwear) accessory.visible = !hidden
+    if (hat) hat.visible = !hidden
+    return Boolean(hat) || isHeadwear
+  }
+
+  const studioTilt = new T.Quaternion()
+  const eyeShift = new T.Matrix4()
+  let studioIrises = null
+
+  const trackStudioEyes = yaw => {
+    if (!studioIrises) {
+      const irises = getMeshes().filter(mesh => Object.hasOwn(irisRoles,mesh.userData.role))
+      studioIrises = irises.map(mesh => ({mesh,rest:mesh.bindMatrix.clone()}))
+    }
+    eyeShift.makeTranslation(yaw*.04,0,0)
+    for (const iris of studioIrises) iris.mesh.bindMatrix.copy(iris.rest).multiply(eyeShift)
+  }
+
+  const poseStudio = (breath,yaw,pitch,tilt) => {
+    const chest = bones.spine
+    if (chest) {
+      studioTilt.setFromAxisAngle(xAxis,breath*.014)
+      chest.quaternion.multiply(studioTilt)
+    }
+    setGaze(yaw*.4,pitch)
+    trackStudioEyes(yaw)
+    if (!bones.head) return
+    studioTilt.setFromAxisAngle(zAxis,tilt)
+    bones.head.quaternion.multiply(studioTilt)
+  }
+
   const dispose = () => {
     for (const slot of slotNames) removeSlot(slot)
     for (const mesh of getMeshes()) mesh.material.dispose()
@@ -578,7 +621,8 @@ export const createAvatar = (catalog,baseScene) => {
 
   pose(0,0)
   return {
-    root,setLook,setColors,setDyes,setUnderwear,getRoles,pose,setStance,setGaze,dispose,
+    root,setLook,setColors,setDyes,setUnderwear,getRoles,getSlotMeshes,pose,setStance,setGaze,dispose,
+    setHeadwearHidden,poseStudio,
     setShapes:shapePlayer.setShapes,blinkNow:shapePlayer.blinkNow,
     getItemIndex:() => itemIndex
   }

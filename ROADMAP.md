@@ -16,7 +16,7 @@ The seven game phases below are proposed work in recommended order. Unchecked it
 | [6. Bazaar](#6-bazaar) | Collect a creator's model and place it at home | Identity, publication and asset storage |
 | [7. Living worlds](#7-living-worlds) | A pet follows you home and an NPC follows a routine | Traversal, events and persistent state |
 
-**Work that can overlap.** Start the save migration while the room is being tuned. Weather and photography can ship independently of building tools. Test pet movement locally once terrain and doors work. Bazaar integration can wait until the social features are ready.
+**Work that can overlap.** Start the save migration while the room is being tuned. Weather can ship independently of building tools. Test pet movement locally once terrain and doors work. Bazaar integration can wait until the social features are ready.
 
 ## 1. Visual polish
 
@@ -82,13 +82,6 @@ The [baseline guide](docs/visual-baseline/README.md) has the scene links, graphi
 - [x] Follow with thunderstorms, optional lightning flashes, snow and seasonal foliage palettes. Save weather overrides separately from permanent terrain and player colors.
 
 **Ready when** a clear afternoon can turn into rain and back without a lighting jump, indoor particles or persistent changes to painted objects.
-
-### 1.7 Photography
-
-- [x] Add a camera mode with hidden HUD, free orbit, framing guides, field of view, exposure and focus distance. Keep depth of field optional on supported devices.
-- [x] Let players pause the clock, preview weather and filters, save camera bookmarks and export a clean image. Restore the previous camera and atmosphere on exit unless explicitly applied.
-
-**Ready when** a player can reproduce the same shot at three times of day and return to play with the island unchanged.
 
 ## 2. World building
 

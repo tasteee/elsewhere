@@ -17,7 +17,6 @@ Start with the original [visual baseline](visual-baseline/README.md). The scene 
 
 - In **Furnish**, pick a light and cycle its schedule and fixture type. Custom color, dimmer and glow have separate controls. Turn on **Anchor** to drag the source in the screen plane. **Reset anchor** returns to the fixture's model position. **Preview night** leaves the island clock saved at its previous time. Undo and Duplicate include fixture settings.
 - In **Sky**, use the palette slider to compare original colors with the corrected palette. **Saved moods** includes Cozy night and Neon night and lets you copy a mood, edit its sky and light tints, and save it by name. The sliders can still blend or reset it. Weather and foliage season save separately. Lightning flashes and rain audio are optional. Reduce Motion lowers the moving scenery and particles.
-- In **Photo**, drag the world to orbit. Use the distance, field of view and exposure sliders to frame the shot. High also has depth-based focus distance. Save bookmarks to reproduce a shot, including preview time, weather and filter. **Take photo** downloads a PNG without controls or guides. Exit restores the previous view and clock unless you choose **Apply time and weather**.
 - Medium can opt into selective bloom in the Sky panel or with `?tier=medium&bloom=on`. Low and default Medium keep their direct render path. The graphics probe still isolates the real shadow maps and post effects. Fixture wall masks remain active across tiers.
 
 ## Rendering and edits
@@ -32,7 +31,7 @@ Occlusion geometry splitting and ray work run in a worker when available. Supers
 
 Use the existing [device matrix](visual-baseline/README.md) on Pixel 10 Chrome, the in-app browser and a desktop GPU. Compare cold and cached loads, inspect the same fixtures through all five original moods, and verify frame-time targets during the walk. Check real WebGPU shaft alignment and shadow stability, then compare Medium with selective bloom disabled and enabled.
 
-In Furnish, rotate, lift, scale, duplicate, undo and reload a light while its anchor is visible. In Photo, repeat a bookmark at three times of day, export it and confirm the island opens at the previous time. Preview clear, rain, thunderstorm and snow from inside and outside a house. The fixed light pool is the default. Use the street walk to determine whether visible light loss warrants a clustered renderer.
+In Furnish, rotate, lift, scale, duplicate, undo and reload a light while its anchor is visible. Preview clear, rain, thunderstorm and snow from inside and outside a house. The fixed light pool is the default. Use the street walk to determine whether visible light loss warrants a clustered renderer.
 
 ## Software checks
 

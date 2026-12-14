@@ -1,15 +1,33 @@
 import * as T from 'three/webgpu'
 import {buildItemIndex,clothingSlots,createAvatar,defaultUnderwear,getSource,getWornSlots,loadCatalog,optionalSlots,underwearPatterns} from './wardrobe.js'
 import {createDefaultProfile,maxLookNameLength,maxSavedLooks,readProfile,writeProfile} from './profile.js'
+import {drawIcon} from '../icons.js'
+import '../zest/elements/z-button.js'
+import '../zest/elements/z-tabs.js'
+import '../zest/elements/z-slider.js'
+import '../zest/elements/z-color-picker.js'
+import '../zest/elements/z-color-swatch.js'
+import '../zest/elements/z-input.js'
+import '../zest/elements/z-dialog.js'
+import '../zest/elements/z-alert-dialog.js'
+import {createFittingCamera} from './fitting-camera.js'
+import {createFittingEffects} from './fitting-effects.js'
 import {eyeShapes,eyeTilt,shapeControls} from './shapes.js'
 
 const tabs = [
   {id:'looks',label:'Looks'},
-  {id:'eyes',label:'Eyes'},
-  {id:'colors',label:'Colors'},
-  {id:'shape',label:'Shape'},
-  {id:'clothes',label:'Clothes'},
-  {id:'hair',label:'Hair'}
+  {id:'face',label:'Face'},
+  {id:'hair',label:'Hair'},
+  {id:'body',label:'Body'},
+  {id:'clothes',label:'Clothes'}
+]
+
+const lookSections = [{id:'presets',label:'Presets'},{id:'saved',label:'Saved'}]
+const faceSections = [{id:'eyes',label:'Eyes'},{id:'features',label:'Features'},{id:'skin',label:'Skin'}]
+const hairSections = [{id:'style',label:'Style'},{id:'fringe',label:'Fringe'},{id:'color',label:'Color'}]
+
+const hairThumbnails = [
+  'Hair_Bun','Hair_Bob','Hair_Waves','Hair_Straight','Hair_Ponytail','Hair_Low_Bun','Hair_Sweep','Hair_Bangs'
 ]
 
 const clothingCategories = [
@@ -20,7 +38,8 @@ const clothingCategories = [
   {id:'bottom',label:'Bottoms'},
   {id:'feet',label:'Shoes'},
   {id:'hands',label:'Gloves'},
-  {id:'accessory',label:'Extras'}
+  {id:'accessory',label:'Extras'},
+  {id:'underwear',label:'Underwear'}
 ]
 
 const headAccessories = new Set(['Accessory_Star_Cap','Accessory_Pearl_Band'])
@@ -36,18 +55,33 @@ const underwearParts = [
   {key:'accent',label:'Trim'}
 ]
 
-const colorGroups = [
-  {key:'skin',label:'Skin',palette:skinTones},
-  {key:'hair',label:'Hair',palette:hairColors}
-]
+const dyeColors = ['#151420','#faf7f3','#9496a3','#3a3444','#763147','#ec75aa','#b2a1e1','#4d6387','#83b5a3','#d7ae65']
+const faceKeys = new Set(['FaceWidth','Chin'])
+const drawerLevels = ['peek','normal','expanded']
 
-const slotTitles = {dress:'Dress',hosiery:'Hosiery',hat:'Hat',top:'Top',bottom:'Bottom',feet:'Shoes',hands:'Gloves',accessory:'Extra'}
+const getChannelLabel = role => role.replaceAll('_',' ').replace(/([a-z0-9])([A-Z])/g,'$1 $2')
 
 const createElement = (tag,className,text) => {
   const element = document.createElement(tag)
   if (className) element.className = className
   if (text) element.textContent = text
   return element
+}
+
+const createButton = (className,label,kind = 'ghost') => {
+  const button = createElement('z-button',className,label)
+  button.setAttribute('kind',kind)
+  button.setAttribute('size','sm')
+  return button
+}
+
+const createIconButton = (icon,label,className = '') => {
+  const button = createButton(className)
+  button.setAttribute('is-icon','')
+  button.setAttribute('aria-label',label)
+  button.title = label
+  drawIcon(button,icon)
+  return button
 }
 
 const buildInterface = () => {
@@ -58,34 +92,47 @@ const buildInterface = () => {
   root.setAttribute('aria-modal','true')
 
   const stage = createElement('div','fitting-stage')
+  const top = createElement('div','fitting-top')
+  const back = createIconButton('Back','Back to the island','fitting-back-button')
+  const history = createElement('div','pills fitting-history')
+  const undo = createIconButton('Undo','Undo')
+  const redo = createIconButton('Redo','Redo')
+  const apply = createButton('fitting-apply','Done','solid')
+  history.append(undo,redo)
+  top.append(back,history,apply)
 
-  const back = createElement('button','fitting-back-button')
-  back.setAttribute('aria-label','Back to the island')
-  back.innerHTML = '<svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg>'
-
-  const title = createElement('div','fitting-title')
-  const heading = createElement('strong','','Wardrobe')
-  const status = createElement('small','fitting-status')
-  status.setAttribute('role','status')
-  title.append(heading,status)
+  const tools = createElement('div','fitting-stage-tools')
+  const lighting = createIconButton('Studio light','Lighting: Studio Soft')
+  const pose = createIconButton('Studio pose','Preview expression')
+  const hat = createIconButton('Studio hat','Hide headwear')
+  hat.hidden = true
+  tools.append(lighting,pose,hat)
 
   const tray = createElement('div','fitting-tray')
-  const tabRow = createElement('div','fitting-tabs')
-  tabRow.setAttribute('role','tablist')
+  tray.dataset.level = 'normal'
+  const grab = createButton('fitting-grab')
+  grab.setAttribute('aria-label','Resize wardrobe drawer')
+  grab.append(createElement('span','fitting-grab-mark'))
+  const tabRow = createElement('z-tabs','fitting-tabs')
+  tabRow.setAttribute('kind','pill')
+  tabRow.setAttribute('aria-label','Wardrobe categories')
   const panel = createElement('div','fitting-panel')
-  const actions = createElement('div','fitting-actions')
-  const view = createElement('button','fitting-reset-button','Face')
-  const front = createElement('button','fitting-reset-button','Face forward')
-  const undo = createElement('button','fitting-reset-button','Undo')
-  const apply = createElement('button','fitting-reset-button fitting-apply','Apply')
-  const session = createElement('button','fitting-reset-button','Wear for this session')
+  const status = createElement('div','fitting-status')
+  status.setAttribute('role','status')
+  status.hidden = true
+  const session = createButton('','Wear for this session','soft')
   session.hidden = true
-  actions.append(view,front,undo,apply,session)
-  tray.append(tabRow,panel,actions)
+  tray.append(grab,tabRow,panel,status,session)
 
-  root.append(stage,back,title,tray)
+  const discard = createElement('z-alert-dialog')
+  discard.heading = 'Discard unsaved changes?'
+  discard.confirmLabel = 'Discard'
+  discard.cancelLabel = 'Keep editing'
+  discard.setAttribute('size','sm')
+  discard.setAttribute('tone','danger')
+  root.append(stage,top,tools,tray,discard)
   document.body.append(root)
-  return {root,stage,back,status,tray,tabRow,panel,view,front,undo,apply,session}
+  return {root,stage,top,back,status,tray,grab,tabRow,panel,undo,redo,apply,session,lighting,pose,hat,discard}
 }
 
 // Wardrobe sheets use five columns in catalog order.
@@ -93,19 +140,21 @@ const lookbookColumns = 5
 const maxUndoSteps = 24
 
 const createPickCard = (label,presetIndex,cropName) => {
-  const card = createElement('button','fitting-look-card')
+  const card = createButton('fitting-look-card',null,'plain')
   card.dataset.column = String(presetIndex % lookbookColumns)
   card.dataset.row = String(Math.floor(presetIndex/lookbookColumns))
   card.dataset.crop = cropName
   const picture = createElement('span','fitting-look-picture')
+  picture.setAttribute('aria-hidden','true')
   const name = createElement('span','fitting-look-name',label)
   card.append(picture,name)
   return card
 }
 
 const createEmptyCard = label => {
-  const card = createElement('button','fitting-look-card isEmpty')
+  const card = createButton('fitting-look-card isEmpty',null,'plain')
   const picture = createElement('span','fitting-look-picture')
+  picture.setAttribute('aria-hidden','true')
   const name = createElement('span','fitting-look-name',label)
   card.append(picture,name)
   return card
@@ -139,31 +188,60 @@ export const createFittingRoom = game => {
   let activeTab = 'looks'
   let clothesCategory = 'dress'
   let isOpen = false
-  let spin = .35
-  let dragPointer = null
-  let lastDragX = 0
   let requestCount = 0
   let isLoading = false
-  let isFaceView = false
   let isDirty = false
   let lastEdit = null
   let savedAppearance = null
   let sessionProfile = null
   let previousFocus = null
   const history = []
+  const future = []
+  let looksSection = 'presets'
+  let faceSection = 'eyes'
+  let hairSection = 'style'
+  let dyeChannel = null
+  let includesPresetAppearance = false
+  let isHeadwearHidden = true
+  let nameDialog = null
+  let grabPoint = null
 
-  const showStatus = text => { ui.status.textContent = text }
+  const getFrame = () => {
+    if (activeTab === 'face') return 'face'
+    if (activeTab === 'hair') return 'hair'
+    if (activeTab !== 'clothes') return 'body'
+    if (clothesCategory === 'hat' || clothesCategory === 'accessory') return 'accessory'
+    if (clothesCategory === 'hosiery') return 'bottom'
+    if (clothesCategory === 'underwear') return 'bottom'
+    return clothesCategory
+  }
+
+  const preview = createFittingCamera({
+    stage:ui.stage,top:ui.top,tray:ui.tray,camera,turntable,getFrame
+  })
+
+  const effects = createFittingEffects({
+    scene,floor:floorMaterial,fill:hemisphere,key,rim
+  })
+
+  const resize = () => preview.resize()
+
+  const showStatus = text => {
+    ui.status.textContent = text
+    ui.status.hidden = !text
+  }
 
   const getPresetIndex = presetId => catalog.presets.findIndex(preset => preset.id === presetId)
 
   const refreshActions = () => {
     ui.tabRow.inert = isLoading
     ui.panel.inert = isLoading
-    ui.apply.disabled = isLoading || !isDirty
-    ui.undo.disabled = isLoading || history.length === 0
-    ui.view.disabled = isLoading
-    ui.front.disabled = isLoading
-    ui.session.disabled = isLoading || !isDirty
+    ui.apply.isDisabled = isLoading
+    ui.apply.textContent = isDirty ? 'Apply' : 'Done'
+    ui.undo.isDisabled = isLoading || history.length === 0
+    ui.redo.isDisabled = isLoading || future.length === 0
+    ui.session.isDisabled = isLoading || !isDirty
+    ui.pose.isDisabled = isLoading
   }
 
   const setLoading = value => {
@@ -173,8 +251,7 @@ export const createFittingRoom = game => {
 
   const updateDirtyStatus = () => {
     isDirty = JSON.stringify(profile) !== savedAppearance
-    const status = isDirty ? 'Unsaved changes' : 'Ready'
-    showStatus(status)
+    showStatus('')
     refreshActions()
   }
 
@@ -183,6 +260,7 @@ export const createFittingRoom = game => {
     const hasChanged = JSON.stringify(snapshot) !== JSON.stringify(lastEdit)
     if (!hasChanged) return
     history.push(lastEdit)
+    future.length = 0
     const isHistoryFull = history.length > maxUndoSteps
     if (isHistoryFull) history.shift()
     lastEdit = snapshot
@@ -190,7 +268,11 @@ export const createFittingRoom = game => {
   }
 
   const applyProfile = () => {
-    if (isLoading || !isDirty) return
+    if (isLoading) return
+    if (!isDirty) {
+      close()
+      return
+    }
     const wasSaved = game.canSave && writeProfile(profile)
     if (!wasSaved) {
       ui.session.hidden = false
@@ -225,6 +307,7 @@ export const createFittingRoom = game => {
     const cards = ui.panel.querySelectorAll('.fitting-look-card')
     for (const card of cards) {
       const slot = card.dataset.slot
+      if (!slot) continue
       const itemId = card.dataset.item
       const isLook = slot === 'look'
       const preset = isLook ? catalog.presets.find(item => item.id === itemId) : null
@@ -233,34 +316,6 @@ export const createFittingRoom = game => {
       card.classList.toggle('isSelected',isSelected)
       card.setAttribute('aria-pressed',String(isSelected))
     }
-    const usePreset = ui.panel.querySelector('.fitting-preset-appearance')
-    if (!usePreset) return
-    const hasPreset = catalog.presets.some(isLookSelected)
-    usePreset.disabled = !hasPreset
-  }
-
-  const resize = () => {
-    const width = innerWidth
-    const height = innerHeight
-    const isNarrow = width < 700
-    const trayHeight = ui.tray.offsetHeight
-    const lift = trayHeight/2
-    camera.aspect = width/height
-    const spread = isNarrow ? 1.12 : 1
-    const distance = (.95/Math.tan(T.MathUtils.degToRad(camera.fov/2)))*spread
-    const portraitBoost = Math.max(1,1/camera.aspect)
-    const reach = distance*Math.min(portraitBoost,2.1)
-    const subjectHeight = isFaceView ? 1.42 : .86
-    const cameraHeight = isFaceView ? 1.43 : .98
-    const availableHeight = Math.max(.42,1-trayHeight/height)
-    const faceDistance = Math.max(1.15,.98/availableHeight,.88/camera.aspect)
-    const bodyDistance = Math.max(reach,3.8/availableHeight)
-    const cameraDistance = isFaceView ? faceDistance : bodyDistance
-    camera.position.set(0,cameraHeight,cameraDistance)
-    camera.lookAt(0,subjectHeight,0)
-    camera.clearViewOffset()
-    camera.setViewOffset(width,height,0,Math.round(lift),width,height)
-    camera.updateProjectionMatrix()
   }
 
   const buildGroupTitle = text => createElement('div','fitting-group-title',text)
@@ -281,7 +336,7 @@ export const createFittingRoom = game => {
     const row = createElement('div','fitting-looks')
     const canBeEmpty = optionalSlots.includes(slot)
     if (canBeEmpty) {
-      const none = createEmptyCard('None')
+      const none = createEmptyCard('∅ None')
       none.dataset.slot = slot
       none.dataset.item = ''
       none.onclick = () => chooseItem(slot,null)
@@ -290,6 +345,8 @@ export const createFittingRoom = game => {
     for (const item of itemIndex[slot]) {
       const presetIndex = getPresetIndex(item.presetId)
       const card = createPickCard(item.label,presetIndex,cropName)
+      const hairIndex = hairThumbnails.indexOf(item.id)
+      if (hairIndex >= 0) card.style.setProperty('--hair-tile',String(hairIndex))
       card.dataset.slot = slot
       card.dataset.item = item.id
       card.onclick = () => chooseItem(slot,item.id)
@@ -298,49 +355,106 @@ export const createFittingRoom = game => {
     return row
   }
 
-  const buildSwatch = (hex,isCurrent,onPick) => {
-    const swatch = createElement('button','fitting-swatch')
-    swatch.dataset.color = hex
-    swatch.style.setProperty('--swatch',hex)
-    swatch.setAttribute('aria-label',hex)
-    swatch.classList.toggle('isSelected',isCurrent)
-    swatch.onclick = onPick
-    return swatch
+  const buildColorInput = (hex,onPreview,onFinish) => {
+    const picker = createElement('z-color-picker','fitting-custom-color')
+    picker.value = hex
+    picker.formats = ['hex']
+    picker.setAttribute('format','hex')
+    picker.setAttribute('placement','top')
+    picker.setAttribute('aria-label','Custom color')
+    const trigger = createButton('','Custom','soft')
+    trigger.slot = 'trigger'
+    picker.append(trigger)
+    picker.addEventListener('input',event => onPreview(event.detail.value))
+    picker.addEventListener('change',event => onFinish(event.detail.value))
+    return picker
   }
 
-  const buildColorInput = (hex,label,onInput,onChange) => {
-    const field = createElement('label','fitting-color-field')
-    const input = createElement('input','fitting-color-input')
-    input.type = 'color'
-    input.value = hex
-    input.oninput = () => onInput(input.value)
-    input.onchange = () => onChange(input.value)
-    const name = createElement('span','fitting-color-name',label)
-    field.append(input,name)
-    return field
-  }
-
-  const applyAppearance = (key,hex) => {
-    profile.active.colors[key] = hex
-    avatar.setColors(profile.active.colors)
-  }
-
-  const buildPaletteRow = group => {
-    const row = createElement('div','fitting-palette')
-    const current = profile.active.colors[group.key]
-    const pickColor = hex => {
-      applyAppearance(group.key,hex)
-      recordEdit()
-      renderPanel()
+  const paintPalette = (row,hex) => {
+    for (const swatch of row.querySelectorAll('[data-color]')) {
+      const isSelected = swatch.dataset.color === hex
+      swatch.setAttribute('aria-pressed',String(isSelected))
     }
-    for (const hex of group.palette) {
-      const isCurrent = hex === current
-      const swatch = buildSwatch(hex,isCurrent,() => pickColor(hex))
+    const picker = row.querySelector('z-color-picker')
+    if (picker.value !== hex) picker.value = hex
+  }
+
+  const getSwatchAt = event => {
+    const target = document.elementFromPoint(event.clientX,event.clientY)
+    return target?.closest('[data-color]')
+  }
+
+  const bindScrub = (row,previewColor,finishColor) => {
+    let pointer = null
+    let latest = null
+    let didScrub = false
+    const previewAt = event => {
+      const swatch = getSwatchAt(event)
+      const isSwatch = swatch && row.contains(swatch)
+      if (!isSwatch) return
+      const hex = swatch.dataset.color
+      if (hex === latest) return
+      latest = hex
+      previewColor(hex)
+    }
+    row.onpointerdown = event => {
+      const isSwatch = event.target.closest('[data-color]')
+      if (!isSwatch || pointer !== null) return
+      pointer = event.pointerId
+      didScrub = true
+      row.setPointerCapture(pointer)
+      previewAt(event)
+    }
+    row.onpointermove = event => {
+      if (pointer === event.pointerId) previewAt(event)
+    }
+    const finish = event => {
+      if (pointer !== event.pointerId) return
+      pointer = null
+      if (latest) finishColor(latest)
+      latest = null
+    }
+    row.onpointerup = finish
+    row.onpointercancel = finish
+    row.onlostpointercapture = finish
+    row.onclick = event => {
+      const swatch = event.target.closest('[data-color]')
+      if (swatch && (!didScrub || event.detail === 0)) finishColor(swatch.dataset.color)
+      didScrub = false
+    }
+  }
+
+  const buildPalette = (colors,current,onPreview,onCommit) => {
+    const row = createElement('div','fitting-palette fitting-swatches')
+    const previewColor = hex => {
+      onPreview(hex)
+      paintPalette(row,hex)
+    }
+    const finishColor = hex => {
+      previewColor(hex)
+      onCommit()
+    }
+    for (const hex of colors) {
+      const swatch = createButton('fitting-swatch',null,'solid')
+      swatch.setAttribute('is-icon','')
+      swatch.dataset.color = hex
+      swatch.style.setProperty('--swatch',hex)
+      swatch.setAttribute('aria-label',hex)
       row.append(swatch)
     }
-    const custom = buildColorInput(current,'Custom',hex => applyAppearance(group.key,hex),pickColor)
-    row.append(custom)
+    row.append(buildColorInput(current,previewColor,finishColor))
+    paintPalette(row,current)
+    bindScrub(row,previewColor,finishColor)
     return row
+  }
+
+  const buildAppearancePalette = (key,colors) => {
+    const current = profile.active.colors[key]
+    const previewColor = hex => {
+      profile.active.colors[key] = hex
+      avatar.setColors(profile.active.colors,key)
+    }
+    return buildPalette(colors,current,previewColor,recordEdit)
   }
 
   const setDye = (slot,itemId,role,hex) => {
@@ -348,39 +462,61 @@ export const createFittingRoom = game => {
     dyes[slot] = dyes[slot] ?? {}
     dyes[slot][itemId] = dyes[slot][itemId] ?? {}
     dyes[slot][itemId][role] = hex
-    avatar.setDyes(dyes)
+    avatar.setDyes(dyes,slot)
   }
 
   const resetDye = (slot,itemId) => {
     const dyes = profile.active.dyes
     if (dyes[slot]) delete dyes[slot][itemId]
-    avatar.setDyes(dyes)
+    avatar.setDyes(dyes,slot)
     recordEdit()
     renderPanel()
   }
 
-  const buildDyeBlock = slot => {
-    const itemId = profile.active.slots[slot]
-    if (!itemId) return null
-    const roles = avatar.getRoles(slot)
-    if (roles.length === 0) return null
-    const block = createElement('div','fitting-dye-block')
-    const itemLabel = itemIndex[slot].find(item => item.id === itemId)?.label ?? ''
-    const heading = buildGroupTitle(`${slotTitles[slot]} · ${itemLabel}`)
-    const fields = createElement('div','fitting-palette')
+  const selectDye = (slot,role) => {
+    dyeChannel = dyeChannel === role ? null : role
+    if (dyeChannel) effects.flashDye(avatar,slot,role)
+    renderPanel()
+    const picked = [...ui.panel.querySelectorAll('[data-dye]')].find(button => button.dataset.dye === role)
+    picked?.focus()
+  }
+
+  const buildDyeStrip = (slot,itemId,roles) => {
+    const strip = createElement('div','fitting-strip fitting-dyes')
     for (const role of roles) {
-      const previewDye = hex => setDye(slot,itemId,role.role,hex)
-      const saveDye = hex => {
-        setDye(slot,itemId,role.role,hex)
-        recordEdit()
-      }
-      fields.append(buildColorInput(role.color,role.role,previewDye,saveDye))
+      const button = createButton('fitting-dye-chip')
+      const marker = createElement('z-color-swatch','fitting-dye-dot')
+      marker.value = role.color
+      marker.setAttribute('size','sm')
+      marker.setAttribute('is-round','')
+      marker.setAttribute('is-value-hidden','')
+      marker.setAttribute('aria-hidden','true')
+      button.append(marker,document.createTextNode(getChannelLabel(role.role)))
+      button.dataset.dye = role.role
+      button.setAttribute('aria-pressed',String(dyeChannel === role.role))
+      button.onclick = () => selectDye(slot,role.role)
+      strip.append(button)
     }
-    const reset = createElement('button','fitting-reset-button','Reset')
+    const reset = createIconButton('Undo','Reset garment dyes')
     reset.onclick = () => resetDye(slot,itemId)
-    fields.append(reset)
-    block.append(heading,fields)
-    return block
+    strip.append(reset)
+    return strip
+  }
+
+  const buildDyeEditor = (category,itemId,role) => {
+    const wrap = createElement('div','fitting-colors')
+    const back = createButton('fitting-dye-back',`← Back to ${category.label}`)
+    back.onclick = () => selectDye(category.id,role.role)
+    const previewColor = hex => {
+      setDye(category.id,itemId,role.role,hex)
+      const chip = ui.panel.querySelector('[data-dye][aria-pressed="true"]')
+      const dot = chip?.querySelector('.fitting-dye-dot')
+      if (dot) dot.value = hex
+    }
+    const colors = [...new Set([role.original,...dyeColors])]
+    const palette = buildPalette(colors,role.color,previewColor,recordEdit)
+    wrap.append(back,palette)
+    return wrap
   }
 
   const getUnderwear = () => {
@@ -405,7 +541,7 @@ export const createFittingRoom = game => {
     const row = createElement('div','fitting-palette')
     const current = getUnderwear().pattern
     for (const pattern of underwearPatterns) {
-      const chip = createElement('button','fitting-pattern',patternLabels[pattern])
+      const chip = createButton('fitting-pattern',patternLabels[pattern])
       const isCurrent = pattern === current
       chip.classList.toggle('isSelected',isCurrent)
       chip.setAttribute('aria-pressed',String(isCurrent))
@@ -415,45 +551,47 @@ export const createFittingRoom = game => {
     return row
   }
 
-  const buildUnderwearColorRow = part => {
-    const row = createElement('div','fitting-palette')
-    const current = getUnderwear()[part.key]
-    const pickColor = hex => saveUnderwear({[part.key]:hex})
-    const previewColor = hex => applyUnderwear({[part.key]:hex})
-    for (const hex of underwearColors) {
-      const isCurrent = hex === current
-      row.append(buildSwatch(hex,isCurrent,() => pickColor(hex)))
-    }
-    row.append(buildColorInput(current,part.label,previewColor,pickColor))
-    return row
-  }
-
   const buildUnderwearBlock = () => {
-    const block = createElement('div','fitting-dye-block')
-    block.append(buildGroupTitle('Underwear'),buildPatternRow())
+    const block = createElement('div','fitting-colors')
+    block.append(buildPatternRow())
     for (const part of underwearParts) {
-      block.append(buildGroupTitle(`Underwear · ${part.label}`),buildUnderwearColorRow(part))
+      const current = getUnderwear()[part.key]
+      const previewColor = hex => applyUnderwear({[part.key]:hex})
+      const palette = buildPalette(underwearColors,current,previewColor,recordEdit)
+      block.append(buildGroupTitle(part.label),palette)
     }
     return block
   }
 
-  const buildColorsPanel = () => {
-    const wrap = createElement('div','fitting-colors')
-    for (const group of colorGroups) {
-      wrap.append(buildGroupTitle(group.label),buildPaletteRow(group))
+  const buildChoiceRow = (entries,selected,onSelect) => {
+    const row = createElement('div','fitting-strip fitting-segments')
+    for (const choice of entries) {
+      const button = createButton('fitting-chip',choice.label)
+      button.dataset.choice = choice.id
+      button.setAttribute('aria-pressed',String(choice.id === selected))
+      button.onclick = () => {
+        onSelect(choice.id)
+        const active = ui.panel.querySelector('.fitting-segments [aria-pressed="true"]')
+        active?.focus({preventScroll:true})
+      }
+      row.append(button)
     }
-    wrap.append(buildUnderwearBlock())
-    for (const slot of clothingSlots) {
-      const block = buildDyeBlock(slot)
-      if (block) wrap.append(block)
-    }
-    return wrap
+    return row
   }
 
   const buildHairPanel = () => {
     const wrap = createElement('div','fitting-colors')
-    wrap.append(buildGroupTitle('Fringe'),buildItemRow('fringe','hair'))
-    wrap.append(buildGroupTitle('Style'),buildItemRow('hair','hair'))
+    const choices = buildChoiceRow(hairSections,hairSection,section => {
+      hairSection = section
+      renderPanel()
+    })
+    wrap.append(choices)
+    if (hairSection === 'color') {
+      wrap.append(buildAppearancePalette('hair',hairColors))
+      return wrap
+    }
+    const slot = hairSection === 'style' ? 'hair' : 'fringe'
+    wrap.append(buildItemRow(slot,'hair'))
     return wrap
   }
 
@@ -465,25 +603,62 @@ export const createFittingRoom = game => {
   const chooseEyeShape = preset => {
     setShape('Almond',preset.Almond)
     setShape('Upturn',preset.Upturn)
+    avatar.blinkNow()
     recordEdit()
-    renderPanel()
+    refreshEyeSelection()
+    const slider = ui.panel.querySelector('z-slider')
+    if (slider) slider.value = preset.Upturn
   }
 
   const buildRange = control => {
-    const field = createElement('label','fitting-range')
-    const name = createElement('span','',control.label)
-    const input = createElement('input')
-    input.type = 'range'
-    input.min = String(control.min ?? 0)
-    input.max = String(control.max)
-    input.step = '.01'
-    input.value = String(profile.active.shapes[control.key] ?? 0)
-    input.oninput = () => setShape(control.key,input.valueAsNumber)
-    input.onchange = () => {
+    const field = createElement('div','fitting-range')
+    const name = createElement('span','fitting-range-name',control.label)
+    const track = createElement('span','fitting-range-track')
+    const tick = createElement('span','fitting-range-tick')
+    const value = createElement('output','fitting-range-value')
+    value.hidden = true
+    const input = createElement('z-slider')
+    input.setAttribute('aria-label',control.label)
+    input.min = control.min ?? 0
+    input.max = control.max
+    input.step = .01
+    input.value = profile.active.shapes[control.key] ?? 0
+    let lastTap = 0
+    let downAt = 0
+    let startX = 0
+    const commit = () => {
       recordEdit()
       if (control.key === 'Upturn') refreshEyeSelection()
     }
-    field.append(name,input)
+    const updateValue = amount => {
+      setShape(control.key,amount)
+      value.textContent = amount.toFixed(2)
+    }
+    input.addEventListener('input',event => updateValue(event.detail.value))
+    input.addEventListener('change',commit)
+    input.onpointerdown = event => {
+      const isDouble = lastTap > 0 && event.timeStamp-lastTap < 320
+      lastTap = 0
+      if (isDouble) {
+        event.preventDefault()
+        input.value = 0
+        updateValue(0)
+        commit()
+        return
+      }
+      downAt = event.timeStamp
+      startX = event.clientX
+      value.textContent = input.value.toFixed(2)
+      value.hidden = false
+    }
+    input.onpointerup = event => {
+      value.hidden = true
+      const wasTap = event.timeStamp-downAt < 260 && Math.abs(event.clientX-startX) < 8
+      if (wasTap) lastTap = event.timeStamp
+    }
+    input.onpointercancel = () => { value.hidden = true }
+    track.append(tick,input)
+    field.append(name,track,value)
     return field
   }
 
@@ -500,33 +675,43 @@ export const createFittingRoom = game => {
 
   const buildEyesPanel = () => {
     const wrap = createElement('div','fitting-colors')
-    const choices = createElement('div','fitting-palette')
+    const choices = createElement('div','fitting-strip')
     for (const preset of eyeShapes) {
-      const button = createElement('button','fitting-reset-button',preset.label)
+      const button = createButton('fitting-chip',preset.label)
       button.dataset.eyeShape = preset.label
       button.onclick = () => chooseEyeShape(preset)
       choices.append(button)
     }
-    const blink = createElement('button','fitting-reset-button','Preview blink')
-    blink.onclick = avatar.blinkNow
-    choices.append(blink)
-    const tint = {key:'iris',label:'Eye color',palette:eyeColors}
-    wrap.append(buildGroupTitle('Eye shape'),choices,buildRange(eyeTilt))
-    wrap.append(buildGroupTitle(tint.label),buildPaletteRow(tint))
+    const iris = buildAppearancePalette('iris',eyeColors)
+    wrap.append(buildGroupTitle('Eye shape'),choices,buildRange(eyeTilt),buildGroupTitle('Eye color'),iris)
     return wrap
   }
 
-  const buildShapePanel = () => {
+  const buildShapePanel = isFace => {
     const wrap = createElement('div','fitting-colors')
-    const reset = createElement('button','fitting-reset-button','Reset proportions')
+    const controls = shapeControls.filter(control => faceKeys.has(control.key) === isFace)
+    const reset = createButton('fitting-reset-link','Reset all','plain')
     reset.onclick = () => {
-      for (const control of shapeControls) delete profile.active.shapes[control.key]
+      for (const control of controls) delete profile.active.shapes[control.key]
       avatar.setShapes(profile.active.shapes)
       recordEdit()
       renderPanel()
     }
-    for (const control of shapeControls) wrap.append(buildRange(control))
+    for (const control of controls) wrap.append(buildRange(control))
     wrap.append(reset)
+    return wrap
+  }
+
+  const buildFacePanel = () => {
+    const wrap = createElement('div','fitting-colors')
+    const choices = buildChoiceRow(faceSections,faceSection,section => {
+      faceSection = section
+      renderPanel()
+    })
+    wrap.append(choices)
+    if (faceSection === 'eyes') wrap.append(buildEyesPanel())
+    if (faceSection === 'features') wrap.append(buildShapePanel(true))
+    if (faceSection === 'skin') wrap.append(buildAppearancePalette('skin',skinTones))
     return wrap
   }
 
@@ -546,82 +731,138 @@ export const createFittingRoom = game => {
     renderPanel()
   }
 
-  const buildSavedLooks = () => {
-    const wrap = createElement('div','fitting-colors')
-    const form = createElement('form','fitting-palette')
-    const name = createElement('input','fitting-look-input')
+  const closeNameDialog = () => {
+    if (nameDialog) nameDialog.isOpen = false
+  }
+
+  const openNameDialog = () => {
+    if (nameDialog) return
+    const dialog = createElement('z-dialog','fitting-name-dialog')
+    dialog.heading = 'Save current look'
+    dialog.setAttribute('size','sm')
+    const form = createElement('form')
+    const name = createElement('z-input','fitting-look-input')
     name.setAttribute('aria-label','Look name')
-    name.placeholder = 'Name this look'
-    name.maxLength = maxLookNameLength
-    name.required = true
-    const save = createElement('button','fitting-reset-button','Save look')
-    save.type = 'submit'
-    const isFull = profile.looks.length >= maxSavedLooks
-    name.disabled = isFull
-    save.disabled = isFull
+    name.setAttribute('is-required','')
+    name.placeholder = 'Look name'
+    name.maxlength = maxLookNameLength
+    const actions = createElement('div','fitting-dialog-actions')
+    const cancel = createButton('','Cancel')
+    const save = createButton('','Save','solid')
+    save.setAttribute('type','submit')
+    cancel.onclick = closeNameDialog
+    name.onkeydown = event => {
+      const isEnter = event.key === 'Enter'
+      if (!isEnter) return
+      event.preventDefault()
+      form.requestSubmit()
+    }
     form.onsubmit = event => {
       event.preventDefault()
-      const label = name.value.trim()
+      const label = (name.value ?? '').trim()
+      if (!label) return
+      closeNameDialog()
       saveNamedLook(label)
     }
-    form.append(name,save)
-    wrap.append(buildGroupTitle('Saved looks'),form)
+    dialog.addEventListener('close',() => {
+      dialog.remove()
+      nameDialog = null
+    })
+    actions.append(cancel,save)
+    form.append(name,actions)
+    dialog.append(form)
+    ui.root.append(dialog)
+    nameDialog = dialog
+    dialog.isOpen = true
+  }
+
+  const buildSavedLooks = () => {
+    const row = createElement('div','fitting-looks')
+    const add = createEmptyCard('+ Save Current')
+    add.isDisabled = profile.looks.length >= maxSavedLooks
+    add.onclick = openNameDialog
+    row.append(add)
     for (const look of profile.looks) {
-      const row = createElement('div','fitting-palette')
-      const load = createElement('button','fitting-reset-button',look.name)
+      const group = createElement('div','fitting-saved-card')
+      const load = createEmptyCard(look.name)
       load.onclick = () => requestLook(draft => {
         draft.active = structuredClone(look.appearance)
       })
-      const remove = createElement('button','fitting-reset-button','Remove')
-      remove.setAttribute('aria-label',`Remove ${look.name}`)
+      const remove = createIconButton('Clear',`Remove ${look.name}`)
       remove.onclick = () => removeNamedLook(look.id)
-      row.append(load,remove)
-      wrap.append(row)
+      group.append(load,remove)
+      row.append(group)
     }
-    return wrap
+    return row
   }
 
   const buildLooksPanel = () => {
     const wrap = createElement('div','fitting-colors')
-    const theme = createElement('div','fitting-palette')
-    const usePreset = createElement('button','fitting-reset-button fitting-preset-appearance','Use preset hair and colors')
-    usePreset.onclick = applyPresetAppearance
-    theme.append(usePreset)
-    wrap.append(buildLookRow(),theme,buildSavedLooks())
+    const choices = buildChoiceRow(lookSections,looksSection,section => {
+      looksSection = section
+      renderPanel()
+    })
+    if (looksSection === 'saved') {
+      wrap.append(choices,buildSavedLooks())
+      return wrap
+    }
+    const include = createButton('fitting-chip','Include hair & colors')
+    include.setAttribute('aria-pressed',String(includesPresetAppearance))
+    include.onclick = () => {
+      includesPresetAppearance = !includesPresetAppearance
+      include.setAttribute('aria-pressed',String(includesPresetAppearance))
+    }
+    choices.append(include)
+    wrap.append(choices,buildLookRow())
+    return wrap
+  }
+
+  const buildSlotPanel = category => {
+    const wrap = createElement('div','fitting-colors')
+    const slot = category.id
+    const worn = getWornSlots(profile.active.slots)
+    const itemId = worn[slot]
+    const roles = itemId ? avatar.getRoles(slot) : []
+    if (roles.length > 0) wrap.append(buildDyeStrip(slot,itemId,roles))
+    const dye = roles.find(role => role.role === dyeChannel)
+    const content = dye ? buildDyeEditor(category,itemId,dye) : buildItemRow(slot,slot)
+    wrap.append(content)
     return wrap
   }
 
   const buildClothesPanel = () => {
     const wrap = createElement('div','fitting-colors')
-    const choices = createElement('div','fitting-palette')
-    for (const category of clothingCategories) {
-      const button = createElement('button','fitting-reset-button',category.label)
-      const isSelected = clothesCategory === category.id
-      button.setAttribute('aria-pressed',String(isSelected))
-      button.onclick = () => {
-        clothesCategory = category.id
-        renderPanel()
-        const selected = ui.panel.querySelector('[aria-pressed="true"]')
-        selected?.focus()
-      }
-      choices.append(button)
+    const choices = buildChoiceRow(clothingCategories,clothesCategory,slot => {
+      clothesCategory = slot
+      dyeChannel = null
+      renderPanel()
+      preview.selectFrame(getFrame())
+    })
+    wrap.append(choices)
+    if (clothesCategory === 'underwear') {
+      wrap.append(buildUnderwearBlock())
+      return wrap
     }
-    wrap.append(choices,buildItemRow(clothesCategory,clothesCategory))
+    const category = clothingCategories.find(item => item.id === clothesCategory)
+    wrap.append(buildSlotPanel(category))
     return wrap
   }
 
   const buildPanel = () => {
     if (activeTab === 'looks') return buildLooksPanel()
     if (activeTab === 'hair') return buildHairPanel()
-    if (activeTab === 'eyes') return buildEyesPanel()
-    if (activeTab === 'colors') return buildColorsPanel()
-    if (activeTab === 'shape') return buildShapePanel()
+    if (activeTab === 'face') return buildFacePanel()
+    if (activeTab === 'body') return buildShapePanel(false)
     return buildClothesPanel()
   }
 
   const renderPanel = () => {
     const scroll = ui.panel.scrollTop
+    const stripPositions = [...ui.panel.querySelectorAll('.fitting-strip')].map(strip => strip.scrollLeft)
     ui.panel.replaceChildren(buildPanel())
+    ui.panel.querySelectorAll('.fitting-strip').forEach((strip,index) => {
+      strip.scrollLeft = stripPositions[index] ?? 0
+    })
     ui.panel.scrollTop = scroll
     refreshSelection()
     refreshEyeSelection()
@@ -650,27 +891,49 @@ export const createFittingRoom = game => {
     }
   }
 
-  const requestLook = async mutate => {
+  const refreshHeadwear = () => {
+    const isHair = activeTab === 'hair'
+    const hasHeadwear = avatar.setHeadwearHidden(isHair && isHeadwearHidden)
+    ui.hat.hidden = !isHair || !hasHeadwear
+    ui.hat.setAttribute('aria-pressed',String(isHeadwearHidden))
+    const title = isHeadwearHidden ? 'Show headwear' : 'Hide headwear'
+    ui.hat.title = title
+    ui.hat.setAttribute('aria-label',title)
+  }
+
+  const requestLook = async (mutate,slot = null) => {
     if (isLoading) return
     const next = structuredClone(profile)
     mutate(next)
+    const isSame = JSON.stringify(next) === JSON.stringify(profile)
+    if (isSame) return
+    effects.reset()
+    if (slot) effects.primeSound()
     const wasShown = await showDraft(next)
     if (!wasShown) return
     recordEdit()
-    const status = isDirty ? 'Unsaved changes' : 'Ready'
-    showStatus(status)
+    refreshHeadwear()
+    if (slot) {
+      effects.animateSlot(avatar,slot)
+      effects.react(avatar,slot)
+      effects.playCloth()
+    }
     if (activeTab === 'looks') refreshSelection()
     if (activeTab !== 'looks') renderPanel()
   }
 
-  const undoEdit = async () => {
-    const next = history.at(-1)
+  const restoreEdit = async (from,to) => {
+    const next = from.at(-1)
     if (isLoading || !next) return
+    const before = structuredClone(profile)
+    effects.reset()
     const wasShown = await showDraft(next)
     if (!wasShown) return
-    history.pop()
+    from.pop()
+    to.push(before)
     lastEdit = structuredClone(profile)
     updateDirtyStatus()
+    refreshHeadwear()
     renderPanel()
   }
 
@@ -686,7 +949,8 @@ export const createFittingRoom = game => {
     const shouldRemoveAccessory = slot === 'hat' && itemId && hasHeadAccessory
     if (shouldRemoveAccessory) slots.accessory = null
     slots[slot] = itemId
-  })
+    dyeChannel = null
+  },slot)
 
   const chooseLook = preset => requestLook(draft => {
     for (const slot of clothingSlots) {
@@ -695,61 +959,47 @@ export const createFittingRoom = game => {
       if (shouldKeep) continue
       draft.active.slots[slot] = preset.slots[slot] ?? null
     }
+    if (!includesPresetAppearance) return
+    draft.active.colors = {...preset.colors}
+    draft.active.slots.fringe = preset.slots.fringe
+    draft.active.slots.hair = preset.slots.hair
   })
-
-  const applyPresetAppearance = () => {
-    const preset = catalog.presets.find(isLookSelected)
-    if (!preset) return
-    requestLook(draft => {
-      draft.active.colors = {...preset.colors}
-      draft.active.slots.fringe = preset.slots.fringe
-      draft.active.slots.hair = preset.slots.hair
-    })
-  }
-
-  const setFaceView = value => {
-    isFaceView = value
-    ui.view.textContent = value ? 'Full body' : 'Face'
-    ui.view.setAttribute('aria-pressed',String(value))
-    if (value) spin = 0
-    resize()
-  }
 
   const selectTab = tabId => {
     activeTab = tabId
-    const shouldZoom = tabId === 'eyes'
-    setFaceView(shouldZoom)
-    for (const button of ui.tabRow.children) {
-      const isSelected = button.dataset.tab === tabId
-      button.classList.toggle('isSelected',isSelected)
-      button.setAttribute('aria-selected',String(isSelected))
-    }
+    dyeChannel = null
+    if (tabId === 'hair') isHeadwearHidden = true
+    ui.panel.scrollTop = 0
+    ui.tabRow.value = tabId
+    refreshHeadwear()
     renderPanel()
+    preview.selectFrame(getFrame())
   }
 
   const buildTabs = () => {
-    ui.tabRow.replaceChildren()
-    for (const tab of tabs) {
-      const button = createElement('button','fitting-tab',tab.label)
-      button.dataset.tab = tab.id
-      button.setAttribute('role','tab')
-      button.onclick = () => selectTab(tab.id)
-      ui.tabRow.append(button)
-    }
+    ui.tabRow.tabs = tabs.map(tab => ({value:tab.id,label:tab.label}))
   }
 
   const handleKey = event => {
-    if (!isOpen) return
+    const hasColorPicker = ui.panel.querySelector('z-color-picker[is-open]')
+    if (!isOpen || nameDialog || ui.discard.isOpen || hasColorPicker || event.defaultPrevented) return
     const isEscape = event.key === 'Escape'
     if (isEscape) {
       event.preventDefault()
       close()
       return
     }
+    const isUndo = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z'
+    if (isUndo && !event.target.matches('input,z-input,z-color-picker')) {
+      event.preventDefault()
+      if (event.shiftKey) restoreEdit(future,history)
+      if (!event.shiftKey) restoreEdit(history,future)
+      return
+    }
     const isTab = event.key === 'Tab'
     if (!isTab) return
-    const controls = ui.root.querySelectorAll('button:not(:disabled),input:not(:disabled)')
-    const available = [...controls].filter(control => !control.closest('[inert]'))
+    const targets = ui.root.querySelectorAll('z-button:not([is-disabled]),z-tabs,z-slider,z-color-picker')
+    const available = [...targets].filter(control => control.getClientRects().length && !control.closest('[inert]'))
     const edge = event.shiftKey ? available[0] : available.at(-1)
     if (document.activeElement !== edge) return
     event.preventDefault()
@@ -757,26 +1007,50 @@ export const createFittingRoom = game => {
     next?.focus()
   }
 
-  const startTurn = event => {
-    const isBusy = dragPointer !== null
-    if (isBusy) return
-    dragPointer = event.pointerId
-    lastDragX = event.clientX
-    ui.stage.setPointerCapture(event.pointerId)
+  const setDrawer = level => {
+    ui.tray.dataset.level = level
+    const isPeek = level === 'peek'
+    ui.tabRow.hidden = isPeek
+    ui.panel.hidden = isPeek
+    ui.grab.setAttribute('aria-expanded',String(!isPeek))
+    resize()
   }
 
-  const moveTurn = event => {
-    const isTurning = event.pointerId === dragPointer
-    if (!isTurning) return
-    const travel = event.clientX-lastDragX
-    lastDragX = event.clientX
-    spin += travel*.012
+  const startDrawer = event => {
+    if (grabPoint || event.button !== 0) return
+    grabPoint = {id:event.pointerId,y:event.clientY,height:ui.tray.offsetHeight}
+    ui.grab.setPointerCapture(event.pointerId)
   }
 
-  const endTurn = event => {
-    const isTurning = event.pointerId === dragPointer
-    if (!isTurning) return
-    dragPointer = null
+  const moveDrawer = event => {
+    if (event.pointerId !== grabPoint?.id) return
+    const travel = grabPoint.y-event.clientY
+    const minimum = Math.max(42,innerHeight*.08)
+    const maximum = innerHeight*.56
+    const height = Math.max(minimum,Math.min(maximum,grabPoint.height+travel))
+    ui.tray.style.setProperty('--drawer-drag-height',`${height}px`)
+    resize()
+  }
+
+  const resetDrawerDrag = () => {
+    grabPoint = null
+    ui.tray.style.removeProperty('--drawer-drag-height')
+  }
+
+  const finishDrawer = event => {
+    if (event.pointerId !== grabPoint?.id) return
+    const travel = event.clientY-grabPoint.y
+    resetDrawerDrag()
+    const index = drawerLevels.indexOf(ui.tray.dataset.level)
+    const isTap = Math.abs(travel) < 22
+    if (isTap) {
+      const level = index === 1 ? 'peek' : 'normal'
+      setDrawer(level)
+      return
+    }
+    const direction = travel < 0 ? 1 : -1
+    const next = Math.min(2,Math.max(0,index+direction))
+    setDrawer(drawerLevels[next])
   }
 
   const prepareAvatar = async () => {
@@ -794,9 +1068,11 @@ export const createFittingRoom = game => {
     isOpen = true
     isDirty = false
     history.length = 0
+    future.length = 0
     previousFocus = document.activeElement
     document.body.classList.add('fitting')
     ui.root.hidden = false
+    setDrawer('normal')
     ui.session.hidden = true
     ui.back.focus()
     ui.panel.replaceChildren()
@@ -836,13 +1112,14 @@ export const createFittingRoom = game => {
     }
   }
 
-  const close = (appearance = null) => {
+  const finishClose = appearance => {
     if (!isOpen) return
-    const shouldKeepEditing = isDirty && !confirm('Discard your wardrobe changes?')
-    if (shouldKeepEditing) return
     isOpen = false
     requestCount += 1
-    dragPointer = null
+    preview.reset()
+    resetDrawerDrag()
+    effects.reset()
+    closeNameDialog()
     avatar?.root.removeFromParent()
     document.body.classList.remove('fitting')
     ui.root.hidden = true
@@ -852,10 +1129,18 @@ export const createFittingRoom = game => {
     game.onClose(appearance)
   }
 
+  const close = (appearance = null) => {
+    if (!isOpen) return
+    if (isDirty) {
+      ui.discard.isOpen = true
+      return
+    }
+    finishClose(appearance)
+  }
+
   const update = dt => {
-    const ease = 1-Math.exp(-dt*10)
-    turntable.rotation.y += (spin-turntable.rotation.y)*ease
-    avatar?.pose(0,0,dt)
+    preview.update(dt)
+    if (avatar) effects.update(avatar,dt,preview.getFrontAngle())
   }
 
   const render = () => {
@@ -863,15 +1148,41 @@ export const createFittingRoom = game => {
   }
 
   ui.back.onclick = () => close()
-  ui.view.onclick = () => setFaceView(!isFaceView)
-  ui.front.onclick = () => { spin = 0 }
-  ui.undo.onclick = undoEdit
+  ui.discard.addEventListener('confirm',() => finishClose(null))
+  ui.tabRow.addEventListener('change',event => selectTab(event.detail.value))
+  ui.undo.onclick = () => restoreEdit(history,future)
+  ui.redo.onclick = () => restoreEdit(future,history)
   ui.apply.onclick = applyProfile
   ui.session.onclick = applySession
-  ui.stage.onpointerdown = startTurn
-  ui.stage.onpointermove = moveTurn
-  ui.stage.onpointerup = endTurn
-  ui.stage.onpointercancel = endTurn
+  ui.pose.onclick = () => { if (avatar) effects.react(avatar,'pose') }
+  ui.lighting.onclick = () => {
+    const label = `Lighting: ${effects.cycleLighting()}`
+    ui.lighting.title = label
+    ui.lighting.setAttribute('aria-label',label)
+  }
+  ui.hat.onclick = () => {
+    isHeadwearHidden = !isHeadwearHidden
+    refreshHeadwear()
+  }
+  ui.grab.onpointerdown = startDrawer
+  ui.grab.onpointermove = moveDrawer
+  ui.grab.onpointerup = finishDrawer
+  ui.grab.onpointercancel = () => {
+    resetDrawerDrag()
+    resize()
+  }
+  ui.grab.onclick = event => {
+    if (event.detail !== 0) return
+    const level = ui.tray.dataset.level === 'normal' ? 'peek' : 'normal'
+    setDrawer(level)
+  }
+  ui.grab.onkeydown = event => {
+    const isArrow = event.key === 'ArrowUp' || event.key === 'ArrowDown'
+    if (!isArrow) return
+    event.preventDefault()
+    const level = event.key === 'ArrowUp' ? 'expanded' : 'peek'
+    setDrawer(level)
+  }
 
   return {open,close,update,render,isOpen:() => isOpen}
 }
