@@ -30,7 +30,7 @@
     <button id="sceneMenu" aria-label="Scene tools" aria-expanded="false" aria-controls="sceneOptions">•••</button>
     <div id="sceneOptions" class="glass" hidden>
       <z-button id="time" kind="ghost" aria-expanded="false" aria-controls="skySettings">Day</z-button>
-      <z-button id="photo" kind="ghost">Photo</z-button>
+      <z-button id="photo" kind="ghost" hidden>Photo</z-button>
       <button id="showGrid" aria-pressed="true" hidden>Grid</button>
     </div>
   </div>
@@ -714,15 +714,17 @@ const skyPanel = createSkyPanel(daylight,weather,{
 skyPanel.element.id = 'skySettings'
 document.body.append(skyPanel.element)
 let photoEffects = null
-const photo = createPhotoMode({
+const isPhotoEnabled = false
+const photo = isPhotoEnabled ? createPhotoMode({
   camera,renderer,sky:daylight,weather,canFocus:graphics.settings.usesComposer,
   setEffects:value => {
     photoEffects = value
     gamePost?.setPhoto(value)
   }
-})
+}) : {isOpen:() => false,update:() => {},saveShot:() => {}}
+$('photo').hidden = !isPhotoEnabled
 $('photo').onclick = () => {
-  if (baseline) return
+  if (!isPhotoEnabled || baseline) return
   closeSceneTools()
   keys.clear()
   studio.cancel()

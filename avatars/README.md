@@ -42,9 +42,11 @@ These additions are in the GLBs only. Import them directly to edit in Blender. T
 
 ## Personalize your avatar
 
-Open **Change outfit** at a wardrobe or dresser. **Eyes** has three shapes, an eye-tilt slider, custom iris color and a blink preview. **Colors** has skin and hair palettes and individual dye controls for each equipped garment. **Shape** adjusts build, shoulders, chest, waist, hips, face width and chin.
+Open **Change outfit** at a wardrobe or dresser. **Face** holds eyes, features and skin. **Hair** holds style, fringe and color. **Body** holds proportions. Choose a garment in **Clothes**, then tap a dye channel above the item cards to recolor that material. Underwear patterns and colors also live in Clothes.
 
-Choosing a preset in **Looks** swaps its clothes. **Use preset hair and colors** applies the rest of its styling. Save a named look to reuse the complete appearance. **Apply** saves the changes and equips the look. Back or Escape lets you discard a draft. Looks are stored independently of your island.
+Drag the preview to turn or pan, and pinch or scroll to zoom. Double-tap the stage to reset the current framing, then double-tap again to switch between face and full body. Drag the drawer handle up to browse or down to peek at the outfit.
+
+**Looks → Presets** changes clothes. Enable **Include hair & colors** to apply those too. Use **Looks → Saved → Save Current** to name a look. **Apply** equips and saves it independently of the island. The back button offers to discard unsaved changes.
 
 ## Stance and walk
 
@@ -56,7 +58,7 @@ The accessory slot holds pieces that sit on top of an outfit: Hexheart's hair bo
 
 ## Underwear
 
-Base is a strapless bandeau and a low-rise cheeky brief, each with a thin trim at the edges. It stays under every look. The player picks a pattern (Solid, Stripes, Dots or Gingham) and two colors in the fitting room under Colors: Main is the fabric and Trim is the edging and the pattern's second color. The default is pink with white trim. The choice is saved in the profile as `underwear` and carries over when she changes looks.
+Base is a strapless bandeau and a low-rise cheeky brief, each with a thin trim at the edges. It stays under every look. The player picks a pattern (Solid, Stripes, Dots or Gingham) and two colors in the fitting room under **Clothes → Underwear**: Main is the fabric and Trim is the edging and the pattern's second color. The default is pink with white trim. The choice is saved in the profile as `underwear` and carries over when she changes looks.
 
 In the GLB, Base has two materials: `Undies` for the fabric and `UndiesTrim` for the edging. Patterns are drawn in the shader from the rest-pose position, so they stay put on the fabric as she moves. `setUnderwear` in `wardrobe.js` applies a choice at runtime.
 

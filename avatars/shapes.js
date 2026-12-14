@@ -35,7 +35,7 @@ export const cleanShapes = rawShapes => {
   return shapes
 }
 
-const getBlinkDelay = () => 2.2 + Math.random()*3.2
+const getBlinkDelay = () => 3 + Math.random()*3
 const blinkLength = .19
 
 export const createShapePlayer = root => {
