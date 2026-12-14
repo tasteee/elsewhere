@@ -1,7 +1,7 @@
 <!doctype html><html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Little Elsewhere</title><link rel="stylesheet" href="./zest/tokens.css">
 <link rel="stylesheet" href="./hud.css">
 
-<link rel="stylesheet" href="./builder.css"><link rel="stylesheet" href="./studio.css"><script type="importmap">{"imports":{"three":"./vendor/three-r187/three.webgpu.js","three/webgpu":"./vendor/three-r187/three.webgpu.js","three/tsl":"./vendor/three-r187/three.tsl.js","three/addons/":"./vendor/three-r187/addons/","three-mesh-bvh":"./vendor/three-mesh-bvh/index.module.js"}}</script><script type="module" src="./zest/elements/z-button.js"></script></head><body>
+<link rel="stylesheet" href="./builder.css"><link rel="stylesheet" href="./skypanel.css"><link rel="stylesheet" href="./studio.css"><script type="importmap">{"imports":{"three":"./vendor/three-r187/three.webgpu.js","three/webgpu":"./vendor/three-r187/three.webgpu.js","three/tsl":"./vendor/three-r187/three.tsl.js","three/addons/":"./vendor/three-r187/addons/","three-mesh-bvh":"./vendor/three-mesh-bvh/index.module.js"}}</script><script type="module" src="./zest/elements/z-button.js"></script></head><body>
 <div id="notice" hidden role="alert"><section class="glass"><h1>Little Elsewhere</h1>
 <p id="reason"></p><z-button id="retry">Retry 3D</z-button></section></div>
 <div class="top">
@@ -15,7 +15,6 @@
   </div>
   <span id="mapHint" role="status" hidden></span>
   <z-button id="time" kind="ghost">Day</z-button>
-  <z-button id="auto" kind="ghost">Auto</z-button>
   <z-button id="build">Build</z-button>
 </div>
 <div id="hint" class="hint">WASD to walk · Space to jump · Click scenery to edit</div><div id="toast" class="toast"></div><button id="jump" aria-label="Jump"><svg viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M16 24V5M7 14l9-9 9 9M6 28h20"/></svg><span id="jumpLabel">Jump</span></button>
@@ -78,6 +77,7 @@ import {createStudio} from './studio.js'
 import {createSoftCorners} from './softcorners.js'
 import {createLights} from './lights.js'
 import {createAtmosphere} from './atmosphere.js'
+import {createSkyPanel,formatClock} from './skypanel.js'
 import {createGamePost} from './gamepost.js'
 import {patchMaterial,addOpenOcclusion} from './lighting/materials.js'
 import {createMotion} from './motion.js'
@@ -310,49 +310,31 @@ const keys = new Set()
 const lights = createLights({scene,camera,objects,avatar,settings:graphics.settings,getBlockers:() => studio?.houses.root.children ?? [],locate:position => studio?.houses.locate(position)})
 const daylight = createAtmosphere({scene,camera,sun,hemi})
 const gamePost = graphics.settings.usesComposer ? createGamePost(renderer,scene,camera,graphics.settings,daylight) : null
-const timeSteps = [{label:'Dawn',hours:6.5},{label:'Day',hours:12},{label:'Dusk',hours:17.6},{label:'Night',hours:0}]
-const getNearestStepIndex = () => {
+const skyPanel = createSkyPanel(daylight)
+document.body.append(skyPanel.element)
+const timeNames = [{label:'Dawn',hours:6.5},{label:'Day',hours:12},{label:'Dusk',hours:17.6},{label:'Night',hours:0}]
+const getTimeLabel = () => {
   const hours = daylight.getTime()
+  const isCycling = daylight.getIsCycling()
+  if (isCycling) return formatClock(hours)
   const getGap = step => {
     const gap = Math.abs(step.hours-hours)
     return Math.min(gap,24-gap)
   }
-  const gaps = timeSteps.map(getGap)
-  return gaps.indexOf(Math.min(...gaps))
+  const gaps = timeNames.map(getGap)
+  return timeNames[gaps.indexOf(Math.min(...gaps))].label
 }
-const formatClock = hours => {
-  const wholeHours = Math.floor(hours)
-  const minutes = Math.floor((hours-wholeHours)*60)
-  return String(wholeHours).padStart(2,'0')+':'+String(minutes).padStart(2,'0')
-}
-let isAuto = false
 let lastClockText = ''
 const showTime = () => {
-  const label = isAuto ? formatClock(daylight.getTime()) : timeSteps[getNearestStepIndex()].label
+  skyPanel.update()
+  const label = getTimeLabel()
   if (label === lastClockText) return
   lastClockText = label
   $('time').textContent = label
 }
 $('time').onclick = () => {
-  const nextIndex = (getNearestStepIndex()+1)%timeSteps.length
-  daylight.setTime(timeSteps[nextIndex].hours)
-  showTime()
-}
-// Auto cycles through: off, a 5 minute day, 2 minutes, 1 minute.
-const autoSpeeds = [0,300,120,60]
-let autoIndex = 0
-$('auto').onclick = () => {
-  autoIndex = (autoIndex+1)%autoSpeeds.length
-  const seconds = autoSpeeds[autoIndex]
-  const shouldCycle = seconds > 0
-  const wasCycling = isAuto
-  if (shouldCycle) daylight.setSecondsPerDay(seconds)
-  const needsToggle = shouldCycle !== wasCycling
-  if (needsToggle) isAuto = daylight.toggleCycling()
-  $('auto').textContent = shouldCycle ? 'Auto '+(seconds/60)+'m' : 'Auto'
-  $('auto').setAttribute('kind',shouldCycle ? 'soft' : 'ghost')
-  lastClockText = ''
-  showTime()
+  const isOpen = skyPanel.toggle()
+  $('time').setAttribute('kind',isOpen ? 'soft' : 'ghost')
 }
 showTime()
 const builder = createBuilder({
@@ -565,7 +547,7 @@ const tick = () => {
   const time = clock.elapsedTime
   softCorners.update(performance.now())
   daylight.update(dt)
-  if (isAuto) showTime()
+  showTime()
   lights.update(dt,daylight.getNight())
   const updateSolids = needsShadows && !building
   if (updateSolids) motion.refresh(objects,studio.houses.solids)
