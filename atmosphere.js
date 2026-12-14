@@ -38,7 +38,7 @@ const keyframes = [
 
 const colorKeys = ['sky','horizon','fog','light','hemiSky','hemiGround']
 const sunPower = 2.3
-const moonPower = .45
+const moonPower = .54
 
 // Light at noon, used as the reference for skyLight.
 const noonFrame = keyframes[keyframes.length-1]

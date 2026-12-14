@@ -138,6 +138,7 @@ import {createEditorHistory} from './editorHistory.js'
 import {drawIcon} from './icons.js'
 import {createSoftCorners} from './softcorners.js'
 import {createLights} from './lights.js'
+import {createPlayerTorch} from './lighting/player-torch.js'
 import {createPhotoMode} from './photo.js'
 import {createWeather} from './weather.js'
 import {createAtmosphere} from './atmosphere.js'
@@ -682,14 +683,16 @@ $('jump').onclick = event => {
   if (keyboard) jump()
 }
 const keys = new Set()
-const lights = createLights({
+const lightingWorld = {
   scene,camera,objects,avatar,settings:graphics.settings,
   locate:position => studio?.houses.locate(position),
   getWindows:() => studio?.houses.windows,
   getLightWalls:() => studio?.houses.getLightWalls(),
   isLightOpening:wall => studio?.houses.isLightOpening(wall),
   isLightBlocked:(from,to) => studio?.houses.isLightBlocked(from,to)
-})
+}
+const lights = createLights(lightingWorld)
+const playerTorch = baseline ? null : createPlayerTorch(lightingWorld,waist)
 const daylight = createAtmosphere({scene,camera,sun,hemi,focus:avatar,settings:graphics.settings},baseline?.hours)
 if (baseline?.mood) daylight.setMood(baseline.mood)
 if (graphics.settings.usesEnvironment) {
@@ -1194,6 +1197,8 @@ const tick = frameTime => {
   }
   shadows.follow(avatar)
   const isOverview = distance>110
+  const canShowTorch = avatar.visible && activeView !== 'map' && !isOverview
+  playerTorch?.update(dt,time,daylight.getNight(),canShowTorch)
   studio.update(dt,isOverview)
   meadow.visible = !isOverview && ground.visible
   shadows.mesh.visible = !isOverview && ground.visible
