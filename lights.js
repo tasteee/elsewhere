@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu'
+import {windowGlow} from './lighting/display.js'
 
 // Lamps that really light the room.
 //
@@ -22,6 +23,9 @@ const lightDecay = 2
 const basePower = 14
 const refreshEveryFrames = 10
 const nightThreshold = .35
+// A lamp inside a house is dimmer when you stand outside, because
+// the walls do not block light.
+const outsideShare = .3
 
 export const lightColors = [
   {name:'Warm',color:'#ffc98f'},
@@ -121,6 +125,7 @@ export const createLights = world => {
   const emitters = new Map()
   let frameCount = 0
   let clock = 0
+  let windowGoal = 0
 
   const createSlot = () => {
     const light = new T.PointLight(warmWhite,0,lightRange,lightDecay)
@@ -145,6 +150,8 @@ export const createLights = world => {
 
   const collectEmitters = night => {
     emitters.clear()
+    const playerCell = world.locate?.(world.avatar.position)
+    const playerOwner = playerCell?.owner
 
     for (const object of world.objects.values()) {
       const record = object.userData.record
@@ -153,7 +160,12 @@ export const createLights = world => {
       if (!light) continue
       const isOn = isLightOn(light,night)
       if (!isOn) continue
-      emitters.set(record.uid,{id:record.uid,light,anchor:getAnchor(object)})
+      const anchor = getAnchor(object)
+      const cell = world.locate?.(anchor)
+      const owner = cell?.owner
+      const isIndoor = owner !== undefined
+      const share = isIndoor && owner !== playerOwner ? outsideShare : 1
+      emitters.set(record.uid,{id:record.uid,light,anchor,isIndoor,share})
     }
   }
 
@@ -192,7 +204,7 @@ export const createLights = world => {
 
   const fadeSlot = (slot,dt) => {
     const emitter = emitters.get(slot.emitterId)
-    const target = emitter ? 1 : 0
+    const target = emitter ? emitter.share : 0
     const step = Math.min(1,dt*fadeSpeed)
     slot.level += (target-slot.level)*step
     const isDark = slot.level < .01
@@ -220,7 +232,10 @@ export const createLights = world => {
     if (isRefreshFrame) {
       collectEmitters(night)
       assignSlots()
+      const hasIndoorLamp = [...emitters.values()].some(emitter => emitter.isIndoor)
+      windowGoal = night > nightThreshold && hasIndoorLamp ? 1 : 0
     }
+    windowGlow.value += (windowGoal-windowGlow.value)*Math.min(1,dt*2)
     for (const slot of slots) fadeSlot(slot,dt)
   }
 

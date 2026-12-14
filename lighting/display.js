@@ -62,3 +62,7 @@ const nightTint = vec3(.16,.22,.4)
 export const waterTint = uniform(new T.Color(1,1,1))
 export const glintBoost = uniform(0)
 export const applyNight = color => color.mul(mix(vec3(1,1,1),nightTint,nightLevel)).mul(waterTint)
+
+// 0..1. Window glass glows when it is dark and a lamp is on in
+// a house. Set by lights.js.
+export const windowGlow = uniform(0)
