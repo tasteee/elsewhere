@@ -54,7 +54,7 @@ export const createStudio = game => {
   ghost.renderOrder = 45
   ghost.visible = false
   game.scene.add(ghost)
-  let state = read()
+  let state = game.baselineHouse ?? read()
   let plan = houses.rebuild(state)
   let mode = 'play'
   let tool = 'Walls'
@@ -75,15 +75,20 @@ export const createStudio = game => {
     return connected(state.walls,first)
   }
 
-  const sync = () => {
-    plan = houses.rebuild(state)
-    houses.highlight(ids)
+  const saveHouse = () => {
+    if (game.baselineHouse) return
     try {
       localStorage.setItem(storage,JSON.stringify(state))
     } catch (error) {
       console.warn(error)
       game.toast('House storage unavailable')
     }
+  }
+
+  const sync = () => {
+    plan = houses.rebuild(state)
+    houses.highlight(ids)
+    saveHouse()
     show()
   }
 

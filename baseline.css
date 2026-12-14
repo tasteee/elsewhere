@@ -1,0 +1,29 @@
+.baseline-controls {
+  position: fixed;
+  z-index: 80;
+  top: 12px;
+  left: 12px;
+  max-width: calc(100vw - 24px);
+  padding: 10px 12px;
+  color: white;
+  font: 14px system-ui, sans-serif;
+}
+.baseline-controls summary {
+  cursor: pointer;
+}
+.baseline-controls a,
+.baseline-controls button {
+  display: inline-block;
+  margin: 5px 10px 0 0;
+  color: inherit;
+}
+.baseline-controls output {
+  display: block;
+  margin-top: 6px;
+}
+body[data-baseline] :is(.top, #hint, #pad, #jump, #operate, #toast) {
+  display: none;
+}
+body[data-baseline] #notice {
+  z-index: 90;
+}
