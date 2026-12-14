@@ -37,7 +37,9 @@ export const createBuilder = game => {
     color:0x9cffe2,transparent:true,opacity:.39,depthWrite:false,toneMapped:false
   })
   let hiddenObject = null
-  let isMoving = false
+  let hold = null
+  let hasShownPlaceHint = false
+  let hasShownEditHint = false
   let current = null
   let chosen = null
   let drag = null
@@ -59,13 +61,15 @@ export const createBuilder = game => {
     return hit
   }
 
-  const getSpot = hit => {
+  const getSpot = (hit,grabOffset) => {
     if (!hit) return null
     const storey = game.level()
     const indoor = hit.object!==game.ground
     const snap = indoor ? 4 : 1
-    const x = Math.round(hit.point.x*snap)/snap
-    const z = Math.round(hit.point.z*snap)/snap
+    const rawX = hit.point.x+(grabOffset?.x ?? 0)
+    const rawZ = hit.point.z+(grabOffset?.z ?? 0)
+    const x = Math.round(rawX*snap)/snap
+    const z = Math.round(rawZ*snap)/snap
     const unsupported = storey && game.floorAt(x,z,storey)===undefined
     if (unsupported) return null
     const valid = land(x,z)
@@ -73,20 +77,24 @@ export const createBuilder = game => {
     return {x,z,storey}
   }
 
-  const showInspector = record => {
-    const hasItem = Boolean(record)
-    panel.classList.toggle('inspecting',hasItem)
-    get('objectName').hidden = !hasItem
-    get('objectName').textContent = record?.asset.name || 'Island object'
-    get('browse').hidden = !hasItem
-    get('moveItem').textContent = 'Move'
-    isMoving = false
+  // One slim bar above the model strip. It names what is
+  // selected (or about to be placed) and holds the few actions.
+  const showBar = options => {
+    const isVisible = Boolean(options)
+    tools.hidden = !isVisible
+    if (!isVisible) return
+    get('objectName').textContent = options.title
+    get('status').textContent = options.hint
+    const canEdit = options.canEdit
+    get('remove').hidden = !canEdit
+    if (!canEdit) get('lightMode').hidden = true
+    if (!canEdit) get('lightRow').hidden = true
   }
 
   const showDimensions = record => {
     const percent = Math.round((record.scale || 1)*100)
     const lift = (record.lift || 0).toFixed(2)
-    get('dimensions').textContent = lift+' m · '+percent+'%'
+    get('status').textContent = lift+' m · '+percent+'%'
   }
 
   const scheduleLabels = {off:'Light: Off',night:'Light: Night',always:'Light: Always'}
@@ -96,9 +104,7 @@ export const createBuilder = game => {
     const schedule = light?.schedule ?? 'off'
     const isLit = schedule !== 'off'
     get('lightMode').hidden = !record
-    get('lightColor').hidden = !isLit
-    get('lightKind').hidden = !isLit
-    get('lightStrength').hidden = !isLit
+    get('lightRow').hidden = !isLit
     get('lightMode').textContent = scheduleLabels[schedule]
     if (!light) return
     const colorMatch = lightColors.find(item => item.color === light.color)
@@ -156,23 +162,22 @@ export const createBuilder = game => {
   get('lightStrength').onclick = cycleLightStrength
 
   const showSelection = record => {
-    showInspector(record)
     current = record
     chosen = null
-    tools.hidden = !record
+    const hint = ''
+    const title = record?.asset.name || 'Island object'
+    showBar(record ? {title,hint,canEdit:true} : null)
     showLightControls(record)
     gizmo.show(null)
-    get('remove').disabled = !record
-    get('status').textContent = 'Drag to place · Tap plants, rocks or objects to edit'
     for (const button of items.children) button.classList.remove('active')
     if (!record) return
     const object = objects.get(record.uid)
     gizmo.show(object)
     gizmo.update()
     showDimensions(record)
-    get('facets').hidden = true
-    get('filters').setAttribute('aria-expanded','false')
-    get('status').textContent = 'Drag arrows to lift or resize · Ring to rotate'
+    const isFirstEdit = !hasShownEditHint
+    hasShownEditHint = true
+    if (isFirstEdit) game.toast('Hold to move · drag the ring to turn · arrows lift and resize')
   }
 
   const update = () => {
@@ -264,7 +269,6 @@ export const createBuilder = game => {
     const uid = game.uid()
     const record = {uid,asset,...spot,lift:0,r:0,expanded:true,highlands:true}
     isBusy = true
-    get('status').textContent = 'Placing '+asset.name
     try {
       await game.add(record)
       game.appendRecord(record)
@@ -313,12 +317,6 @@ export const createBuilder = game => {
       if (record) game.inspect(record)
       return
     }
-    if (isMoving) {
-      const surface = getHit(event)
-      const destination = getSpot(surface)
-      if (!destination) return game.toast('Choose dry land or a floor')
-      return edit(destination)
-    }
     const hit = getHit(event)
     if (!chosen) return showSelection(getObject(hit))
     const spot = getSpot(hit)
@@ -330,7 +328,7 @@ export const createBuilder = game => {
     showSelection(null)
     chosen = asset
     button.classList.add('active')
-    get('status').textContent = asset.name+' · Tap land to place'
+    showBar({title:asset.name,hint:'Tap the ground to place',canEdit:false})
   }
 
   const clearPreview = () => {
@@ -380,7 +378,7 @@ export const createBuilder = game => {
     const active = drag?.id === event.pointerId
     if (!active) return
     const delta = Math.hypot(event.clientX-drag.x,event.clientY-drag.y)
-    const small = delta < 7 && !drag.started
+    const small = delta < 7 && !drag.started && !drag.isForced
     if (small) return
     if (!drag.started) {
       drag.started = true
@@ -394,7 +392,7 @@ export const createBuilder = game => {
     }
     const inside = event.clientY < drag.boundary && event.clientY > 0
     const hit = inside ? getHit(event) : null
-    const spot = getSpot(hit)
+    const spot = getSpot(hit,drag.grabOffset)
     const lift = drag.record?.lift || 0
     const r = drag.record?.r || 0
     const scale = drag.record?.scale || 1
@@ -419,6 +417,8 @@ export const createBuilder = game => {
     clearPreview()
     if (!session.started && !session.record) return choose(session.asset,session.button)
     if (!session.spot) return showSelection(current)
+    const hasMoved = session.record && (session.spot.x !== session.record.x || session.spot.z !== session.record.z)
+    if (session.record && !hasMoved) return showSelection(current)
     if (session.record) return edit(session.spot)
     showSelection(null)
     place(session.asset,session.spot)
@@ -472,8 +472,6 @@ export const createBuilder = game => {
     const query = get('search').value.toLowerCase()
     const matches = filters.find(catalog,query)
     get('search').placeholder = 'Search '+catalog.length.toLocaleString()+' models'
-    const browsing = !current && !chosen
-    if (browsing) get('status').textContent = matches.length.toLocaleString()+' models · Drag up to place'
     const cards = matches.slice(0,limit).map(createCard)
     items.replaceChildren(...cards)
     const empty = !matches.length
@@ -516,6 +514,8 @@ export const createBuilder = game => {
     get('hint').hidden = opening
     game.setBuilding(opening)
     if (!opening) return
+    if (!hasShownPlaceHint) game.toast('Drag a model up onto the island to place it')
+    hasShownPlaceHint = true
     drawItems()
     if (!requested) loadCatalog()
   }
@@ -523,6 +523,8 @@ export const createBuilder = game => {
   let gesture = null
 
   const stopGesture = event => {
+    const isHolding = hold?.id === event.pointerId
+    if (isHolding) clearHold()
     const active = gesture?.id === event.pointerId
     if (!active) return
     const previous = gesture
@@ -533,28 +535,71 @@ export const createBuilder = game => {
     showSelection(current)
   }
 
+  const holdDelay = 380
+  const holdSlop = 8
+
+  const clearHold = () => {
+    if (!hold) return
+    clearTimeout(hold.timer)
+    hold = null
+  }
+
+  // A long press on a model picks it up. The finger then drags it
+  // to a new spot. Short touches stay free for orbit, taps and
+  // the ring, so nothing fights over the model.
+  const startMove = () => {
+    const pending = hold
+    hold = null
+    if (!pending || drag || gesture || isBusy) return
+    const isOther = pending.record.uid !== current?.uid
+    if (isOther) showSelection(pending.record)
+    game.cancelCamera?.()
+    const touch = {currentTarget:game.surface,pointerId:pending.id,clientX:pending.x,clientY:pending.y}
+    startDrag(touch,pending.record.asset,pending.record)
+    if (!drag) return
+    drag.isForced = true
+    const grabHit = getHit(touch)
+    if (grabHit) drag.grabOffset = {x:pending.record.x-grabHit.point.x,z:pending.record.z-grabHit.point.z}
+    gesture = {type:'move',id:pending.id,x:pending.x,y:pending.y,steps:0}
+    updateDrag(touch)
+    navigator.vibrate?.(14)
+  }
+
   const beginGesture = event => {
-    const available = !isMoving && current && !panel.hidden && !drag && !gesture && !isBusy
-    if (!available) return
+    const available = current && !panel.hidden && !drag && !gesture && !isBusy
+    const canHold = !panel.hidden && !drag && !gesture && !isBusy
+    if (!available && !canHold) return
     const id = event.currentTarget.id
     const isHandle = id==='lift' || id==='resize'
-    const control = isHandle ? {type:id} : gizmo.pick(event)
-    if (!control) {
-      const hit = getHit(event)
-      const target = getObject(hit)
-      const selected = target?.uid === current.uid
-      if (!selected) return
-      startDrag(event,current.asset,current)
+    const control = available ? (isHandle ? {type:id} : gizmo.pick(event)) : null
+    if (control) {
+      clearHold()
+      event.stopImmediatePropagation()
+      event.currentTarget.setPointerCapture(event.pointerId)
+      gesture = {
+        type:control.type,direction:control.direction,
+        id:event.pointerId,x:event.clientX,y:event.clientY,steps:0
+      }
+      return
     }
-    event.stopImmediatePropagation()
-    event.currentTarget.setPointerCapture(event.pointerId)
-    gesture = {
-      type:control?.type || 'move',direction:control?.direction,
-      id:event.pointerId,x:event.clientX,y:event.clientY,steps:0
-    }
+    const isCanvas = event.currentTarget === game.surface
+    if (!isCanvas) return
+    const record = getObject(getHit(event))
+    clearHold()
+    if (!record) return
+    const timer = setTimeout(startMove,holdDelay)
+    hold = {id:event.pointerId,x:event.clientX,y:event.clientY,record,timer}
+  }
+
+  const watchHold = event => {
+    const isWatching = hold?.id === event.pointerId
+    if (!isWatching) return
+    const distance = Math.hypot(event.clientX-hold.x,event.clientY-hold.y)
+    if (distance > holdSlop) clearHold()
   }
 
   const moveGesture = event => {
+    watchHold(event)
     const active = gesture?.id === event.pointerId
     if (!active) return
     event.stopImmediatePropagation()
@@ -589,6 +634,8 @@ export const createBuilder = game => {
   }
 
   const endGesture = event => {
+    const isHolding = hold?.id === event.pointerId
+    if (isHolding) clearHold()
     const active = gesture?.id === event.pointerId
     if (!active) return
     event.stopImmediatePropagation()
@@ -634,16 +681,10 @@ export const createBuilder = game => {
     items.scrollLeft = 0
   }
   const deselect = () => showSelection(null)
-  get('browse').onclick = deselect
-  get('moveItem').onclick = () => {
-    if (isMoving) return showSelection(current)
-    isMoving = true
-    get('moveItem').textContent = 'Cancel'
-    get('status').textContent = 'Tap a new spot · Drag the view to rotate'
-    gizmo.show(null)
-  }
+  get('doneItem').onclick = deselect
 
   const cancelGesture = () => {
+    clearHold()
     if (!gesture) return
     const pointer = {pointerId:gesture.id}
     stopGesture(pointer)
