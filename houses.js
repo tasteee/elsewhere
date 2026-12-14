@@ -318,5 +318,5 @@ export const createHouses = game => {
     const label = verb+' '+kind
     if (action.textContent!==label) action.textContent = label
   }
-  return {anchorObject,rebuild,highlight,pick,locate,floorAt,operate,update,solids,floors}
+  return {root,anchorObject,rebuild,highlight,pick,locate,floorAt,operate,update,solids,floors}
 }

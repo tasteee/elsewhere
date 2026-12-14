@@ -50,6 +50,7 @@
   <div id="sizing" hidden>
     <z-button id="moveItem">Move</z-button>
     <z-button id="lightMode" kind="soft" hidden>Light</z-button>
+    <z-button id="lightKind" kind="ghost" hidden>Lamp</z-button>
     <z-button id="lightColor" kind="ghost" hidden>Warm</z-button>
     <z-button id="lightStrength" kind="ghost" hidden>Medium</z-button>
     <output id="dimensions"></output>
@@ -304,7 +305,7 @@ $('jump').onclick = event => {
   if (keyboard) jump()
 }
 const keys = new Set()
-const lights = createLights({scene,camera,objects,settings:graphics.settings})
+const lights = createLights({scene,camera,objects,settings:graphics.settings,getBlockers:() => studio?.houses.root.children ?? []})
 const daylight = createDaylight({scene,sun,hemi})
 const timeSteps = [{label:'Day',night:0},{label:'Dusk',night:.6},{label:'Night',night:1}]
 const getTimeStepIndex = () => {

@@ -37,6 +37,14 @@ export const lightStrengths = [
   {name:'Bright',value:1.7}
 ]
 
+export const lightKinds = {
+  lamp:{label:'Lamp',range:9,power:14,flicker:0},
+  fire:{label:'Fire',range:8,power:16,flicker:.28},
+  glow:{label:'Glow',range:13,power:9,flicker:0}
+}
+
+export const lightKindIds = Object.keys(lightKinds)
+
 export const lightSchedules = ['off','night','always']
 
 const lampWords = ['lamp','lantern','light','sconce','chandelier','candle','torch']
@@ -74,6 +82,34 @@ const findAnchor = object => {
   return new T.Vector3(center.x,anchorHeight,center.z)
 }
 
+// A light inside a wall makes a hot circle on its face. If the
+// anchor sits within wallGap of a wall box, slide it out along
+// the shortest way. Walls count as plain boxes here.
+const wallGap = .3
+
+const pushOutOfBox = (point,box) => {
+  const padded = box.clone().expandByScalar(wallGap)
+  const isInside = padded.containsPoint(point)
+  if (!isInside) return
+  const exits = [
+    {axis:'x',value:padded.min.x,distance:point.x-padded.min.x},
+    {axis:'x',value:padded.max.x,distance:padded.max.x-point.x},
+    {axis:'z',value:padded.min.z,distance:point.z-padded.min.z},
+    {axis:'z',value:padded.max.z,distance:padded.max.z-point.z}
+  ]
+  exits.sort((first,second) => first.distance-second.distance)
+  const best = exits[0]
+  point[best.axis] = best.value
+}
+
+const pushOutOfWalls = (point,blockers) => {
+  for (const part of blockers) {
+    if (!part.userData.isWall) continue
+    const box = new T.Box3().setFromObject(part)
+    pushOutOfBox(point,box)
+  }
+}
+
 const getTransformKey = object => [
   object.position.x.toFixed(2),object.position.y.toFixed(2),object.position.z.toFixed(2),
   object.rotation.y.toFixed(2),object.scale.x.toFixed(2)
@@ -84,12 +120,13 @@ export const createLights = world => {
   const slots = []
   const emitters = new Map()
   let frameCount = 0
+  let clock = 0
 
   const createSlot = () => {
     const light = new T.PointLight(warmWhite,0,lightRange,lightDecay)
     light.castShadow = false
     world.scene.add(light)
-    return {light,emitterId:null,level:0,color:new T.Color(warmWhite)}
+    return {light,emitterId:null,level:0,color:new T.Color(warmWhite),kind:null,seed:Math.random()*10}
   }
 
   for (const index of Array.from({length:poolSize}).keys()) slots.push(createSlot())
@@ -99,7 +136,9 @@ export const createLights = world => {
     const isFresh = object.userData.lightKey === key
     if (isFresh) return object.userData.lightAnchor
     object.updateMatrixWorld(true)
-    object.userData.lightAnchor = findAnchor(object)
+    const anchor = findAnchor(object)
+    pushOutOfWalls(anchor,world.getBlockers?.() ?? [])
+    object.userData.lightAnchor = anchor
     object.userData.lightKey = key
     return object.userData.lightAnchor
   }
@@ -159,17 +198,24 @@ export const createLights = world => {
     const isDark = slot.level < .01
     if (isDark) slot.level = 0
     if (emitter) {
+      const kind = lightKinds[emitter.light.kind] ?? lightKinds.lamp
       slot.light.position.copy(emitter.anchor)
       slot.color.set(emitter.light.color)
       slot.light.color.copy(slot.color)
-      slot.light.userData.power = basePower*emitter.light.intensity
+      slot.light.distance = kind.range
+      slot.kind = kind
+      slot.light.userData.power = kind.power*emitter.light.intensity
     }
+    const kind = slot.kind ?? lightKinds.lamp
     const power = slot.light.userData.power ?? basePower
-    slot.light.intensity = power*slot.level
+    const wobble = Math.sin(clock*13+slot.seed)*.5+Math.sin(clock*7.3+slot.seed*2)*.5
+    const flicker = 1+kind.flicker*wobble
+    slot.light.intensity = power*slot.level*flicker
   }
 
   const update = (dt,night) => {
     frameCount += 1
+    clock += dt
     const isRefreshFrame = frameCount%refreshEveryFrames === 1
     if (isRefreshFrame) {
       collectEmitters(night)

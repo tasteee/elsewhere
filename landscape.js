@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu'
 import {attribute,positionWorld,positionLocal,float,vec2,vec3,vec4,sin,cos,atan,length,abs,mix,smoothstep,time} from 'three/tsl'
-import {toSceneColor} from './lighting/display.js'
+import {toSceneColor,applyNight} from './lighting/display.js'
 
 const ridges = [
   {x:-32,z:-28,width:28,depth:22,rise:18},
@@ -325,7 +325,7 @@ export const createGround = (records = []) => {
 // pre-compensated for the renderer's tone mapping (see display.js).
 const createFlatWater = () => new T.MeshBasicNodeMaterial({fog:false})
 
-const toDisplayColor = color => vec4(toSceneColor(color),1)
+const toDisplayColor = color => vec4(toSceneColor(applyNight(color)),1)
 
 export const createWater = () => {
   const material = createFlatWater()
