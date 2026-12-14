@@ -232,7 +232,7 @@ export const createLights = world => {
         reach.radius = (lightKinds[light.kind] ?? lightKinds.lamp).range
         const isRelevant = view.intersectsSphere(reach) || isIndoor && isSameRoom
         if (!isRelevant) continue
-        emitters.set(id,{id,light,anchor,direction:sample.direction,isIndoor,cell,share,sampleCount:samples.length})
+        emitters.set(id,{id,light,anchor,direction:sample.direction,beam:fixture.beam,isIndoor,cell,share,sampleCount:samples.length})
       }
     }
 
@@ -332,7 +332,7 @@ export const createLights = world => {
         if (activeBounce) {
           const position = activeBounce.anchor
           bounce.position.set(position.x,activeBounce.cell.y+.18,position.z)
-          bounceMask.set({...activeBounce,anchor:bounce.position},world)
+          bounceMask.set({...activeBounce,anchor:bounce.position,beam:null},world)
           const wall = world.getLightWalls?.().find(item => item.front?.room === activeBounce.cell.room || item.back?.room === activeBounce.cell.room)
           wallColor.set(wall?.color ?? '#f4e4ca')
           bounceColor.copy(floorColor).lerp(wallColor,.32).lerp(new T.Color(activeBounce.light.color),.49)
