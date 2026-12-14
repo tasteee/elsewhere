@@ -209,7 +209,9 @@ export const makeSteps = (start,dx,dz,rise,length,steps,width) => {
     const y = (index+1)*tread
     const z = run*(index+.5)
     art.box(0,y/2,z,width,y,run,'#996443')
-    art.box(0,y-.025,z,width+.045,.05,run+.018,'#e2ac70')
+    // The cap rises above the step body, so their top faces
+    // are never flush (flush faces flicker).
+    art.box(0,y-.015,z,width+.045,.05,run+.018,'#e2ac70')
   }
   const mesh = art.finish()
   mesh.position.copy(start)
