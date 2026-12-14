@@ -11,7 +11,7 @@ export const createMaskBank = count => {
 export const createLightMask = (light,usesMap,bank,slot) => {
   const anchor = uniform(light.position)
   const facing = uniform(new T.Vector3(0,0,1))
-  const directional = uniform(0)
+  const beam = uniform(new T.Vector2(-2,-1))
   const roomFloor = uniform(-10000)
   const wallCount = uniform(0,'int')
   const offset = slot*wallBudget
@@ -23,9 +23,9 @@ export const createLightMask = (light,usesMap,bank,slot) => {
       const inRoomHeight = height.greaterThan(-.075).and(height.lessThan(3.27))
       strength.mulAssign(select(inRoomHeight,1,0))
     })
-    If(directional.greaterThan(0),() => {
+    If(beam.x.greaterThan(-1),() => {
       const angle = ray.normalize().dot(facing)
-      strength.mulAssign(smoothstep(.10,.68,angle))
+      strength.mulAssign(smoothstep(beam.x,beam.y,angle))
     })
 
     for (const index of Array.from({length:wallBudget}).keys()) {
@@ -64,7 +64,8 @@ export const createLightMask = (light,usesMap,bank,slot) => {
   const set = (emitter,world) => {
     facing.value.copy(emitter.direction)
     roomFloor.value = emitter.cell?.y ?? -10000
-    directional.value = emitter.light.kind === 'screen' ? 1 : 0
+    const limits = emitter.beam ?? (emitter.light.kind === 'screen' ? [.10,.68] : [-2,-1])
+    beam.value.fromArray(limits)
     const available = world.getLightWalls?.() ?? []
     const floorY = emitter.cell?.y
     const relevant = available.filter(wall => {

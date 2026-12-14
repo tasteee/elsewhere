@@ -3,7 +3,9 @@ import {materialEmissive,uniform} from 'three/tsl'
 
 const metadataByFile = {
   'low-poly-tv-43-inch.glb':{slots:['Screen','Screen · 43-inch TV'],shape:'screen',direction:[0,0,1]},
-  'floor-lamp-arc-lounge-lamp.glb':{slots:['Diffusers','Arc lounge lamp opal bulb']},
+  'floor-lamp-arc-lounge-lamp.glb':{slots:['Diffusers','Arc lounge lamp opal bulb'],shade:'down'},
+  'low-poly-dome-pendant-light.glb':{slots:['Bulb'],shade:'down'},
+  'low-poly-mushroom-table-lamp.glb':{slots:['Bulb'],shade:'down'},
   'low-poly-paper-column-floor-lamp.glb':{slots:['Bulb','Shade']},
   'low-poly-round-brass-mirror.glb':{slots:['Frame','Frame · Round Brass Mirror'],shape:'ring'},
   'commercial-open-neon-sign.glb':{slots:['neon-pink-tube'],shape:'strip'}
@@ -68,28 +70,50 @@ const getMeshes = object => {
   return meshes
 }
 
+const getShadeBeam = (object,meshes,spec,bulb) => {
+  const usesShade = spec.shade === 'down' && (spec.kind === 'lamp' || spec.kind === 'bulb')
+  if (!usesShade) return null
+
+  const shadeParts = meshes.filter(part => /^shade/i.test(part.mesh.name))
+  if (!shadeParts.length) return null
+
+  const shade = getBounds(object,shadeParts)
+  const width = shade.max.x-shade.min.x
+  const depth = shade.max.z-shade.min.z
+  const radius = Math.min(width,depth)*.5
+  if (radius <= 0) return null
+
+  // The shade lip determines the widest ray leaving the bulb.
+  const recess = Math.max(bulb.y-shade.min.y,radius*.12)
+  const cutoff = recess/Math.hypot(radius,recess)
+  const softEdge = Math.min(1,cutoff+.14)
+  return [cutoff,softEdge]
+}
+
 export const getFixture = (object,light) => {
   const asset = object.userData.record.asset
   const filename = asset.model?.split('/').at(-1)
   const known = metadataByFile[filename]
   const spec = {...known,...asset.emitter,...light}
-  const signature = JSON.stringify([spec.kind,spec.slots,spec.anchor,spec.direction,spec.shape])
+  const signature = JSON.stringify([spec.kind,spec.slots,spec.anchor,spec.direction,spec.shape,spec.shade])
   const cached = object.userData.fixture
   if (cached?.signature === signature) return cached
 
   object.updateWorldMatrix(true,true)
   const parts = getFixtureParts(object,spec)
-  const fullBounds = getBounds(object,getMeshes(object))
-  const bounds = parts.length ? getBounds(object,parts) : fullBounds
+  const meshes = getMeshes(object)
+  const bounds = getBounds(object,parts.length ? parts : meshes)
   const center = bounds.getCenter(new T.Vector3())
   const size = bounds.getSize(new T.Vector3())
   const isScreen = light.kind === 'screen'
   const isWide = spec.shape === 'strip' || spec.shape === 'ring' || light.kind === 'strip' || light.kind === 'ring'
   if (!parts.length && !isScreen && !isWide) center.y = bounds.min.y+size.y*.86
   const local = getTuple(spec.anchor,center.toArray())
-  const direction = getTuple(spec.direction,[0,0,1])
+  const beam = getShadeBeam(object,meshes,spec,center)
+  const defaultDirection = beam ? [0,-1,0] : [0,0,1]
+  const direction = getTuple(spec.direction,defaultDirection)
   const shape = spec.shape ?? light.kind
-  const fixture = {signature,parts,local,size,direction,shape,kind:light.kind}
+  const fixture = {signature,parts,local,size,direction,shape,beam,kind:light.kind}
   object.userData.fixture = fixture
   return fixture
 }
