@@ -2,6 +2,16 @@
 
 Goal: rooms and the island look like the cozy diorama references (soft corners, warm lamp pools, glowing string lights, calm color), using the flat-colored models we already have. Full effects on desktop, a lighter version on phones that still looks good, and nothing that crashes.
 
+## Where we are
+
+Every lighting and atmosphere feature in the phases below is built and merged. What is left is checking and tuning on real devices, not new features:
+
+- **Phone check (Pixel 10, WebGPU, Medium):** the sky panel, moods, fog tint, glitter path, dust, the multiply tint, the window spot light, and speed. The window beam and the embers were not clearly seen in headless.
+- **Desktop WebGPU check:** light shafts (the sun's screen position may need a vertical flip), tilt-shift, the following sun shadow.
+- **Light leaks on phones:** Medium has one lamp shadow and a 5 m indoor range cap. Low has no lamp shadow, so some light can still pass through walls there.
+- **Open performance items:** worker bakes, shared plant bakes, clustered lighting, the crafted material pipeline (see the phases).
+- **Not lighting, also merged:** the furnish panel (long press to move, dedicated selection panel with a back arrow).
+
 ## What makes the look
 
 The references look good because of light, not textures. In order of impact:
@@ -120,7 +130,7 @@ Lessons so far:
 
 ### Phase 4: Post chain in the game
 
-- [~] Desktop (High tier): screen AO, bloom, grade and vignette run through the post chain (`gamepost.js`), and strengthen at night. Edges are left off to keep the look.
+- [x] Desktop (High tier): screen AO, bloom, grade, vignette, light shafts and tilt-shift run through the post chain (`gamepost.js`), and strengthen at night. Edges are left off to keep the look.
 - [x] Phones: soft vignette, a flat multiply tint (warm at low sun, cool at night) and a night exposure lift (`vignette.js`). Emissive-only glow is not done.
 
 ### Phase 5: Time of day and atmosphere
@@ -131,7 +141,7 @@ Lessons so far:
 - [x] One shadow-casting sky light that hands off from sun to moon.
 - [x] Camera-following sun shadow map (2048, 140 m wide) with texel snapping. Not checked while walking on a real GPU.
 - [x] Fog: distance fog plus a low ground mist, warmed toward a low sun (`fogNode` in `atmosphere.js`). Checked on WebGL2 only.
-- [~] Ocean and pond tint toward the low sun and sparkle more at dusk and dawn. Sparkle also rises at night (moon glint, simple). A sun path is not done.
+- [x] Ocean and pond tint toward the low sun and sparkle more at dusk and dawn, with a glitter path under the sun or moon. The sun and moon cross the sky on an arc.
 
 **Done when:** scrubbing the time moves everything together, and dawn and dusk look their best.
 
