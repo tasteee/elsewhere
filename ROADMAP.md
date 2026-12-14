@@ -1,10 +1,209 @@
-# Lighting and atmosphere roadmap
+# Elsewhere roadmap
+
+Build a beautiful island that feels personal, invites exploration and gives players a reason to visit each other.
+
+**Next up — one furnished room.** Put a wooden table, fabric chair, metal lamp, glass window and screen together. Capture the current game at noon, sunset and night. Improve the materials first, then the light sources. Use the same room and camera to judge each change on a phone and desktop.
+
+The seven game phases below are proposed work in recommended order. Unchecked items are open. The [lighting implementation notes](#lighting-implementation-notes) retain the original engineering phases and test results. Their numbering is local to lighting.
+
+| Phase | First playable milestone | Depends on |
+| --- | --- | --- |
+| [1. Visual polish](#1-visual-polish) | A furnished room that looks convincing across the day | Current renderer and editor |
+| [2. World building](#2-world-building) | Shape a hill, lay a path and build a house | Versioned island saves |
+| [3. Customization](#3-customization) | Restyle a room and dress an avatar | Material slots and per-instance saves |
+| [4. Interactive objects](#4-interactive-objects) | Wire a switch to a door and lights | Stable object IDs and undo |
+| [5. Social play](#5-social-play) | Visit a friend's published island and knock | Accounts, permissions and island snapshots |
+| [6. Bazaar](#6-bazaar) | Collect a creator's model and place it at home | Identity, publication and asset storage |
+| [7. Living worlds](#7-living-worlds) | A pet follows you home and an NPC follows a routine | Traversal, events and persistent state |
+
+**Work that can overlap.** Start the save migration while the room is being tuned. Weather and photography can ship independently of building tools. Test pet movement locally once terrain and doors work. Bazaar integration can wait until the social features are ready.
+
+## 1. Visual polish
+
+### 1.1 Establish a visual and performance baseline
+
+- [ ] Save three repeatable scenes with fixed camera poses and times. Use a cozy lamp-lit room, a neon storefront and a tree-lined shoreline. Include a second room behind a closed wall to expose light leaks.
+- [ ] Compare the actual game with `look-test.html`. Record the device, browser, engine, tier, frame times, time to first interaction, cold and cached bake times, and any graphics loss. Keep screenshots beside the measurements.
+- [ ] Check Pixel 10 Chrome and the in-app browser on Medium and Low, plus desktop High. Compare WebGPU with WebGL2 where supported. Isolate shadow maps and full-screen effects in the device probe before enabling more phone effects.
+- [ ] Check sun shaft alignment, shadow stability while walking, fog, pond glitter, window beams, glowing panes, embers, dust and sky controls. Verify manual recovery and a lower tier after graphics loss.
+
+**Ready when** each scene has comparable captures and a recorded performance baseline. Proposed targets are 30 fps on Medium and 60 fps on High during a repeatable walk. Record misses separately from visual defects.
+
+### 1.2 Bring material definition into the game
+
+- [ ] Replace the blanket Lambert conversion in `index.html` for catalog models with a shared material factory in `lighting/materials.js`. Preserve maps, vertex colors, alpha, sidedness, emissive channels and baked occlusion.
+- [ ] Define named finishes for fabric, wood, painted surfaces, polished tile, metal, glass and displays. Prefer explicit asset metadata, then known material names, with a matte fallback for unknown parts.
+- [ ] Enable environment reflections on High and tune cheaper fill lighting on lower tiers. Keep palette correction adjustable. Cache shared finishes and isolate edits to individual placements.
+- [ ] Compare the same chair and lamp in the look test and game. Check transparent panes, foliage cutouts, dark fabrics, pale walls and gold hardware under all five moods.
+
+**Ready when** the materials are distinguishable under the same lamp, the original colors survive and loading an old island requires no asset edits.
+
+### 1.3 Make each source match its fixture
+
+- [ ] Extend `record.light` with optional local anchors, direction, emitter shape, emitting material slots and independent glow intensity. Preserve existing schedules and values. Keep the current height estimate as a fallback for untagged assets.
+- [ ] Read bulb, shade and screen positions from named mesh bounds or asset metadata. Add a draggable anchor preview and reset action in Furnish. Verify rotation, lift, scale, duplicate, undo and reload.
+- [ ] Add bulb and ring options alongside lamp, fire, glow, strip and screen. Distribute samples along strips and rings within the tier budget. Give screens a forward wash. Separate surface brightness from the amount of light reaching furniture.
+- [ ] Keep glow optional, especially around TVs and rings. Add custom colors, a continuous dimmer and a live night preview. Test a candle, TV, pendant, mirror and string lights together.
+- [ ] Use room membership and openings to limit spill through closed walls. Test two adjoining rooms, a door opening, an upstairs lamp and a window viewed from outside on every tier.
+
+**Ready when** a rotated screen lights the chair in front of it, switching glow off preserves that light, and the adjacent closed room stays dark.
+
+### 1.4 Add indirect light and finish the image
+
+- [ ] Sample nearby floor and wall colors for a restrained bounce contribution. Start with one warm lamp. Limit its reach to the room, fade changes and cap energy so white surfaces retain detail.
+- [ ] Compare floor contact shading with wall corners and furniture seams. Try a soft wall treatment without reintroducing bake streaks. Connect shared plant bakes to instanced scenery and check distant portraits.
+- [ ] Tune the existing High stack in order — exposure, ambient occlusion, color grade, bloom, vignette, shafts and tilt-shift. Try the disabled edge highlights at low strength. Check thin rails and moving foliage for shimmer.
+- [ ] Prototype selective bloom on capable phones behind a quality option. Keep the direct rendering path available. Reject halos around large displays, blown-out bulbs and effects that exceed the measured budget.
+- [ ] Add editable mood copies, named save/load, blending strength and reset. Include cozy and neon night examples. Keep time, weather and mood independently adjustable.
+
+**Ready when** the reference room keeps shadow detail, warm pools of light and readable edges in motion. Keep each optional effect only if side-by-side captures show a benefit.
+
+### 1.5 Keep editing responsive
+
+- [ ] Profile placement, dragging and house rebuilds. If baking stalls input, move geometry calculations into a worker, cancel superseded work and apply results only to the matching object revision.
+- [ ] Measure a street with more active lights than the current 16/8/4 slots. Prioritize visible rooms and fade slot changes. Prototype clustered lighting on supported devices if the pool visibly drops important sources.
+- [ ] Repeat the route with a cold cache, a warm cache and repeated edits. Track frame spikes, memory growth and stale shadows. Retain the fixed pool as a fallback.
+
+**Ready when** furniture can move continuously, cached islands reopen correctly and a crowded street has no abrupt light changes during the test walk.
+
+### 1.6 Bring the outdoors to life
+
+- [ ] Drive foliage, grass and clouds from shared wind direction and strength. Keep trunks rooted, vary branch motion and fade movement with distance. Match tree portraits to nearby geometry.
+- [ ] Add small groups of butterflies by day and drifting leaves near trees. Reuse particle budgets with fireflies, dust and embers. Offer reduced motion.
+- [ ] Start weather with clear skies, overcast and rain. Blend cloud cover, fog, shadows, surface wetness, puddles and sound. Use room and roof data to keep rain outside.
+- [ ] Follow with thunderstorms, optional lightning flashes, snow and seasonal foliage palettes. Save weather overrides separately from permanent terrain and player colors.
+
+**Ready when** a clear afternoon can turn into rain and back without a lighting jump, indoor particles or persistent changes to painted objects.
+
+### 1.7 Photography
+
+- [ ] Add a camera mode with hidden HUD, free orbit, framing guides, field of view, exposure and focus distance. Keep depth of field optional on supported devices.
+- [ ] Let players pause the clock, preview weather and filters, save camera bookmarks and export a clean image. Restore the previous camera and atmosphere on exit unless explicitly applied.
+
+**Ready when** a player can reproduce the same shot at three times of day and return to play with the island unchanged.
+
+## 2. World building
+
+### 2.1 Protect existing islands
+
+- [ ] Define a versioned island snapshot containing seed, terrain edits, structures, placed objects, atmosphere and stable IDs. Migrate `elsewhere-v1`, `elsewhere.homes.1` and `elsewhere-atmosphere-v1` from copies. Keep the originals until the new save reloads successfully.
+- [ ] Add local export, validated import and recovery from a previous save. Give walls, doors and future interactive targets stable IDs. Group each drag or brush stroke into one undoable action.
+
+**Ready when** a furnished multi-storey home survives migration, export, import and a failed write with its lights and placements intact.
+
+### 2.2 Sculpt land and lay paths
+
+- [ ] Add raise, lower, flatten, smooth and restore brushes with radius, strength, height preview and touch controls. Store changes relative to the generated terrain.
+- [ ] Update affected terrain, shoreline, pond edges, collision, camera clearance and object heights together. Preview conflicts under buildings and allow cancel before committing.
+- [ ] Draw paths with endpoints, width, curves and surface choices such as dirt, stone and planks. Fit slopes, join intersections and keep thresholds walkable.
+
+**Ready when** a player can flatten a hill, connect the beach to the front door, walk the route and undo the changes without floating props or buried stairs.
+
+### 2.3 Landscape and expand construction
+
+- [ ] Add plant scatter, selective erase, density and scale variation. Respect paths, houses and protected player placements. Preview the same distribution that will be saved.
+- [ ] Extend the existing wall, roof, window and stair tools with snapping guides, room dimensions, copy, multi-select and group movement. Add porches, railings, decks and fences.
+- [ ] Rebuild only affected rooms and refresh cutaways, window lighting, collision and occlusion after edits. Preserve attached furniture or warn before detaching it.
+
+**Ready when** a player can build a two-storey cottage with a porch and garden on a phone, furnish it, reload and walk both floors.
+
+## 3. Customization
+
+### 3.1 Restyle furniture and buildings
+
+- [ ] Expose named material slots such as upholstery, frame, hardware and trim. Add swatches, custom colors, recent colors, finish selectors and reset per slot.
+- [ ] Add repeatable patterns with scale and rotation controls where UVs allow. Support optional model parts and safe variants from asset metadata. Store only overrides on each placement.
+- [ ] Add copy/paste style and saved palettes. Show a live preview with cancel, undo and a neutral lighting preview for matching colors.
+
+**Ready when** two copies of one chair can use different fabrics and frames after reload, while the catalog original stays unchanged.
+
+### 3.2 Personalize the player
+
+- [ ] Establish avatar attachment points and a shared rig. Add skin, hair, eyes, clothing and accessories with independent color choices and a rotating preview.
+- [ ] Save outfits separately from island state. Test idle, walking, turning and all three jumps. Replace unavailable items with defaults while retaining saved choices.
+
+**Ready when** a saved outfit survives reload, movement and a visit to another island without changing collision or camera height.
+
+## 4. Interactive objects
+
+### 4.1 Connect actions without code
+
+- [ ] Give objects a list of supported events and actions. Start with tap, enter area, time of day and timer events, plus open, close, toggle light and play sound actions.
+- [ ] Build a touch-friendly event → condition → action editor with a target picker, highlighted connections and a test button. Start with a lever controlling a remote door and two lamps.
+- [ ] Persist links by ID. Define behavior for renamed, copied and deleted targets. Show broken connections and allow repair or undo. Separate initial settings from live state.
+
+**Ready when** a player can wire, test, save and reopen a working switch without writing code.
+
+### 4.2 Add rules and visitor interactions
+
+- [ ] Add owner-only locks, knock events, cooldowns, delays, counters and simple conditions. Preview owner and guest behavior locally before connecting notifications.
+- [ ] Limit event chains and timer counts. Stop loops with a readable error and show the last actions in a debug view. Keep shared creations limited to supported actions.
+
+**Ready when** a visitor can knock but cannot bypass a lock, and an accidental loop stops without freezing the island.
+
+## 5. Social play
+
+### 5.1 Publish and visit
+
+- [ ] Add identity, island ownership, private drafts, cloud backup and revision history. Keep offline building available and handle conflicting edits without silently replacing a save.
+- [ ] Publish a read-only snapshot with a cover photo, spawn point and visibility setting. Start with private, friends and public. Validate permissions on the server.
+- [ ] Load a friend's island from a link with asset progress, missing-item placeholders, safe spawn and a return-home action. Keep guest changes temporary unless the owner allows an action.
+
+**Ready when** two accounts can publish, visit and return home while unpublished edits and private islands remain inaccessible to guests.
+
+### 5.2 Friends, discovery and live visits
+
+- [ ] Add friend requests, favorites, public island browsing and random visits. Exclude blocked, private and unavailable islands. Include mute, report and block controls.
+- [ ] Deliver opt-in knock notifications with cooldowns. Let the owner grant or revoke entry. Check permissions again when an invitation is used.
+- [ ] After snapshot visits work, add live presence, movement interpolation, shared door and light state, reconnect and visitor limits. Keep building owner-only initially.
+
+**Ready when** friends can meet, knock, enter with permission and reconnect with matching door state. A blocked visitor cannot rejoin.
+
+## 6. Bazaar
+
+### 6.1 Creator publishing
+
+- [ ] Start with a curated set of existing models. Define creator, asset ID, version, dimensions, pivot, tags, thumbnail, material slots, light anchors and reuse permissions.
+- [ ] Add GLB upload to a private preview. Validate file size, geometry, textures, external references and supported features before publishing. Show scale beside the avatar and estimated phone cost.
+- [ ] Add creator attribution, rights confirmation, reporting, review and removal. Keep published versions identifiable so updates cannot silently change existing builds.
+
+**Ready when** a creator can preview and publish a lamp with working light anchors, while an unsupported upload gets an actionable error.
+
+### 6.2 Collect and reuse
+
+- [ ] Give creators an island storefront. Add search, filters, favorites, creator pages and a collection tab in Furnish. Start with free collection.
+- [ ] Store versioned references, cache downloads and preserve attribution on placement. Offer explicit upgrades and a recoverable placeholder for missing or withdrawn assets.
+
+**Ready when** a visitor can collect a lamp, place and recolor it at home, then reopen the island with creator credit and lighting intact.
+
+## 7. Living worlds
+
+### 7.1 Movement and companions
+
+- [ ] Build walkable routes from terrain, floors, stairs, doors and obstacles. Refresh affected routes after building edits. Respect locked doors and provide recovery for stranded characters.
+- [ ] Start with one pet that follows, waits, rests and returns home. Add naming, appearance, favorite spots and simple interactions. Save its home and current behavior.
+
+**Ready when** the pet can follow from beach to bedroom, recover after furniture moves and stay out of locked rooms.
+
+### 7.2 NPCs and daily life
+
+- [ ] Add one resident with a home, destination and daily schedule. Let time, weather and accessible furniture influence walking, sitting, reading and sheltering.
+- [ ] Expose arrival, greeting and activity events to the interaction editor. Add ambient activities gradually and let owners disable them.
+- [ ] Simulate nearby characters in detail and update distant routines less often. Synchronize important state during live visits and check performance on the same phone route as Phase 1.
+
+**Ready when** a resident completes a day, adapts to rain and a blocked path, and resumes after reload without duplicating characters or events.
+
+---
+
+## Lighting implementation notes
+
+The original engineering checklist below records earlier decisions and experiments. The game plan above tracks follow-up work. A checked implementation can still need device verification.
 
 Goal: rooms and the island look like the cozy diorama references (soft corners, warm lamp pools, glowing string lights, calm color), using the flat-colored models we already have. Full effects on desktop, a lighter version on phones that still looks good, and nothing that crashes.
 
 ## Where we are
 
-Every lighting and atmosphere feature in the phases below is built and merged. What is left is checking and tuning on real devices, not new features:
+The main atmosphere features have merged. Device checks, visual tuning and feature gaps are tracked in game Phase 1 above.
 
 - **Phone check (Pixel 10, WebGPU, Medium):** the sky panel, moods, fog tint, glitter path, dust, the multiply tint, the window spot light, and speed. The window beam and the embers were not clearly seen in headless.
 - **Desktop WebGPU check:** light shafts (the sun's screen position may need a vertical flip), tilt-shift, the following sun shadow.
@@ -35,6 +234,8 @@ The references look good because of light, not textures. In order of impact:
 
 ## Quality tiers
 
+These are the original visual targets. In the live game, imported furniture still uses Lambert shading. High enables the post chain with edges disabled. Medium uses one 256 px lamp shadow and no sun map. Low has no shadow maps. Both lower tiers render directly with a screen tint and vignette. The game currently caps pixel ratio at 1.5.
+
 | | High (desktop) | Medium (phone) | Low (fallback) |
 | --- | --- | --- | --- |
 | Materials | PBR, sky reflections | PBR, no reflections | PBR, no reflections |
@@ -48,7 +249,7 @@ The references look good because of light, not textures. In order of impact:
 
 The tier is picked automatically, can be overridden (`#tier-medium` in the URL, or the Quality buttons), and steps down after a crash.
 
-## Phases
+## Lighting engineering phases
 
 ### Phase 0: Look test and device probe
 
@@ -96,7 +297,7 @@ Lessons so far:
 - [x] Ground (`soil.js`), tree portraits (`scenery.js`), ocean and pond (`landscape.js`) ported to TSL. Colors match the old game pixel for pixel in headless checks (ocean 28,122,176).
 - [x] Shadows: one sun map on High, none on Medium and Low (as before on phones). The Map view hides them by lowering shadow intensity, so nothing recompiles.
 - [ ] Verify on the Pixel 10 (WebGPU, both browsers) and a desktop with a real GPU: fps against the old game, shadows, tree cards, ponds.
-- [ ] Crafted material pipeline (PBR, matte, palette) for models. Held back so the island looks the same; lands with Phase 2.
+- [ ] Crafted material pipeline (PBR, matte, palette) for models. Tracked in game step 1.2.
 - [x] Tree cards and grass follow time of day through the shared `skyLight` tint (`atmosphere.js`). Cards are still daylight portraits, tinted, not rebaked.
 
 Lessons so far:
@@ -110,7 +311,7 @@ Lessons so far:
 
 - [x] Bake occlusion per placed object when it is placed or moved, against nearby objects, houses and a ground patch (`softcorners.js`).
 - [x] Cache bakes by signature in IndexedDB (`bakecache.js`), so a reload does not rebake.
-- [x] Bake house walls and floors after a house settles (1.5 s), cancelling stale bakes.
+- [x] Bake house floors with walls as blockers after a house settles (1.5 s), cancelling stale bakes.
 - [ ] Bake in a worker if main-thread slices cause hitches. Not needed yet; check on a phone.
 - [ ] Shared plant bake (`bakeShared` is written, not yet hooked to `scenery.js`). Toon items (rocks, starters) are skipped.
 - [ ] Check on a phone: bake time, hitches, and the House edge (.5 m) and vertex limit (40k).
@@ -123,8 +324,8 @@ Lessons so far:
 - [x] Kinds: lamp, fire (flicker), glow (wide, soft), strip (low, soft) and screen (cool, shimmer).
 - [x] Fixed light pool (high 16, medium 8, low 4), assigned by brightness and distance, with fades (`lights.js`).
 - [x] Placement: anchor from the object's own height, pushed out of wall boxes (no hot circles).
-- [x] Light controls in the object panel: schedule, color, strength. Kind and glow are not there yet.
-- [x] Schedules: always, night, off. A temporary Day/Dusk/Night button (`daylight.js`) stands in for Phase 5.
+- [x] Light controls in the object panel: schedule, kind, color and strength. Independent glow is still open.
+- [x] Schedules: always, night, off. The Sky panel now controls time.
 
 **Done when:** you can select any object, make it a light, and see it light the room in its own color.
 
@@ -149,7 +350,7 @@ Lessons so far:
 
 - [x] Window glass glows at night when lamps inside are on (not checked up close yet).
 - [~] Daylight through windows: High uses the sun shadow. Phones get one spot light outside the nearest sunny window (`lights.js`). Runs without errors; the beam was not clearly seen in headless.
-- [~] Indoor lights are 30% as strong when you stand outside that house. High tier: one lamp casts real shadows, so walls block it. Medium and low: range capped at 5 m, so some light can still leak. Not checked on a phone.
+- [~] Indoor lights are 30% as strong when you stand outside that house. High tier: one lamp casts real shadows, so walls block it. Medium also has one shadowed lamp. Low has none. Indoor range limits reduce leaks. Not checked on a phone.
 - [x] Cutaway: walls facing the camera lower smoothly when you are inside.
 
 ### Phase 7: Moods and authoring
@@ -189,5 +390,5 @@ Lessons so far:
 | `lighting/moods.js` | Mood presets |
 | `lighting/engine.js` | WebGPU or WebGL2 choice |
 | `vendor/three-r187/` | three.js r187 (WebGPU build) and the addons the look test uses |
-| `postprocessing/`, `shaders/`, `math/`, `modifiers/`, `controls/` | three.js r170 addons for the game, unchanged |
+| `gamepost.js`, `vignette.js` | In-game High effects and lightweight screen treatment |
 | `vendor/three-mesh-bvh/` | Fast raycasts for the bake (MIT) |
