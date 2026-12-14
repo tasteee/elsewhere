@@ -1,8 +1,9 @@
 import * as T from 'three/webgpu'
 import {tile,key,neighbors,elevation,story} from './plan.js'
 import {height} from './landscape.js'
+import {patchMaterial,addOpenOcclusion} from './lighting/materials.js'
 
-const material = new T.MeshLambertMaterial({vertexColors:true,side:T.FrontSide})
+const material = patchMaterial(new T.MeshLambertNodeMaterial({vertexColors:true,side:T.FrontSide}))
 const cube = new T.BoxGeometry(1,1,1).toNonIndexed().attributes.position
 const colors = new Map()
 const getColor = shade => {
@@ -33,7 +34,9 @@ const batch = () => {
     geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
     geometry.setAttribute('color',new T.Float32BufferAttribute(shades,3))
     geometry.computeVertexNormals()
+    addOpenOcclusion(geometry)
     const mesh = new T.Mesh(geometry,material)
+    mesh.userData.softCorners = true
     mesh.castShadow = true
     mesh.receiveShadow = true
     return mesh

@@ -1,7 +1,7 @@
 <!doctype html><html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Little Elsewhere</title><link rel="stylesheet" href="./zest/tokens.css">
 <link rel="stylesheet" href="./hud.css">
 
-<link rel="stylesheet" href="./builder.css"><link rel="stylesheet" href="./studio.css"><script type="importmap">{"imports":{"three":"./vendor/three-r187/three.webgpu.js","three/webgpu":"./vendor/three-r187/three.webgpu.js","three/tsl":"./vendor/three-r187/three.tsl.js","three/addons/":"./vendor/three-r187/addons/"}}</script><script type="module" src="./zest/elements/z-button.js"></script></head><body>
+<link rel="stylesheet" href="./builder.css"><link rel="stylesheet" href="./studio.css"><script type="importmap">{"imports":{"three":"./vendor/three-r187/three.webgpu.js","three/webgpu":"./vendor/three-r187/three.webgpu.js","three/tsl":"./vendor/three-r187/three.tsl.js","three/addons/":"./vendor/three-r187/addons/","three-mesh-bvh":"./vendor/three-mesh-bvh/index.module.js"}}</script><script type="module" src="./zest/elements/z-button.js"></script></head><body>
 <div id="notice" hidden role="alert"><section class="glass"><h1>Little Elsewhere</h1>
 <p id="reason"></p><z-button id="retry">Retry 3D</z-button></section></div>
 <div class="top">
@@ -69,6 +69,8 @@ import {createGroundMaterial} from './soil.js'
 import {createMeadow,createShadows} from './meadow.js'
 import {createScenery,bakePlant} from './scenery.js'
 import {createStudio} from './studio.js'
+import {createSoftCorners} from './softcorners.js'
+import {patchMaterial,addOpenOcclusion} from './lighting/materials.js'
 import {createMotion} from './motion.js'
 import {createBuilder} from './builder.js'
 import {createViewpoint} from './viewpoint.js'
@@ -121,6 +123,8 @@ ground.castShadow = false
 const meadow = createMeadow()
 scene.add(meadow)
 const shadows = createShadows(scene)
+const softCorners = createSoftCorners({settings:graphics.settings,isMobile,camera})
+window.softCornerStats = softCorners.stats
 let needsShadows = true
 const waterMat = createWater()
 const pondMat = createPondMaterial()
@@ -139,7 +143,7 @@ const getBase = asset => {
   return base
 }
 
-const loader=new GLTFLoader();const cache=new Map();const getModel=async asset=>{if(!asset.model)return make(asset.id);const path=asset.model;let promise=cache.get(path);if(!promise){promise=loader.loadAsync(new URL(path,getBase(asset)).href).then(gltf=>{const model=gltf.scene;if(asset.local)return bakePlant(model);model.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.receiveShadow=true;const convert=m=>new T.MeshLambertMaterial({color:m.color||0xffffff,map:m.map||null,transparent:m.transparent,opacity:m.opacity,alphaTest:m.alphaTest,side:m.side,vertexColors:m.vertexColors});o.material=Array.isArray(o.material)?o.material.map(convert):convert(o.material)});const b=new T.Box3().setFromObject(model);model.position.y-=b.min.y;const g=new T.Group();g.add(model);return g});cache.set(path,promise);promise.catch(()=>cache.delete(path))}return (await promise).clone(true)};
+const loader=new GLTFLoader();const cache=new Map();const getModel=async asset=>{if(!asset.model)return make(asset.id);const path=asset.model;let promise=cache.get(path);if(!promise){promise=loader.loadAsync(new URL(path,getBase(asset)).href).then(gltf=>{const model=gltf.scene;if(asset.local)return bakePlant(model);model.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.receiveShadow=true;const convert=m=>{const next=patchMaterial(new T.MeshLambertNodeMaterial({color:m.color||0xffffff,map:m.map||null,transparent:m.transparent,opacity:m.opacity,alphaTest:m.alphaTest,side:m.side,vertexColors:m.vertexColors}));next.userData.softCorners=true;return next};addOpenOcclusion(o.geometry);o.material=Array.isArray(o.material)?o.material.map(convert):convert(o.material)});const b=new T.Box3().setFromObject(model);model.position.y-=b.min.y;const g=new T.Group();g.add(model);return g});cache.set(path,promise);promise.catch(()=>cache.delete(path))}return (await promise).clone(true)};
 let studio
 let records=[],objects=new Map(),building=false;const save=()=>{needsShadows = true;try{localStorage.setItem('elsewhere-v1',JSON.stringify(records))}catch{toast("Storage full · changes unsaved")}};const toast=s=>{$('toast').textContent=s;$('toast').style.opacity=1;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').style.opacity=0,2300)};const add=async record=>{
   const coast = shore(record.x,record.z)
@@ -147,7 +151,7 @@ let records=[],objects=new Map(),building=false;const save=()=>{needsShadows = t
   const g = await getModel(record.asset)
   const floor = studio?.houses.floorAt(record.x,record.z,record.storey || 0)
   const base = floor ?? height(record.x,record.z)
-  g.position.set(record.x,base+(record.lift||0),record.z);g.rotation.y=record.r||0;g.scale.setScalar(record.scale || 1);g.userData.record=record;scenery.register(g);objects.set(record.uid,g);studio?.houses.anchorObject(g);needsShadows=true;return g};const uid=()=>crypto.randomUUID?.()||String(Date.now()+Math.random());const random=(()=>{let n=736;return()=>{n=(n*1664525+1013904223)>>>0;return n/4294967296}})();const initial=[];const seed=(id,x,z,r=0)=>initial.push({uid:uid(),asset:starter.find(a=>a.id===id) ?? {id},x,z,r});
+  g.position.set(record.x,base+(record.lift||0),record.z);g.rotation.y=record.r||0;g.scale.setScalar(record.scale || 1);g.userData.record=record;softCorners.prepareObject(g);scenery.register(g);objects.set(record.uid,g);studio?.houses.anchorObject(g);needsShadows=true;return g};const uid=()=>crypto.randomUUID?.()||String(Date.now()+Math.random());const random=(()=>{let n=736;return()=>{n=(n*1664525+1013904223)>>>0;return n/4294967296}})();const initial=[];const seed=(id,x,z,r=0)=>initial.push({uid:uid(),asset:starter.find(a=>a.id===id) ?? {id},x,z,r});
 const plants = [foliage['cherry-blossoms'],foliage.hydrangeas,foliage.roses,foliage.apples,foliage['coconut-palms'],foliage.boxwoods]
 const garden = [[0,-8,-4],[1,-6,-3],[2,-4,-3],[3,4,-4],[4,-10,14],[5,-3,-5],[1,-8,-2],[2,-5,2],[0,-6,5]]
 
@@ -403,6 +407,7 @@ studio = createStudio({
     keys.clear()
     needsShadows=true
   },
+  softCorners,
   dirty:()=>{ needsShadows=true }
 })
 
@@ -492,6 +497,7 @@ const updateCamera = dt => {
 const tick = () => {
   const dt = Math.min(clock.getDelta(),.05)
   const time = clock.elapsedTime
+  softCorners.update(performance.now())
   const updateSolids = needsShadows && !building
   if (updateSolids) motion.refresh(objects,studio.houses.solids)
   cameraDrag.update(dt)

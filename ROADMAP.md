@@ -98,10 +98,12 @@ Lessons so far:
 
 ### Phase 2: Soft corners in the game
 
-- [ ] Bake occlusion per placed object when it is placed or moved, only for nearby objects.
-- [ ] Cache bakes by record id, so a reload does not rebake.
-- [ ] Bake house walls and floors when a house changes.
-- [ ] Bake in a worker if main-thread slices cause hitches.
+- [x] Bake occlusion per placed object when it is placed or moved, against nearby objects, houses and a ground patch (`softcorners.js`).
+- [x] Cache bakes by signature in IndexedDB (`bakecache.js`), so a reload does not rebake.
+- [x] Bake house walls and floors after a house settles (1.5 s), cancelling stale bakes.
+- [ ] Bake in a worker if main-thread slices cause hitches. Not needed yet; check on a phone.
+- [ ] Shared plant bake (`bakeShared` is written, not yet hooked to `scenery.js`). Toon items (rocks, starters) are skipped.
+- [ ] Check on a phone: bake time, hitches, and the House edge (.5 m) and vertex limit (40k).
 
 **Done when:** placing furniture shows soft contact shading within a second, on a phone.
 

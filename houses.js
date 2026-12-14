@@ -185,6 +185,7 @@ export const createHouses = game => {
     }
     root.updateMatrixWorld(true)
     game.dirty()
+    game.softCorners?.bakeHouse(root,state)
     return plan
   }
 

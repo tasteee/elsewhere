@@ -10,7 +10,7 @@ import {addOpenOcclusion} from './materials.js'
 // edge per pass, so it needs about twice as many passes as
 // halvings.
 
-const sliceBudgetMs = 10
+const defaultSliceMs = 10
 const originLift = .004
 const goldenAngle = Math.PI*(3-Math.sqrt(5))
 const tessellationPasses = 9
@@ -41,13 +41,17 @@ const createDirections = count => {
   return directions
 }
 
+// Safe to call again: a mesh that was already split is left alone.
 export const prepareReceiver = (mesh,maxEdge) => {
+  const wasPrepared = Boolean(mesh.userData.occluderGeometry)
+  if (wasPrepared) return
   const source = mesh.geometry
   const modifier = new TessellateModifier(maxEdge,tessellationPasses)
   const dense = modifier.modify(source)
   addOpenOcclusion(dense)
   mesh.userData.occluderGeometry = source
   mesh.geometry = dense
+  source.dispose()
 }
 
 const getOccluderSource = mesh => {
@@ -135,6 +139,8 @@ const getVertexKey = (origin,normal) => {
   return `${place}|${facing}`
 }
 
+const shouldStop = context => context.isCancelled?.() === true
+
 const bakeMesh = async (mesh,context) => {
   const geometry = mesh.geometry
   const positions = geometry.attributes.position
@@ -159,12 +165,13 @@ const bakeMesh = async (mesh,context) => {
     output.array[vertexIndex] = visibility
     context.doneVertices += 1
     const elapsed = performance.now()-sliceStart
-    const isSliceFull = elapsed > sliceBudgetMs
+    const isSliceFull = elapsed > context.sliceMs
     if (!isSliceFull) continue
     output.needsUpdate = true
     context.onProgress(context.doneVertices/context.totalVertices)
     await yieldToBrowser()
     sliceStart = performance.now()
+    if (shouldStop(context)) return
   }
 
   output.needsUpdate = true
@@ -176,8 +183,13 @@ const isReceiver = mesh => {
   return !isSkipped && hasNormals
 }
 
+// Receivers get baked. options.occluders are extra meshes that
+// block rays but are not baked (neighbors, a ground patch).
+// options.sliceMs sets how long one slice may hold the thread.
+// options.isCancelled is checked between slices.
 export const bakeOcclusion = async (meshes,options,onProgress) => {
-  const occluder = buildOccluder(meshes)
+  const extraOccluders = options.occluders ?? []
+  const occluder = buildOccluder([...meshes,...extraOccluders])
   const bvh = new MeshBVH(occluder)
   const receivers = meshes.filter(isReceiver)
   const totalVertices = receivers.reduce((sum,mesh) => sum+mesh.geometry.attributes.position.count,0)
@@ -193,10 +205,16 @@ export const bakeOcclusion = async (meshes,options,onProgress) => {
     bitangent:new T.Vector3(),
     doneVertices:0,
     totalVertices,
-    onProgress
+    onProgress,
+    sliceMs:options.sliceMs ?? defaultSliceMs,
+    isCancelled:options.isCancelled
   }
 
-  for (const mesh of receivers) await bakeMesh(mesh,context)
+  for (const mesh of receivers) {
+    if (shouldStop(context)) break
+    await bakeMesh(mesh,context)
+  }
+
   onProgress(1)
-  return {vertices:totalVertices,triangles:occluder.index.count/3}
+  return {vertices:totalVertices,triangles:occluder.index.count/3,wasCancelled:shouldStop(context)}
 }
