@@ -81,37 +81,43 @@
   color:var(--text-strong);background:var(--surface-default);
   border-color:var(--accent-primary)
 }
+/* The lookbook is a grid of 510 x 951 cells, one per preset. A
+   look card shows the top of a cell. An item card shows a square
+   half a cell wide, centered, starting --crop-y down the cell. */
+.fitting-look-card {
+  --column:0;--row:0;--crop-y:0;
+  --lookbook-columns:5;--lookbook-rows:3;
+  --cell-ratio:1.8647;--look-ratio:1.0379;--item-ratio:3.7294
+}
 .fitting-look-picture {
   display:block;width:100%;aspect-ratio:1;
   border-radius:var(--radius-md);background-color:var(--surface-strong);
   background-image:url('./v1/lookbook.jpg');background-repeat:no-repeat;
-  background-size:600% auto
+  background-size:calc(var(--lookbook-columns)*200%) auto;
+  background-position:
+    calc((var(--column)*2 + .5)/(var(--lookbook-columns)*2 - 1)*100%)
+    calc((var(--row) + var(--crop-y))*var(--item-ratio)/(var(--lookbook-rows)*var(--item-ratio) - 1)*100%)
 }
 .fitting-look-card.isEmpty .fitting-look-picture {background-image:none}
 .fitting-look-card[data-crop='look'] .fitting-look-picture {
-  aspect-ratio:634/658;background-size:300% auto
-}
-.fitting-look-card {
-  --column:0;--row:0;--crop-y:0
+  aspect-ratio:634/658;
+  background-size:calc(var(--lookbook-columns)*100%) auto;
+  background-position:
+    calc(var(--column)/(var(--lookbook-columns) - 1)*100%)
+    calc(var(--row)*var(--cell-ratio)/(var(--lookbook-rows)*var(--cell-ratio) - var(--look-ratio))*100%)
 }
 .fitting-look-card[data-column='1'] {--column:1}
 .fitting-look-card[data-column='2'] {--column:2}
+.fitting-look-card[data-column='3'] {--column:3}
+.fitting-look-card[data-column='4'] {--column:4}
 .fitting-look-card[data-row='1'] {--row:1}
-.fitting-look-card[data-crop='hair'] {--crop-y:.01}
-.fitting-look-card[data-crop='top'] {--crop-y:.24}
-.fitting-look-card[data-crop='hands'] {--crop-y:.36}
-.fitting-look-card[data-crop='bottom'] {--crop-y:.40}
-.fitting-look-card[data-crop='feet'] {--crop-y:.49}
-.fitting-look-card:not([data-crop='look']) .fitting-look-picture {
-  background-position:
-    calc(var(--column)*40% + 10%)
-    calc((var(--row) + var(--crop-y))*63.05%)
-}
-.fitting-look-card[data-crop='look'][data-column='0'] .fitting-look-picture {background-position-x:0%}
-.fitting-look-card[data-crop='look'][data-column='1'] .fitting-look-picture {background-position-x:50%}
-.fitting-look-card[data-crop='look'][data-column='2'] .fitting-look-picture {background-position-x:100%}
-.fitting-look-card[data-crop='look'][data-row='0'] .fitting-look-picture {background-position-y:0%}
-.fitting-look-card[data-crop='look'][data-row='1'] .fitting-look-picture {background-position-y:87.7%}
+.fitting-look-card[data-row='2'] {--row:2}
+.fitting-look-card[data-crop='hair'] {--crop-y:0}
+.fitting-look-card[data-crop='accessory'] {--crop-y:.1}
+.fitting-look-card[data-crop='top'] {--crop-y:.22}
+.fitting-look-card[data-crop='hands'] {--crop-y:.32}
+.fitting-look-card[data-crop='bottom'] {--crop-y:.44}
+.fitting-look-card[data-crop='feet'] {--crop-y:.65}
 .fitting-look-name {
   font-size:var(--font-size-xs);font-weight:var(--font-weight-medium);
   text-align:center

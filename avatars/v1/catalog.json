@@ -20,6 +20,7 @@
         "bottom": "Bottom_Track",
         "feet": "Feet_Track",
         "hands": "Hands_Track",
+        "accessory": null,
         "fringe": "Hair_Sweep",
         "hair": "Hair_Bun"
       },
@@ -30,8 +31,8 @@
       },
       "triangles": 19316,
       "primitives": 35,
-      "bytes": 1893976,
-      "sha256": "14ff9db65b1041dc8dde77bd5f750888e50ceb292fb55bec2fe0476045e75992"
+      "bytes": 1891212,
+      "sha256": "8c882ec7950663e1173c5ce0da1b326cc92bde4897f19116b7f826399bc92aba"
     },
     {
       "id": "sundae",
@@ -42,6 +43,7 @@
         "bottom": "Bottom_Sundae",
         "feet": "Feet_Sundae",
         "hands": null,
+        "accessory": null,
         "fringe": "Hair_Bangs",
         "hair": "Hair_Bob"
       },
@@ -52,8 +54,8 @@
       },
       "triangles": 30832,
       "primitives": 37,
-      "bytes": 3105436,
-      "sha256": "298338d341cd7cc8f0de713baa182aa9e32f7eae973ab9dc6842bbaeb1a9132e"
+      "bytes": 3103120,
+      "sha256": "91cb3032aec28107133c80d68fae69b9f3d605e22f67fd4f745d6016d7cde08b"
     },
     {
       "id": "nocturne",
@@ -64,6 +66,7 @@
         "bottom": "Bottom_Nocturne",
         "feet": "Feet_Nocturne",
         "hands": "Hands_Nocturne",
+        "accessory": null,
         "fringe": "Hair_Sweep",
         "hair": "Hair_Waves"
       },
@@ -74,8 +77,8 @@
       },
       "triangles": 22128,
       "primitives": 31,
-      "bytes": 2285624,
-      "sha256": "fd80e9facf439e34b9c17ab10650e3cecbc8080dce8b5d725b23604148c7e1ca"
+      "bytes": 2282652,
+      "sha256": "42f87ab5c4b73214d4cb8b90d25424eaab474ed1dfc4e1e567ec71495189c0db"
     },
     {
       "id": "muse",
@@ -86,6 +89,7 @@
         "bottom": "Bottom_Muse",
         "feet": "Feet_Muse",
         "hands": null,
+        "accessory": null,
         "fringe": "Hair_Sweep",
         "hair": "Hair_Straight"
       },
@@ -96,8 +100,8 @@
       },
       "triangles": 20620,
       "primitives": 27,
-      "bytes": 2146764,
-      "sha256": "dfacd19b0769076e00c7fd01dba31ff87a75850a13bfb26485c1e62c3b4d8bae"
+      "bytes": 2143560,
+      "sha256": "0577c5154d2892fae80115d4d9494687ec523b2299905de118254939a92e3b7e"
     },
     {
       "id": "raven",
@@ -108,6 +112,7 @@
         "bottom": "Bottom_Raven",
         "feet": "Feet_Raven",
         "hands": "Hands_Raven",
+        "accessory": null,
         "fringe": "Hair_Sweep",
         "hair": "Hair_Ponytail"
       },
@@ -118,8 +123,8 @@
       },
       "triangles": 26712,
       "primitives": 32,
-      "bytes": 2993412,
-      "sha256": "fe7c0974dce0729fc9b7310c6b3e3e542c7bff64c3a7e2eebaa731f0f375ca5a"
+      "bytes": 2990512,
+      "sha256": "a148e60ed83a4e9bfc646c25ff4c3bda936aabe8781aea9604d39292eb21c43e"
     },
     {
       "id": "rebel",
@@ -130,6 +135,7 @@
         "bottom": "Bottom_Rebel",
         "feet": "Feet_Rebel",
         "hands": null,
+        "accessory": null,
         "fringe": "Hair_Bangs",
         "hair": "Hair_Waves"
       },
@@ -140,8 +146,215 @@
       },
       "triangles": 23488,
       "primitives": 29,
-      "bytes": 2658348,
-      "sha256": "3d3f9d6bc816fbdb5e863bec1b0eba8a57106bdef90d41d4d1a13d8ef00facb4"
+      "bytes": 2655624,
+      "sha256": "09f0041c27322b2adda1da146d328c9245081c84e807e1e3f3c170c5e8825418"
+    },
+    {
+      "id": "hexheart",
+      "label": "Hexheart",
+      "file": "Hexheart.glb",
+      "slots": {
+        "top": "Top_Hexheart",
+        "bottom": "Bottom_Hexheart",
+        "feet": "Feet_Hexheart",
+        "hands": null,
+        "accessory": "Accessory_Hexheart",
+        "fringe": "Hair_Bangs",
+        "hair": "Hair_Waves"
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#d0508a",
+        "hair": "#2b2230"
+      },
+      "triangles": 23180,
+      "primitives": 38,
+      "bytes": 2804960,
+      "sha256": "6017fa4b2a249902a2b5c2f8b7aa9d81c01eaee9b58ae4c17c0cca5ad1fde75b"
+    },
+    {
+      "id": "frosting",
+      "label": "Frosting",
+      "file": "Frosting.glb",
+      "slots": {
+        "top": "Top_Frosting",
+        "bottom": "Bottom_Frosting",
+        "feet": "Feet_Frosting",
+        "hands": null,
+        "accessory": "Accessory_Frosting",
+        "fringe": "Hair_Sweep",
+        "hair": "Hair_Waves"
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#8a5a7a",
+        "hair": "#3a2a2e"
+      },
+      "triangles": 23740,
+      "primitives": 29,
+      "bytes": 2711556,
+      "sha256": "92d2ae08b254ef96384bd96630e385c7781be605eadb3f47bb1347d50c738132"
+    },
+    {
+      "id": "prism",
+      "label": "Prism",
+      "file": "Prism.glb",
+      "slots": {
+        "top": "Top_Prism",
+        "bottom": "Bottom_Prism",
+        "feet": "Feet_Prism",
+        "hands": null,
+        "accessory": null,
+        "fringe": "Hair_Bangs",
+        "hair": "Hair_Straight"
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#9a6fd0",
+        "hair": "#f3c6dc"
+      },
+      "triangles": 26220,
+      "primitives": 33,
+      "bytes": 3403544,
+      "sha256": "1254e98b7da3ddddd73fb1004f1b8c3877166c7ac5eabd278d06015b7e6b3398"
+    },
+    {
+      "id": "kitty",
+      "label": "Kitty",
+      "file": "Kitty.glb",
+      "slots": {
+        "top": "Top_Kitty",
+        "bottom": "Bottom_Kitty",
+        "feet": "Feet_Kitty",
+        "hands": "Hands_Kitty",
+        "accessory": null,
+        "fringe": "Hair_Sweep",
+        "hair": "Hair_Straight"
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#3d7fc4",
+        "hair": "#f4e1b8"
+      },
+      "triangles": 35190,
+      "primitives": 30,
+      "bytes": 7009988,
+      "sha256": "5d84cfdf3d35a484d1b865ec57ad32fb83ee0ecfb5606dbdee1250b78b02e234"
+    },
+    {
+      "id": "petal",
+      "label": "Petal",
+      "file": "Petal.glb",
+      "slots": {
+        "top": "Top_Petal",
+        "bottom": "Bottom_Petal",
+        "feet": "Feet_Petal",
+        "hands": null,
+        "accessory": null,
+        "fringe": "Hair_Bangs",
+        "hair": "Hair_Bob"
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#a05a3c",
+        "hair": "#6b4636"
+      },
+      "triangles": 21108,
+      "primitives": 32,
+      "bytes": 2482736,
+      "sha256": "ede1accc6736007c846c3dc3ed7f6ad857cff8a0a0e0c8f712e23bf16f7b1641"
+    },
+    {
+      "id": "pixie",
+      "label": "Pixie",
+      "file": "Pixie.glb",
+      "slots": {
+        "top": "Top_Pixie",
+        "bottom": "Bottom_Pixie",
+        "feet": "Feet_Pixie",
+        "hands": null,
+        "accessory": "Accessory_Pixie",
+        "fringe": "Hair_Sweep",
+        "hair": "Hair_Waves"
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#c76ba8",
+        "hair": "#f7d3e6"
+      },
+      "triangles": 27436,
+      "primitives": 28,
+      "bytes": 3287688,
+      "sha256": "5efa3859afd41dc282c20eb457295f30dbedda659072aff3d4f4d4ee73d75672"
+    },
+    {
+      "id": "candy",
+      "label": "Candy",
+      "file": "Candy.glb",
+      "slots": {
+        "top": "Top_Candy",
+        "bottom": "Bottom_Candy",
+        "feet": "Feet_Candy",
+        "hands": null,
+        "accessory": null,
+        "fringe": "Hair_Sweep",
+        "hair": "Hair_Ponytail"
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#5a8fd8",
+        "hair": "#f2dcc0"
+      },
+      "triangles": 19256,
+      "primitives": 27,
+      "bytes": 2076432,
+      "sha256": "2eedad3a65226620f3d468d62b0d20880fdf2b425d3642bd69ec24eb4d13c21f"
+    },
+    {
+      "id": "lilac",
+      "label": "Lilac",
+      "file": "Lilac.glb",
+      "slots": {
+        "top": "Top_Lilac",
+        "bottom": "Bottom_Lilac",
+        "feet": "Feet_Lilac",
+        "hands": null,
+        "accessory": "Accessory_Lilac",
+        "fringe": "Hair_Bangs",
+        "hair": "Hair_Waves"
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#9070c8",
+        "hair": "#34263d"
+      },
+      "triangles": 25598,
+      "primitives": 36,
+      "bytes": 3177316,
+      "sha256": "37b8f740642d2e6f2e5b4b4972c069fc30ee5e6c010548e36a3b2efbab82380c"
+    },
+    {
+      "id": "ribbon",
+      "label": "Ribbon",
+      "file": "Ribbon.glb",
+      "slots": {
+        "top": "Top_Ribbon",
+        "bottom": "Bottom_Ribbon",
+        "feet": "Feet_Ribbon",
+        "hands": null,
+        "accessory": "Accessory_Ribbon",
+        "fringe": "Hair_Sweep",
+        "hair": "Hair_Straight"
+      },
+      "colors": {
+        "skin": "#ffbe98",
+        "iris": "#7a4a3a",
+        "hair": "#2a2026"
+      },
+      "triangles": 22124,
+      "primitives": 33,
+      "bytes": 2582752,
+      "sha256": "18f2638557e2a0100967dde831dfbfd97614315662c2f9badafd387566dc92b2"
     }
   ],
   "joints": [

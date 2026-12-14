@@ -27,9 +27,9 @@ The assets are staged. The game still draws its procedural player. Each stage be
 | Slot | Contract |
 | --- | --- |
 | Core | Keep Body, Base, Face, Expression, Eyes and Hair_Base once per player. Base supplies fitted coverage. |
-| Clothing | Exactly one Top, Bottom and Feet. Feet includes legwear. Hands can be empty. Nocturne and Muse split at the waist. |
+| Clothing | Exactly one Top, Bottom and Feet. Feet includes legwear. Hands and Accessory can be empty. Nocturne and Muse split at the waist. |
 | Hair | One fringe from Sweep or Bangs and one back from Bun, Bob, Waves, Straight or Ponytail. |
-| Future accessories | Define local anchor offsets for Head, Chest, Hips and Hand.L / Hand.R. Rigid accessories follow bones. Deforming items use skin weights. |
+| Accessories | One optional accessory, such as wings or a hair bow, skinned to the rig like clothing. Future rigid accessories: define local anchor offsets for Head, Chest, Hips and Hand.L / Hand.R. Rigid accessories follow bones. Deforming items use skin weights. |
 
 - Load one dressed preset for a complete look. For a mix, reuse the current core and fetch only missing donor presets. Each file duplicates the core. Extract the requested node with all child primitives, then release the unused donor instance. Never attach an entire second character.
 - Cache immutable source assets by URL. Use the vendored [SkeletonUtils](../vendor/three-r187/addons/utils/SkeletonUtils.js) clone for an independent preview or visitor. Resolve original GLTF node names through loader associations where necessary. Runtime bone names may have punctuation removed. Validate the catalog joint order, parent structure and inverse bind matrices before sharing the live skeleton.
@@ -91,7 +91,7 @@ Use a separate local key `elsewhere-avatar-v1`. The existing `elsewhere-v1` arra
 }
 ```
 
-Treat these published node names as stable item IDs in v1. Map renamed items with aliases on migration. Resolve each ID against the correct catalog slot. Validate six-digit hex, finite weights in 0–1 and bounded text. Missing weights default to zero. Separate requested and resolved IDs so a missing item can return later. Fall back to Track per required slot and bare hands for missing gloves. Avoid silently replacing unknown future versions. Save only choices, never GLB bytes, scene nodes, arbitrary URLs or animation state.
+Treat these published node names as stable item IDs in v1. Map renamed items with aliases on migration. Resolve each ID against the correct catalog slot. Validate six-digit hex, finite weights in 0–1 and bounded text. Missing weights default to zero. Separate requested and resolved IDs so a missing item can return later. Fall back to Track per required slot, bare hands for missing gloves and no accessory for a missing one. Avoid silently replacing unknown future versions. Save only choices, never GLB bytes, scene nodes, arbitrary URLs or animation state.
 
 **Accept** — save a named look, change islands locally or regenerate terrain, reload and restore it. Compare the island save before and after editing alone. Exercise Cancel, denied storage, malformed JSON, a missing donor, repeated open/close and an interrupted touch. No stuck movement, lost choices or accidental placements.
 
@@ -117,6 +117,6 @@ All styles remain available to every body. Use continuous controls and optional 
 | Performance | Compare the same route with the procedural player, Track and Sundae on phone and desktop. Record transfer bytes, frame-time median and p95, render calls, triangles and memory after 20 swaps. Require stable memory after warm-up and preserve the device tier's frame target. |
 | Visits | In Phase 5 send versioned appearance choices only. Resolve against trusted local items, isolate each visitor's materials and rig, and remove them on disconnect. A host island cannot overwrite the visitor's profile. |
 
-The current presets contain 19,316–30,832 triangles and 27–37 GLTF primitives each. Measure actual render calls, including shadows. Start with one preset download and load donors on demand. If mixed looks cause repeated full downloads, export a shared core and per-slot assets from the Blender source while preserving item IDs. Profile before merging materials that need separate dyes. Use the map locator at long distance and limit distant visitor animation work.
+The current presets contain 19,256–35,190 triangles and 27–38 GLTF primitives each. Kitty is the largest because of its fishnet legwear. Measure actual render calls, including shadows. Start with one preset download and load donors on demand. If mixed looks cause repeated full downloads, export a shared core and per-slot assets from the Blender source while preserving item IDs. Profile before merging materials that need separate dyes. Use the map locator at long distance and limit distant visitor animation work.
 
 **Rollout** — enable the new visual by default after the local gates pass. Retain the procedural fallback for failed loads. Keep profile reads backward compatible so disabling the new renderer never erases a saved look.
