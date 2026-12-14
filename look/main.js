@@ -364,7 +364,9 @@ const start = async () => {
 
   const onEngine = engineId => {
     saveEngine(engineId)
-    location.reload()
+    const url = new URL(location.href)
+    url.searchParams.delete('engine')
+    location.assign(url.href)
   }
 
   const ui = createControls({

@@ -146,11 +146,12 @@ const createDome = () => {
 
 // ---- atmosphere ------------------------------------------------------
 
-export const createAtmosphere = world => {
+export const createAtmosphere = (world,baselineHours) => {
   const dome = createDome()
   const state = createState()
   const direction = new T.Vector3()
-  const saved = readSaved()
+  const isBaseline = baselineHours !== undefined
+  const saved = isBaseline ? {...defaultSaved,hours:baselineHours} : readSaved()
   const mood = createMoodState()
   let hours = saved.hours
   let isCycling = false
@@ -274,6 +275,7 @@ export const createAtmosphere = world => {
   }
 
   const save = () => {
+    if (isBaseline) return
     const data = {hours,mood:moodId,moodStrength,lightStrength,secondsPerDay}
     try {
       localStorage.setItem(storageKey,JSON.stringify(data))

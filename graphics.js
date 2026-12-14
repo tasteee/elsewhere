@@ -25,7 +25,7 @@ const readHashTier = () => {
 // WebGPU when the browser has it, WebGL2 otherwise. The engine
 // choice from the look test (WebGL2 forces the fallback) is
 // shared, so one device can be compared in both places.
-const startRenderer = async (settings,isMobile) => {
+const startRenderer = async isMobile => {
   const powerPreference = isMobile ? 'low-power' : 'high-performance'
   const forceWebGL = readEngine() === 'webgl'
 
@@ -48,10 +48,19 @@ const getBackendLabel = renderer => {
 
 // Returns {renderer, tier, settings, backend, didFallBack, reason,
 // markHealthy} or null when graphics could not start.
-export const createGraphics = async isMobile => {
+const getSettings = (tier,overrides) => {
+  const settings = tierSettings[tier]
+  if (!overrides) return settings
+  const lampShadowSize = overrides.shadows ? settings.lampShadowSize : 0
+  const usesShadows = settings.usesShadows && overrides.shadows
+  const usesComposer = settings.usesComposer && overrides.post
+  return {...settings,lampShadowSize,usesShadows,usesComposer}
+}
+
+export const createGraphics = async (isMobile,overrides,probe) => {
   const choice = chooseTier(readHashTier())
-  const settings = tierSettings[choice.tier]
-  const renderer = await startRenderer(settings,isMobile)
+  const settings = getSettings(choice.tier,overrides)
+  const renderer = await startRenderer(isMobile)
   if (!renderer) return null
 
   document.body.prepend(renderer.domElement)
@@ -72,6 +81,7 @@ export const createGraphics = async isMobile => {
   renderer.onDeviceLost = () => {
     isLost = true
     recordCrash(choice.tier)
+    probe?.('Graphics context lost')
     showProblem('The 3D view stopped. Retry to reopen your saved island.')
   }
 

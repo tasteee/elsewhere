@@ -1,5 +1,6 @@
 <!doctype html><html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Little Elsewhere</title><link rel="stylesheet" href="./zest/tokens.css">
 <link rel="stylesheet" href="./hud.css">
+<link rel="stylesheet" href="./baseline.css">
 
 <link rel="stylesheet" href="./builder.css"><link rel="stylesheet" href="./skypanel.css"><link rel="stylesheet" href="./studio.css"><script type="importmap">{"imports":{"three":"./vendor/three-r187/three.webgpu.js","three/webgpu":"./vendor/three-r187/three.webgpu.js","three/tsl":"./vendor/three-r187/three.tsl.js","three/addons/":"./vendor/three-r187/addons/","three-mesh-bvh":"./vendor/three-mesh-bvh/index.module.js"}}</script><script type="module" src="./zest/elements/z-button.js"></script></head><body>
 <div id="notice" hidden role="alert"><section class="glass"><h1>Little Elsewhere</h1>
@@ -88,6 +89,9 @@ import {createFireflies,createDust} from './fireflies.js'
 import {createEmbers} from './embers.js'
 import {createGamePost} from './gamepost.js'
 import {patchMaterial,addOpenOcclusion} from './lighting/materials.js'
+import {trackProbe} from './probe.js'
+import {readBaseline} from './baseline-scenes.js'
+import {createBaselineSession} from './baseline.js'
 import {createMotion} from './motion.js'
 import {createBuilder} from './builder.js'
 import {createViewpoint} from './viewpoint.js'
@@ -104,8 +108,14 @@ import {foliage,getPlant} from './plants.js'
 const isMobile = hasTouch || innerWidth < 800
 
 const startIsland = async () => {
-const graphics = await createGraphics(isMobile)
-if (!graphics) return
+const baselineChoice = readBaseline()
+if (baselineChoice) document.body.dataset.baseline = baselineChoice.name
+const probe = baselineChoice ? trackProbe() : null
+const graphics = await createGraphics(isMobile,baselineChoice?.overrides,probe)
+if (!graphics) {
+  probe?.('Renderer could not start')
+  return
+}
 const renderer = graphics.renderer
 const camera=new T.PerspectiveCamera(43,innerWidth/innerHeight,.1,1600);const hemi=new T.HemisphereLight('#fff9eb','#9cb5ba',1.6);scene.add(hemi);const sun=new T.DirectionalLight('#fff4db',2.3);sun.position.set(-79,78,32);sun.castShadow=graphics.settings.usesShadows;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-70,right:70,top:70,bottom:-70,far:240});sun.shadow.bias=-.0005;scene.add(sun,sun.target);const gradient=new T.DataTexture(new Uint8Array([100,165,220,255]),4,1,T.RedFormat);gradient.minFilter=gradient.magFilter=T.NearestFilter;gradient.needsUpdate=true;const mat=c=>new T.MeshToonMaterial({color:c,gradientMap:gradient});const palette={grass:mat('#86bd78'),sand:mat('#f5d59a'),wood:mat('#a46c47'),cream:mat('#fff0ce'),roof:mat('#dc796a'),leaf:mat('#4eaa7b'),pink:mat('#ed9aaa'),dark:mat('#405c59'),stone:mat('#a6b6ae')};const mesh=(g,m,x=0,y=0,z=0,parent=scene)=>{const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o};const box=(p,x,y,z,w,h,d,m)=>mesh(new T.BoxGeometry(w,h,d),m,x,y,z,p);const ball=(p,x,y,z,r,m,sy=1)=>{const o=mesh(new T.IcosahedronGeometry(r,1),m,x,y,z,p);o.scale.y=sy;return o};
 const defaults = new Set(['cottage/-5/-5/0.3','bench/-1/-4/0.2','lamp/-3/-2/0'])
@@ -132,8 +142,9 @@ const readIsland = () => {
   return null
 }
 const scenery = createScenery({renderer,scene,camera,sun,hemi})
-const saved = readIsland()
+const saved = baselineChoice ? null : readIsland()
 const terrain = createGround(saved ?? [])
+const baseline = baselineChoice ? {...baselineChoice,...baselineChoice.buildScene()} : null
 const grass = createGroundMaterial()
 const ground = mesh(terrain,grass)
 ground.castShadow = false
@@ -142,6 +153,7 @@ scene.add(meadow)
 const shadows = createShadows(scene)
 const softCorners = createSoftCorners({settings:graphics.settings,isMobile,camera})
 window.softCornerStats = softCorners.stats
+const baselineSession = baseline ? createBaselineSession(baseline,graphics,softCorners,probe) : null
 if (location.search.includes('debug')) {
   const panel = document.createElement('pre')
   panel.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99;margin:0;padding:6px;font:11px monospace;color:#fff;background:#000a;pointer-events:none;max-width:60vw;white-space:pre-wrap'
@@ -171,7 +183,7 @@ const getBase = asset => {
 
 const loader=new GLTFLoader();const cache=new Map();const getModel=async asset=>{if(!asset.model)return make(asset.id);const path=asset.model;let promise=cache.get(path);if(!promise){promise=loader.loadAsync(new URL(path,getBase(asset)).href).then(gltf=>{const model=gltf.scene;if(asset.local)return bakePlant(model);model.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.receiveShadow=true;const convert=m=>{const next=patchMaterial(new T.MeshLambertNodeMaterial({color:m.color||0xffffff,map:m.map||null,transparent:m.transparent,opacity:m.opacity,alphaTest:m.alphaTest,side:m.side,vertexColors:m.vertexColors}));next.userData.softCorners=true;return next};addOpenOcclusion(o.geometry);o.material=Array.isArray(o.material)?o.material.map(convert):convert(o.material)});model.scale.setScalar(furnitureScale);const b=new T.Box3().setFromObject(model);model.position.y-=b.min.y;const g=new T.Group();g.add(model);return g});cache.set(path,promise);promise.catch(()=>cache.delete(path))}return (await promise).clone(true)};
 let studio
-let records=[],objects=new Map(),building=false;const save=()=>{needsShadows = true;try{localStorage.setItem('elsewhere-v1',JSON.stringify(records))}catch{toast("Storage full · changes unsaved")}};const toast=s=>{$('toast').textContent=s;$('toast').style.opacity=1;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').style.opacity=0,2300)};const add=async record=>{
+let records=[],objects=new Map(),building=false;const save=()=>{needsShadows = true;if(baseline)return;try{localStorage.setItem('elsewhere-v1',JSON.stringify(records))}catch{toast("Storage full · changes unsaved")}};const toast=s=>{$('toast').textContent=s;$('toast').style.opacity=1;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').style.opacity=0,2300)};const add=async record=>{
   const coast = shore(record.x,record.z)
   record.asset = getPlant(record,coast)
   const g = await getModel(record.asset)
@@ -187,6 +199,7 @@ for (const [plant, x, z] of garden) {
   initial.push(record)
 }
 const hasSave = saved !== null
+if (baseline) initial.splice(0,initial.length,...baseline.items)
 records = saved ?? initial
 
 const populateIsland = () => {
@@ -263,11 +276,19 @@ const extendCoast = () => {
   for (const record of records) record.frontier = true
 }
 extendCoast()
-for (const record of records) {
-  const dry = land(record.x,record.z)
-  if (!dry) continue
-  add(record).catch(()=>toast("Some models could not load"))
+const loadPlacement = async record => {
+  const isDry = land(record.x,record.z)
+  if (!isDry) return
+  try {
+    await add(record)
+  } catch (error) {
+    baselineSession?.onModelFailure(record)
+    toast('Some models could not load')
+  }
 }
+
+const placementLoads = records.map(loadPlacement)
+if (baselineSession) Promise.all(placementLoads).then(baselineSession.onModelsReady)
 const avatar=new T.Group();scene.add(avatar);const shirt=mat('#e9aa57');ball(avatar,0,1.04,0,.39,shirt,1.15);ball(avatar,0,1.75,0,.43,palette.cream);ball(avatar,0,1.98,-.04,.43,palette.wood,.65);for(const x of [-.15,.15])ball(avatar,x,1.76,.39,.045,palette.dark);const legs=[-.16,.16].map(x=>box(avatar,x,.38,0,.19,.76,.23,palette.dark));avatar.position.set(-1,height(-1,1),1);avatar.rotation.y = Math.PI / 4
 for (const side of [-1, 1]) {
   ball(avatar, side * .39, 1.06, 0, .135, shirt, 1.65)
@@ -281,6 +302,15 @@ for (const part of [...avatar.children]) {
   waist.add(part)
 }
 avatar.add(waist)
+const placeBaselinePlayer = share => {
+  const x = T.MathUtils.lerp(baseline.start[0],baseline.end[0],share)
+  const z = T.MathUtils.lerp(baseline.start[1],baseline.end[1],share)
+  const floor = studio?.houses.floorAt(x,z,0)
+  const y = floor ?? height(x,z)
+  avatar.position.set(x,y,z)
+}
+
+if (baseline) placeBaselinePlayer(0)
 const motion = createMotion(avatar.position)
 const jumpButton = $('jump')
 const jumpLabel = $('jumpLabel')
@@ -316,12 +346,13 @@ $('jump').onclick = event => {
 }
 const keys = new Set()
 const lights = createLights({scene,camera,objects,avatar,settings:graphics.settings,getBlockers:() => studio?.houses.root.children ?? [],locate:position => studio?.houses.locate(position),getWindows:() => studio?.houses.windows})
-const daylight = createAtmosphere({scene,camera,sun,hemi,focus:avatar})
+const daylight = createAtmosphere({scene,camera,sun,hemi,focus:avatar},baseline?.hours)
 const gamePost = graphics.settings.usesComposer ? createGamePost(renderer,scene,camera,graphics.settings,daylight) : null
 const fireflies = createFireflies(scene)
 const dust = createDust(scene)
 const embers = createEmbers(scene)
-const phoneVignette = graphics.settings.usesComposer ? null : createVignette()
+const usesPhoneVignette = !graphics.settings.usesComposer && baseline?.overrides.post !== false
+const phoneVignette = usesPhoneVignette ? createVignette() : null
 const skyPanel = createSkyPanel(daylight)
 document.body.append(skyPanel.element)
 const timeNames = [{label:'Dawn',hours:6.5},{label:'Day',hours:12},{label:'Dusk',hours:17.6},{label:'Night',hours:0}]
@@ -368,12 +399,14 @@ const builder = createBuilder({
 })
 
 const handleTap = event => {
+  if (baseline) return
   const isBuildingWalls = building && $('panel').hidden
   if (isBuildingWalls) return
   builder.tap(event)
 }
 const cameraDrag = bindOrbit(renderer.domElement,()=>{},handleTap,()=>building)
 addEventListener('keydown',event => {
+  if (baseline) return
   const isTyping = event.target === $('search')
   if (isTyping) return
   const key = event.key.toLowerCase()
@@ -457,6 +490,7 @@ for (const name of views) $(name).onclick = () => selectView(name)
 selectView(activeView)
 
 studio = createStudio({
+  baselineHouse:baseline?.house,
   camera,scene,surface:renderer.domElement,avatar,objects,builder,toast,uid,orbit,selectView,
   world:[ground,meadow,ocean,pond,shadows.mesh,daylight.dome,fireflies.points,dust.points,embers.points],
   cancelOrbit:cameraDrag.cancel,startZoom,endZoom,
@@ -554,7 +588,29 @@ const updateCamera = dt => {
   scene.fog.far = arm+115+mapBlend*130
 }
 
-const tick = () => {
+const fitBaselineCamera = () => {
+  camera.zoom = Math.min(1,camera.aspect/.99)
+  camera.updateProjectionMatrix()
+}
+
+if (baseline) fitBaselineCamera()
+
+const aimBaselineCamera = share => {
+  const x = (baseline.end[0]-baseline.start[0])*share
+  const z = (baseline.end[1]-baseline.start[1])*share
+  camera.position.fromArray(baseline.camera)
+  camera.position.x += x
+  camera.position.z += z
+  focus.fromArray(baseline.target)
+  focus.x += x
+  focus.z += z
+  camera.lookAt(focus)
+  camera.updateMatrixWorld()
+  scene.fog.near = 50
+  scene.fog.far = 140
+}
+
+const tick = frameTime => {
   const dt = Math.min(clock.getDelta(),.05)
   const time = clock.elapsedTime
   softCorners.update(performance.now())
@@ -576,9 +632,18 @@ const tick = () => {
   const updateSolids = needsShadows && !building
   if (updateSolids) motion.refresh(objects,studio.houses.solids)
   cameraDrag.update(dt)
-  movePlayer(dt,time)
-  studio.aim(focus)
-  updateCamera(dt)
+  if (baselineSession) {
+    const share = baselineSession.getWalkShare(frameTime)
+    placeBaselinePlayer(share)
+    aimBaselineCamera(share)
+    animateJump(true,share > 0 ? Math.sin(time*12)*.45 : 0)
+  }
+
+  if (!baselineSession) {
+    movePlayer(dt,time)
+    studio.aim(focus)
+    updateCamera(dt)
+  }
   updateLocator()
   if (needsShadows) {
     shadows.refresh(objects)
@@ -606,11 +671,13 @@ const animate = time => {
   }
   lastFrame = time
   try {
-    tick()
+    tick(time)
+    baselineSession?.onFrame(time)
     graphics.markHealthy()
     requestAnimationFrame(animate)
   } catch (error) {
     console.error(error)
+    probe?.('Rendering stopped')
     showProblem('The island stopped rendering. Retry to reopen your saved island.')
   }
 }
@@ -619,7 +686,8 @@ if (graphics.didFallBack) toast('Graphics lowered after a problem')
 requestAnimationFrame(animate)
 addEventListener('resize',()=>{
   camera.aspect = innerWidth/innerHeight
-  camera.updateProjectionMatrix()
+  if (baseline) fitBaselineCamera()
+  if (!baseline) camera.updateProjectionMatrix()
   renderer.setSize(innerWidth,innerHeight)
   gamePost?.resize()
 })

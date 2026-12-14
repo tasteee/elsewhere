@@ -12,6 +12,9 @@ export const engineLabels = {
 }
 
 export const readEngine = () => {
+  const params = new URLSearchParams(location.search)
+  const requested = params.get('engine')
+  if (engineOrder.includes(requested)) return requested
   try {
     const saved = localStorage.getItem(engineKey)
     const isKnown = engineOrder.includes(saved)

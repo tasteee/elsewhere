@@ -119,7 +119,7 @@ export const createSoftCorners = game => {
   const rays = settings.occlusionRays
   const queue = []
   const tracked = new Set()
-  const stats = {lastError:'',baked:0,cached:0,vertices:0,milliseconds:0,pending:0,isRunning:false}
+  const stats = {lastError:'',baked:0,cached:0,vertices:0,milliseconds:0,cachedMilliseconds:0,pending:0,isRunning:false}
   let running = null
   let houseRoot = null
   let houseSignature = ''
@@ -177,6 +177,7 @@ export const createSoftCorners = game => {
     const meshes = job.getMeshes()
     const hasMeshes = meshes.length > 0
     if (!hasMeshes) return
+    const lookupStart = performance.now()
     await prepareMeshes(job,meshes)
     if (wasCancelled(job)) return
     const cached = await readBake(job.signature)
@@ -185,6 +186,7 @@ export const createSoftCorners = game => {
 
     if (wasApplied) {
       stats.cached += 1
+      stats.cachedMilliseconds += performance.now()-lookupStart
       job.onDone?.()
       return
     }
@@ -344,8 +346,16 @@ const bakeObject = object => {
       neighborKeys.join('|'),houseKey,record?.storey ?? 0
     ].join(';'))
 
-    object.userData.bakedKey = getObjectKey(object)
-    object.userData.neighborIds = neighbors.map(other => other.userData.record?.uid)
+    const objectKey = getObjectKey(object)
+    const neighborIds = neighbors.map(other => other.userData.record?.uid)
+    const hasMoved = object.userData.lastOcclusionTransform !== objectKey
+    const previousNeighbors = object.userData.neighborIds ?? []
+    const affectedNeighbors = [...previousNeighbors,...neighborIds]
+    // Only a transform change affects the shading of nearby objects.
+    if (hasMoved) queueNeighbors(affectedNeighbors)
+    object.userData.lastOcclusionTransform = objectKey
+    object.userData.bakedKey = objectKey
+    object.userData.neighborIds = neighborIds
 
     enqueue({
       id:'object:'+record?.uid,
@@ -411,7 +421,6 @@ const bakeObject = object => {
       }
       const hasSettled = now-object.userData.pendingSince > settleMs
       if (!hasSettled) continue
-      queueNeighbors(object.userData.neighborIds ?? [])
       bakeObject(object)
     }
   }
@@ -424,6 +433,7 @@ const bakeObject = object => {
 
   const cancelHouse = () => {
     clearTimeout(houseTimer)
+    houseTimer = 0
     const isRunningHouse = running && running.id === 'house'
     if (isRunningHouse) running.cancelled = true
     const queuedIndex = queue.findIndex(job => job.id === 'house')
@@ -455,7 +465,10 @@ const bakeObject = object => {
     houseRoot = root
     houseSignature = hashText(JSON.stringify([state.walls,state.stairs]))
     cancelHouse()
-    houseTimer = setTimeout(() => startHouseBake(root),houseSettleMs)
+    houseTimer = setTimeout(() => {
+      houseTimer = 0
+      startHouseBake(root)
+    },houseSettleMs)
   }
 
   // ---- shared plant geometry ---------------------------------------
@@ -478,5 +491,16 @@ const bakeObject = object => {
     })
   }
 
-  return {prepareObject,update,bakeHouse,cancelHouse,setHouseRoot,bakeShared,stats}
+  const hasPendingBakes = () => {
+    if (houseTimer || stats.isRunning) return true
+
+    for (const object of tracked) {
+      const isDirty = object.parent && object.visible && object.userData.bakedKey !== getObjectKey(object)
+      if (isDirty) return true
+    }
+
+    return false
+  }
+
+  return {prepareObject,update,bakeHouse,cancelHouse,setHouseRoot,bakeShared,hasPendingBakes,stats}
 }

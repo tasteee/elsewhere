@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Elsewhere graphics probe</title>
+  <link rel="stylesheet" href="./zest/tokens.css">
+  <style>
+    body { max-width: 38rem; margin: 3rem auto; padding: 0 1rem; font: 1rem/1.5 system-ui; }
+    li { margin-block: .65rem; }
+    select { font: inherit; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Graphics probe</h1>
+    <p>Each step opens the same furnished room at sunset. Run the six-second walk and download the measurements for each step.</p>
+    <p id="last-step" role="status" hidden></p>
+    <label>Engine
+      <select id="engine">
+        <option value="webgpu">WebGPU with WebGL2 fallback</option>
+        <option value="webgl">WebGL2</option>
+      </select>
+    </label>
+    <label>Tier
+      <select id="tier">
+        <option value="high">High</option>
+        <option value="medium">Medium</option>
+        <option value="low">Low</option>
+      </select>
+    </label>
+    <ol id="steps"></ol>
+    <p>High can test sun and lamp shadows plus the full post chain. Medium can test its lamp shadow and lightweight screen treatment. Low uses baked shading.</p>
+    <p><a href="./">Return to the island</a></p>
+  </main>
+  <script type="module">
+    import {probeSteps,readLastProbe} from './probe.js'
+
+    const engine = document.getElementById('engine')
+    const tier = document.getElementById('tier')
+    const list = document.getElementById('steps')
+    const last = document.getElementById('last-step')
+    const previous = readLastProbe()
+    if (previous) {
+      last.hidden = false
+      last.textContent = previous
+    }
+
+    const update = () => {
+      const rows = Object.entries(probeSteps).map(([id,step]) => {
+        const url = new URL('./', location.href)
+        url.search = new URLSearchParams({
+          baseline:'room',time:'sunset',tier:tier.value,engine:engine.value,
+          probe:id,shadows:step.shadows,post:step.post
+        })
+        const link = document.createElement('a')
+        link.href = url.href
+        link.textContent = step.label
+        const row = document.createElement('li')
+        row.append(link)
+        return row
+      })
+      list.replaceChildren(...rows)
+    }
+
+    engine.onchange = update
+    tier.onchange = update
+    update()
+  </script>
+</body>
+</html>
