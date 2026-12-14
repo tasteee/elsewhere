@@ -1,4 +1,4 @@
-<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Little Elsewhere</title><link rel="stylesheet" href="./zest/tokens.css">
+<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Little Elsewhere</title><link rel="stylesheet" href="./zest/tokens.css">
 <link rel="stylesheet" href="./hud.css">
 <link rel="stylesheet" href="./baseline.css">
 
@@ -45,49 +45,76 @@
   <div id="buildDetails" hidden></div>
   <div id="choices" aria-label="Construction tools"></div>
 </div>
-<div id="panel" class="glass panel" hidden>
+<div id="furnishViewport"><div id="panel" class="glass panel" hidden>
   <div id="sizing" hidden>
     <div class="selection-identity">
-      <button id="backItem" class="back-button" aria-label="Back to catalog">
-        <svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg>
-      </button>
+      <z-button id="backItem" kind="ghost" size="sm">‹ Catalog</z-button>
       <strong id="objectName"></strong>
       <div id="selectionSwatches" class="swatches"></div>
-      <button id="doneItem" aria-label="Finish editing">✓</button>
+      <z-button id="doneItem" kind="ghost" size="sm">✓ Done</z-button>
     </div>
     <div class="selection-actions">
-      <z-button id="lightMode" kind="soft" hidden>Light</z-button>
-      <button id="duplicateItem">Duplicate</button>
-      <button id="resetItem" hidden>Reset</button>
-      <z-button id="remove" kind="soft" tone="danger">Delete</z-button>
+      <z-button id="lightMode" kind="soft" size="sm" aria-controls="lightStudio" aria-expanded="false" hidden>
+        <span class="light-chip-dot" slot="start" aria-hidden="true"></span><span id="lightSummary">Light: Off</span><span slot="end" aria-hidden="true">›</span>
+      </z-button>
+      <z-button id="duplicateItem" kind="ghost" size="sm">Duplicate</z-button>
+      <z-button id="resetItem" kind="ghost" size="sm" hidden>Reset</z-button>
+      <z-button id="remove" kind="soft" size="sm" tone="danger">Delete</z-button>
     </div>
   </div>
   <output id="transformFeedback" hidden></output>
-  <div id="lightRow" hidden>
-    <z-button id="lightKind" kind="ghost">Lamp</z-button>
-    <z-button id="lightColor" kind="ghost">Warm</z-button>
-    <label>Dimmer <input id="lightStrength" type="range" min="0" max="3" step=".01"></label>
-    <label>Glow <input id="lightGlow" type="range" min="0" max="2" step=".01"></label>
-    <label>Custom <input id="lightCustom" type="color" value="#ffc98f"></label>
-    <button id="editAnchor" aria-pressed="false">Anchor</button>
-    <button id="resetAnchor">Reset anchor</button>
-    <button id="nightPreview" aria-pressed="false">Preview night</button>
+  <section id="lightStudio" aria-label="Light Studio" hidden>
+    <div class="light-studio-header">
+      <z-button id="lightBack" kind="ghost" size="sm"><span id="lightBackName"></span></z-button>
+      <div class="light-schedule" role="group" aria-label="Light schedule">
+        <z-button kind="ghost" size="sm" data-schedule="off">Off</z-button>
+        <z-button kind="ghost" size="sm" data-schedule="night">Night</z-button>
+        <z-button kind="ghost" size="sm" data-schedule="always">On</z-button>
+      </div>
+      <z-button id="nightPreview" kind="ghost" size="sm" is-icon aria-label="Preview night" aria-pressed="false"></z-button>
+    </div>
+    <div id="lightAppearance">
+      <div id="lightPalette" role="group" aria-label="Light color"></div>
+      <div class="light-sliders">
+        <div class="light-slider">
+          <div class="light-slider-label"><span>Brightness</span><output id="lightStrengthValue"></output></div>
+          <z-slider id="lightStrength" aria-label="Brightness" min="0" max="3" step=".01"></z-slider>
+        </div>
+        <div class="light-slider">
+          <div class="light-slider-label"><span>Glow</span><output id="lightGlowValue"></output></div>
+          <z-slider id="lightGlow" aria-label="Glow" min="0" max="2" step=".01"></z-slider>
+        </div>
+      </div>
+    </div>
+    <div class="light-studio-tools">
+      <z-popover id="fixtureMenu" placement="top-start" aria-label="Fixture type">
+        <z-button id="lightKind" slot="trigger" kind="soft" size="sm" aria-label="Fixture type"></z-button>
+        <div id="fixtureOptions" class="fixture-options"></div>
+      </z-popover>
+      <z-button id="editAnchor" kind="soft" size="sm">⊕ Light Origin</z-button>
+    </div>
+  </section>
+  <div id="lightOrigin" hidden>
+    <span>Drag the glowing point to reposition the light</span>
+    <z-button id="resetAnchor" kind="ghost" size="sm" hidden>Reset</z-button>
+    <z-button id="doneAnchor" kind="soft" size="sm">✓ Done</z-button>
   </div>
   <div id="catalogTools">
     <div id="categoryChips" aria-label="Catalog categories"></div>
     <button id="searchToggle" aria-label="Search catalog" aria-expanded="false"></button>
   </div>
-  <div class="row" id="catalogSearch" hidden>
-    <input id="search" placeholder="Search models" type="search" aria-label="Search models">
-    <z-button id="filters" kind="soft" aria-expanded="false">Filter</z-button>
-  </div>
   <div id="facets" hidden>
     <select id="category" aria-label="Category"></select>
     <select id="tag" aria-label="Tag"></select>
-    <z-button id="clearFilters" kind="ghost">Clear</z-button>
+    <z-button id="clearFilters" kind="ghost" size="sm">Clear</z-button>
   </div>
   <div id="items" class="items"></div>
-</div>
+  <div class="row" id="catalogSearch" hidden>
+    <z-input id="search" placeholder="Search models" type="search" size="sm" can-clear aria-label="Search models"></z-input>
+    <z-button id="filters" kind="soft" size="sm" aria-expanded="false" aria-controls="facets">Filter</z-button>
+    <z-button id="searchDone" kind="ghost" size="sm">Done</z-button>
+  </div>
+</div></div>
 <button id="lightAnchorHandle" aria-label="Drag light anchor" hidden>✦</button>
 <button id="rotateHandle" class="glass" aria-label="Drag to rotate" title="Drag to rotate" hidden>
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9a8 8 0 1 1 1 8M4 4l1 5 5-1"/></svg>

@@ -2,9 +2,9 @@ import {createGizmo} from './gizmo.js'
 import {createFilters,groupColorways} from './catalog.js'
 import {drawIcon} from './icons.js'
 import * as T from 'three/webgpu'
-import {createAnchorEditor} from './lighting/anchor-editor.js'
+import {createLightStudio} from './light-studio.js'
+import {createFurnishSearch} from './furnish-search.js'
 import {height,land} from './landscape.js'
-import {lightColors,lightSchedules,lightKinds,lightKindIds} from './lights.js'
 
 const get = id => document.getElementById(id)
 const turn = Math.PI/12
@@ -28,7 +28,6 @@ export const createBuilder = game => {
   const camera = game.camera
   const objects = game.objects
   const panel = get('panel')
-  const tools = get('sizing')
   const items = get('items')
   const ray = new T.Raycaster()
   const gizmo = createGizmo(game)
@@ -101,115 +100,6 @@ export const createBuilder = game => {
 
   const isUnavailable = () => isBusy || game.history.getIsRestoring() || game.isPaused?.()
 
-  const scheduleLabels = {off:'Light: Off',night:'Light: Night',always:'Light: Always'}
-
-  const showLightControls = record => {
-    const light = record ? game.lights.getLight(record) : null
-    const schedule = light?.schedule ?? 'off'
-    const isLit = Boolean(light) && schedule !== 'off'
-    get('lightMode').hidden = !record
-    get('lightRow').hidden = !isLit
-    get('lightMode').textContent = scheduleLabels[schedule]
-    if (!light) return
-    const colorMatch = lightColors.find(item => item.color === light.color)
-
-    get('lightColor').textContent = colorMatch?.name ?? 'Custom'
-    get('lightKind').textContent = (lightKinds[light.kind] ?? lightKinds.lamp).label
-    if (document.activeElement !== get('lightStrength')) get('lightStrength').value = light.intensity
-    if (document.activeElement !== get('lightGlow')) get('lightGlow').value = light.glow ?? (light.kind === 'screen' || light.kind === 'ring' ? .32 : .8)
-    get('lightCustom').value = light.color
-    get('resetAnchor').disabled = !light.anchor
-  }
-
-  const changeLight = change => {
-    if (!current || isUnavailable()) return
-    const previousLight = current.light ? {...current.light} : null
-    game.lights.edit(current,change)
-    rememberLight(current,previousLight)
-    showLightControls(current)
-  }
-
-  const cycleLightMode = () => {
-    const light = game.lights.getLight(current)
-    const schedule = light?.schedule ?? 'off'
-    const index = lightSchedules.indexOf(schedule)
-    const next = lightSchedules[(index+1)%lightSchedules.length]
-    changeLight({schedule:next})
-  }
-
-  const cycleLightKind = () => {
-    const light = game.lights.getLight(current)
-    const index = lightKindIds.indexOf(light.kind)
-    const next = lightKindIds[(index+1)%lightKindIds.length]
-    const isScreen = next === 'screen'
-    const wasScreen = light.kind === 'screen'
-    const screenColor = '#a9c8ff'
-    const warmColor = '#ffc98f'
-    const colorChange = isScreen ? {color:screenColor} : wasScreen ? {color:warmColor} : {}
-    changeLight({kind:next,...colorChange})
-  }
-
-  const cycleLightColor = () => {
-    const light = game.lights.getLight(current)
-    const index = lightColors.findIndex(item => item.color === light.color)
-    const next = lightColors[(index+1)%lightColors.length]
-    changeLight({color:next.color})
-  }
-
-  const getLight = () => current ? game.lights.getLight(current) : null
-  let isEditingAnchor = false
-  let isNightPreview = false
-
-  const setNightPreview = enabled => {
-    isNightPreview = enabled
-    get('nightPreview').setAttribute('aria-pressed',String(enabled))
-    game.previewNight(enabled)
-  }
-
-  const setEditingAnchor = enabled => {
-    isEditingAnchor = enabled
-    get('editAnchor').setAttribute('aria-pressed',String(enabled))
-  }
-
-  const editor = createAnchorEditor({
-    camera,marker:get('lightAnchorHandle'),
-    getObject:() => current ? objects.get(current.uid) : null,
-    getLight,
-    isOpen:() => isEditingAnchor && !panel.hidden && !get('lightRow').hidden,
-    preview:anchor => game.lights.edit(current,{anchor}),
-    commit:anchor => changeLight({anchor})
-  })
-
-  const bindLightInput = (id,property,readValue) => {
-    const control = get(id)
-    let original = null
-    control.oninput = () => {
-      if (!current || isUnavailable()) return
-      if (!original) original = {record:current,light:current.light}
-      game.lights.edit(current,{[property]:readValue(control.value)})
-    }
-    const commit = () => {
-      if (!original) return
-      const record = original.record
-      const previousLight = original.light
-      original = null
-      rememberLight(record,previousLight)
-      showLightControls(current)
-    }
-    control.onchange = commit
-    control.onblur = commit
-  }
-
-  get('lightMode').onclick = cycleLightMode
-  get('lightColor').onclick = cycleLightColor
-  get('lightKind').onclick = cycleLightKind
-  get('editAnchor').onclick = () => setEditingAnchor(!isEditingAnchor)
-  get('resetAnchor').onclick = () => changeLight({anchor:undefined})
-  get('nightPreview').onclick = () => setNightPreview(!isNightPreview)
-  bindLightInput('lightStrength','intensity',Number)
-  bindLightInput('lightGlow','glow',Number)
-  bindLightInput('lightCustom','color',String)
-
   const buildSwatches = (container,group,active,onPick) => {
     container.replaceChildren()
     if (!group) return
@@ -227,16 +117,11 @@ export const createBuilder = game => {
 
   const showSelection = record => {
     clearFeedback()
-    if (record !== current) {
-      editor.cancel()
-      setEditingAnchor(false)
-      if (isNightPreview) setNightPreview(false)
-    }
     current = record
     const isSelected = Boolean(record)
-    tools.hidden = !isSelected
     panel.classList.toggle('isSelected',isSelected)
-    showLightControls(record)
+    if (isSelected) searchDock.close()
+    lightStudio.select(record)
     const object = record ? objects.get(record.uid) : null
     gizmo.show(object)
     if (!record) return
@@ -251,9 +136,9 @@ export const createBuilder = game => {
 
   const update = () => {
     const isShowing = !game.isPaused?.() && !panel.hidden && Boolean(current) && !drag?.started
-    gizmo.setVisible(isShowing)
+    gizmo.setVisible(isShowing && !lightStudio.isEditingOrigin())
     placementGrid.visible = Boolean(drag?.spot) && isGridEnabled && !game.isPaused?.()
-    editor.update()
+    lightStudio.update()
     if (!isShowing || drag) return
     gizmo.update()
   }
@@ -272,14 +157,20 @@ export const createBuilder = game => {
   const restoreLight = (record,light) => {
     if (light) record.light = structuredClone(light)
     if (!light) delete record.light
-    if (record === current) showLightControls(record)
+    if (record === current) lightStudio.sync()
     game.save()
   }
 
   const rememberLight = (record,before) => {
     const after = record.light
+    const hasChanged = JSON.stringify(before) !== JSON.stringify(after)
+    if (!hasChanged) return
     remember(() => restoreLight(record,before),() => restoreLight(record,after))
   }
+
+  const lightStudio = createLightStudio({
+    lights:game.lights,camera,objects,isUnavailable,remember:rememberLight,previewNight:game.previewNight
+  })
 
   const restoreTransform = (record,change) => {
     const object = objects.get(record.uid)
@@ -430,7 +321,7 @@ export const createBuilder = game => {
     const record = pickObject(event)
     if (panel.hidden && record) return game.inspect(record)
     if (panel.hidden) return
-    showSelection(record)
+    if (!lightStudio.isEditingOrigin()) showSelection(record)
   }
 
   const dropAtCenter = asset => {
@@ -563,45 +454,46 @@ export const createBuilder = game => {
   }
 
   const createCard = (asset,group) => {
-    const card = document.createElement('div')
-    card.className = 'catalog-card'
     const button = document.createElement('button')
     button.className = 'item'
-    const swatches = document.createElement('div')
-    swatches.className = 'swatches'
-    const label = document.createElement('span')
-    label.textContent = group?.name ?? asset.name
-    let active = asset
+    button.type = 'button'
+    button.setAttribute('aria-label',group?.name ?? asset.name)
 
-    const render = () => {
-      const icon = document.createElement('b')
-      icon.textContent = active.icon || '◇'
+    const icon = document.createElement('b')
+    icon.textContent = asset.icon || '◇'
+    icon.setAttribute('aria-hidden','true')
+    if (asset.thumbnail) {
       const image = document.createElement('img')
       image.loading = 'lazy'
       image.draggable = false
       image.alt = ''
       image.onerror = () => image.replaceWith(icon)
-      if (active.thumbnail) image.src = new URL(active.thumbnail,game.getBase(active))
-      button.replaceChildren(active.thumbnail ? image : icon,label)
-      buildSwatches(swatches,group,active,pick)
+      image.src = new URL(asset.thumbnail,game.getBase(asset))
+      button.append(image)
+    }
+    if (!asset.thumbnail) button.append(icon)
+    if (group) {
+      const dots = document.createElement('span')
+      dots.className = 'tile-finishes'
+      dots.setAttribute('aria-hidden','true')
+      for (const finish of group.finishes.slice(0,3)) {
+        const dot = document.createElement('i')
+        dot.style.backgroundColor = finish.color
+        dots.append(dot)
+      }
+      button.append(dots)
     }
 
-    const pick = choice => {
-      active = choice
-      render()
-    }
-    bindDrag(button,() => active)
+    bindDrag(button,() => asset)
     button.onclick = event => {
-      if (event.detail === 0) dropAtCenter(active)
+      if (event.detail === 0) dropAtCenter(asset)
     }
-    render()
-    card.append(button,swatches)
-    return card
+    return button
   }
 
   const getChipAssets = () => {
     if (categoryChip === 'Seating') {
-      return catalog.filter(asset => asset.category === 'furniture' && /(sofa|couch|seat|chair|bench|stool|loveseat|recliner|ottoman)/i.test(asset.name))
+      return catalog.filter(asset => asset.category === 'furniture' && /\b(sofa|couch|seat|chair|bench|stool|loveseat|recliner|ottoman)\b/i.test(asset.name))
     }
     if (categoryChip === 'Lighting') return catalog.filter(asset => asset.category === 'lighting')
     if (categoryChip === 'Decor') return catalog.filter(asset => asset.category === 'decoration')
@@ -611,7 +503,7 @@ export const createBuilder = game => {
   }
 
   const drawItems = () => {
-    const query = get('search').value
+    const query = get('search').value ?? ''
     const matches = filters.find(getChipAssets(),query)
     get('search').placeholder = 'Search '+catalog.length.toLocaleString()+' models'
     const found = []
@@ -661,7 +553,10 @@ export const createBuilder = game => {
     showSelection(null)
     panel.hidden = !opening
     document.body.classList.toggle('building',opening)
-    if (!opening) return
+    if (!opening) {
+      searchDock.close()
+      return
+    }
     if (!hasShownPlaceHint) game.toast('Drag a model up onto the island to place it')
     hasShownPlaceHint = true
     drawItems()
@@ -683,7 +578,7 @@ export const createBuilder = game => {
   }
 
   const beginGesture = event => {
-    const canEdit = event.button === 0 && !panel.hidden && !drag && !gesture && !isUnavailable()
+    const canEdit = event.button === 0 && !panel.hidden && !drag && !gesture && !lightStudio.isEditingOrigin() && !isUnavailable()
     if (!canEdit) return
     const id = event.currentTarget.id
     const isHandle = ['lift','resize','rotateHandle'].includes(id)
@@ -818,13 +713,7 @@ export const createBuilder = game => {
   get('remove').onclick = remove
   const searchToggle = get('searchToggle')
   drawIcon(searchToggle,'Search')
-  searchToggle.onclick = () => {
-    const search = get('catalogSearch')
-    search.hidden = !search.hidden
-    searchToggle.setAttribute('aria-expanded',String(!search.hidden))
-    if (!search.hidden) get('search').focus()
-    if (search.hidden) get('facets').hidden = true
-  }
+  const searchDock = createFurnishSearch()
   const chips = get('categoryChips')
   for (const label of ['All','Seating','Lighting','Decor','Vehicles','Outdoor']) {
     const chip = document.createElement('button')
