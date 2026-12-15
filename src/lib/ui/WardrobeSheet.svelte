@@ -562,7 +562,7 @@
                     data-column={presetIndex % lookbookColumns}
                     data-row={Math.floor(presetIndex / lookbookColumns)}
                     data-crop={portrait ? undefined : 'hair'}
-                    aria-label={item.label}
+                    aria-label={selected ? `${item.label}, selected` : item.label}
                     title={item.label}
                     style:--hair-tile={hairIndex >= 0 ? hairIndex : undefined}
                     aria-pressed={selected}

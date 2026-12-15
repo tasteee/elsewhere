@@ -160,12 +160,13 @@ export const createFittingStage = (game: FittingStageOptions) => {
     try {
       const isHair = wardrobeState.activeTab === 'hair'
       const slots = next.active.slots
-      const hideHeadwear = isHair && wardrobeState.isHeadwearHidden
+      const hideHeadwear = isHair && (wardrobeState.isHeadwearHidden || isSwitchingHair)
       const appearance = hideHeadwear ? { ...next.active, slots: withoutHeadwear(slots) } : next.active
       const wasShown = await avatar.setLook(appearance)
       if (!isOpen || ticket !== requestCount || !wasShown) return false
       profile = next
       wardrobeState.hasHeadwear = isHair && hasHeadwear(slots)
+      if (isHair) wardrobeState.isHeadwearHidden = hideHeadwear
       wardrobeState.statusText = ''
       syncProfileToState()
       return true

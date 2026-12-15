@@ -8,6 +8,14 @@
 
 The game loads Track on the island and opens the fitting room from a placed wardrobe or dresser. The [avatar guide](../avatars/README.md#personalize-your-avatar) describes the controls. The stages below retain the design and acceptance checks. Device and movement checks are tracked in F. Networked visits follow in Phase 5.
 
+## Hair Studio cuts
+
+Hair → Style includes Petal Pixie, Halo Afro, Box Braids, Bare head and Bell Bob. Bell Bob uses the modular Sweep and Bangs fronts. The style ID and corresponding Sweep or Bangs preference use the existing profile slots, including in saved looks. Integrated cuts and Bare head keep the fringe preference for the next style that uses it.
+
+[The runtime hair manifest](../public/avatars/v1/hair/manifest.json) lists the shipped models and portraits. Each donor binds to Track after validation of joint order, inverse bind matrices, rest transforms and the face morph targets. The crown and legacy pieces stay visible until the entire swap is ready. Bare head reuses the existing Face mesh.
+
+Star Cap, Bat Beret and Pearl Band use their original preset hair and fringe when worn over a Hair Studio choice. Hide headwear in Hair to preview the chosen cut. Removing the headpiece restores the chosen cut and fringe in play. Future fitted variants need a movement and clearance check in game before enabling them. Physical phone profiling is still pending, especially for Box Braids.
+
 ## A · Put one rig on the island
 
 **Current files** — [Island scene](../src/lib/scene/IslandScene.svelte), [player loader](../src/lib/engine/avatars/player.js) and [wardrobe assembly and poses](../src/lib/engine/avatars/wardrobe.js). Use the project’s Three.js package and GLTFLoader.

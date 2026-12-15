@@ -3,7 +3,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js'
 import {atan,float,fract,length,mix,positionGeometry,smoothstep,step,uniform,vec2,vec4} from 'three/tsl'
 import {createShapePlayer} from './shapes.js'
-import {getHairFront,getHairStyle,hairStyles,matchesHairRig,resolveStudioHair} from './hair.js'
+import {getHairFront,getHairStyle,getHairStyles,loadHairManifest,matchesHairRig,resolveStudioHair} from './hair.js'
 
 export const clothingSlots = ['dress','top','bottom','feet','hosiery','hands','hat','accessory']
 export const slotNames = [...clothingSlots,'fringe','hair']
@@ -91,7 +91,7 @@ let catalogPromise = null
 const sourcePromises = new Map()
 
 const fetchCatalog = async () => {
-  const response = await fetch(catalogUrl)
+  const [response] = await Promise.all([fetch(catalogUrl),loadHairManifest()])
   if (!response.ok) throw new Error('Avatar catalog is missing')
   return response.json()
 }
@@ -147,7 +147,7 @@ export const buildItemIndex = catalog => {
       index[slot].push({id:itemId,label:getItemLabel(itemId),presetId:preset.id})
     }
   }
-  for (const style of hairStyles) index.hair.push({id:style.id,label:style.label})
+  for (const style of getHairStyles()) index.hair.push({id:style.id,label:style.label})
   return index
 }
 
@@ -445,12 +445,12 @@ export const createAvatar = (catalog,baseScene) => {
     const worn = getWornSlots(profile.slots)
     const style = getHairStyle(worn.hair)
     const studio = style ? resolveStudioHair(catalog,worn,style) : null
-    if (studio) Object.assign(worn,{hair:studio.hair,fringe:studio.fringe})
-    const changed = getChangedSlots(worn)
+    const slots = studio?.slots ?? worn
+    const changed = getChangedSlots(slots)
     const staged = new Map()
     try {
       for (const slot of changed) {
-        const itemId = worn[slot]
+        const itemId = slots[slot]
         if (!itemId) continue
         staged.set(slot,await prepareItem(slot,itemId))
         if (ticket !== revision) break
