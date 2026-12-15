@@ -11,6 +11,10 @@ You are an expert software engineer working on Elsewhere, a browser game where p
 ## UI, UX & Interaction Design
 Before creating or modifying any HUD, menu, inspector, catalog, wardrobe, camera rig, or 3D interaction code, you MUST read and follow [`DESIGN.md`](./DESIGN.md). All UI must use **Zest `2.0.0-rc.1`** primitives and tokens and pass the Agent Pre-Flight Checklist in `DESIGN.md` before completion.
 
+Use [the interaction review](DESIGN.md#design-the-interaction-before-drawing-the-panel) before adding controls. Identify the player's intent, mode, existing HUD location, gesture owner, what the new view replaces and how to cancel. Keep Play taps for gameplay. Require explicit entry to Build, Furnish or Wardrobe before authoring. Never use screen space as a substitute for deciding which action matters now.
+
+For UI changes, verify a complete task, an interruption and a return on a narrow touch viewport. Report what you actually tested, including unintended input or lost state. Label simulated devices and outstanding hardware checks. Keep detailed UX rules in DESIGN.md so agents have one reference.
+
 ## Working in this repo
 
 - Read `DESIGN.md`, `ROADMAP.md`, and relevant files in `docs/` before making changes.
