@@ -18,7 +18,7 @@ export const skyMoods = {
     sky:{color:'#ffae66',amount:.42},
     horizon:{color:'#ffbe7a',amount:.58},
     fog:{color:'#f2bf8c',amount:.5},
-    light:{color:'#ffa44d',amount:.68},
+    light:{color:'#ffa44d',amount:.45},
     power:1.08,hemi:.96
   },
   dreamy:{
@@ -26,7 +26,7 @@ export const skyMoods = {
     sky:{color:'#ef92be',amount:.52},
     horizon:{color:'#ffb8d6',amount:.62},
     fog:{color:'#f2b9d4',amount:.58},
-    light:{color:'#ffbad6',amount:.55},
+    light:{color:'#ffbad6',amount:.36},
     power:.94,hemi:1.05
   },
   misty:{

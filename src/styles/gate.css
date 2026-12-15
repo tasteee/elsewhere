@@ -2,7 +2,7 @@
   position: fixed;
   inset: 0;
   display: grid;
-  grid-template-columns: minmax(0, 26rem);
+  grid-template-columns: minmax(0, 30rem);
   justify-content: center;
   align-content: center;
   padding: var(--space-4);
@@ -30,12 +30,6 @@
   line-height: var(--line-height-tight);
 }
 
-.gate-heading {
-  margin: var(--space-2) 0 0;
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-semibold);
-}
-
 .gate-copy,
 .gate-fine {
   margin: 0;
@@ -59,73 +53,19 @@
   gap: var(--space-2);
 }
 
-.gate-islands {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.gate-island {
-  display: flex;
+.island-glyph {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-lg);
-}
-
-.gate-island-text {
-  display: flex;
-  flex: 1 1 10rem;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.gate-island-text strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.gate-island-text span {
-  color: var(--text-tertiary);
-  font-size: var(--font-size-xs);
-}
-
-.gate-island-actions {
-  display: flex;
-  flex-shrink: 0;
-  gap: var(--space-1);
-}
-
-.gate-island-actions z-button {
-  min-height: 2.5rem;
-}
-
-.gate-island-more {
-  width: 2.5rem;
-}
-
-.gate-create {
-  display: flex;
   gap: var(--space-2);
 }
 
-.gate-create z-input {
-  flex: 1;
-  min-width: 0;
-}
-
-.gate-local {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  align-items: flex-start;
-  color: var(--text-secondary);
+.island-glyph svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }

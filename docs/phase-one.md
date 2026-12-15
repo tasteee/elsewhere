@@ -6,6 +6,7 @@ Start with the original [visual baseline](visual-baseline/README.md). The scene 
 | --- | --- |
 | `?baseline=room&time=night` | Floor and wall contact shading, fabric and wood finishes, TV surface brightness, warm bounce and the dark chair behind the wall |
 | `?baseline=room&time=night&lamp=paper&mood=golden` | The same paper floor lamp and reading chair as the look test. Change `mood` between natural, golden, dreamy, misty and moonlit. |
+| `?baseline=room&extras=on&mood=golden` | Leaf shapes and brass under each mood |
 | `?baseline=fixtures&time=night` | Candle, pendant, mirror, string lights and an upstairs source |
 | `?baseline=fixtures&time=night&view=outside` | Outside window glow, upstairs lamp, and wall spill. |
 | `?baseline=fixtures&time=night&door=open` | Light at the open divider compared with the closed door |
@@ -48,3 +49,5 @@ The Furnish smoke check dragged a starter lantern's anchor, duplicated it, undid
 ## Water colors
 
 The ocean, ponds and stream take their colors from `src/lib/engine/waterPalette.ts`, which `atmosphere.js` updates with the time of day, weather and mood. Clear Natural daylight is the base blue. There is no separate water control.
+
+Lit outdoor lamps within reach of water also pool their color on it at night. `lights.js` passes the six closest to the player to the water shaders through `waterLamps` in `lighting/display.js`. Indoor lamps are left out, and pools follow the light pool's fades. With more than six lamps by the water, the farthest pools switch without a fade. Try `?baseline=shoreline&time=night`, where the campfire lights the pond.

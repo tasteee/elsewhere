@@ -126,7 +126,7 @@ export const makeWall = (edge,info) => {
   const box = art.box
   const outside = edge.outer || 'Plaster'
   const inside = edge.inner || 'Linen'
-  const panel = (x,y,w,h) => {
+  const panel = (x,y,w,h,box=art.box) => {
     box(x,y,0,w,h,.2,trim)
     decorate(box,info.front ? inside : outside,1,x,y,w,h)
     decorate(box,info.back || !info.front ? inside : outside,-1,x,y,w,h)
@@ -160,14 +160,30 @@ export const makeWall = (edge,info) => {
     if (last) box(.92,lintel/2,0,.16,lintel,.34,trim)
     box(0,lintel,0,2,.13,.37,trim)
   }
-  box(0,3.13,0,2.005,.14,.34,trim)
+  // The cap sits proud of the siding so a lowered wall has one clean top face.
+  const cap = target => target(0,3.16,0,2.005,.14,.34,trim)
+  cap(box)
   const mesh = art.finish()
   mesh.position.set(info.x,info.y,info.z)
   mesh.rotation.y = info.axis
   mesh.userData.id = key(edge)
   const glass = glassArt?.finish() ?? null
   if (glass) glass.castShadow = false
-  return {mesh,glass,glow:pane?.glow ?? null}
+  const makeStub = () => {
+    const low = batch(wallMaterial)
+    if (isWindow) {
+      panel(0,1.6,2,story,low.box)
+      cap(low.box)
+      return low.finish().geometry
+    }
+    // A lowered doorway stays open: a thin threshold between its jambs.
+    low.box(0,.2,0,2,.4,.24,trim)
+    if (port.index===0) low.box(-.92,story/2,0,.16,story,.34,trim)
+    if (port.index===port.n-1) low.box(.92,story/2,0,.16,story,.34,trim)
+    return low.finish().geometry
+  }
+  const stub = port ? makeStub() : null
+  return {mesh,glass,stub,glow:pane?.glow ?? null}
 }
 
 export const makeDoor = (port,info) => {

@@ -10,7 +10,7 @@ export interface DyeRole {
 export interface WardrobeItem {
   id: string
   label: string
-  presetId: string
+  presetId?: string
 }
 
 export interface WardrobePreset {
@@ -95,6 +95,7 @@ export const underwearParts = [
 class WardrobeState {
   isOpen = $state(false)
   isLoading = $state(false)
+  isSwitchingHair = $state(false)
   isDirty = $state(false)
   statusText = $state('')
   showSessionFallback = $state(false)

@@ -50,6 +50,11 @@ const getRoom = params => {
     place('rug','Petal rug','rugs/rug-scalloped-petal-rug.glb',-3,-1.6),
     place('dark-chair','Chair beyond the closed wall','armchairs/armchair-upholstered-reading.glb',1.5,-1.6)
   ]
+  // Leaf cutouts and gold hardware, for comparing moods.
+  if (params?.get('extras') === 'on') items.push(
+    place('fern','Monstera','low-poly-houseplants/low-poly-monstera.glb',-2.5,.2),
+    place('brass','Brass wall mirror','low-poly-wall-decor/low-poly-round-brass-mirror.glb',-2.4,-3.6,{lift:1.5})
+  )
   return {house,items,camera:[-4.4,12.2,10.7],target:[-.45,5.05,-1.1],start:[-1.1,.55],end:[-4.7,.55]}
 }
 
@@ -106,6 +111,9 @@ const getFixtures = params => {
     place('upstairs','Upstairs lamp','low-poly-lamps/low-poly-paper-column-floor-lamp.glb',3.1,-2.2,{storey:1,light:lit('lamp','#83b4ff',1)})
   )
   if (params.get('view') === 'outside') {
+    // The ground floor is partly buried from outside, so this view adds
+    // an upstairs window facing the camera, by the upstairs lamp.
+    room.house.walls[31].port = {id:'outside-window',index:0,n:1,style:'Picture',kind:'window'}
     room.camera = [1.8,10.1,15]
     room.target = [0,5.15,0]
     room.start = [-2,4.8]

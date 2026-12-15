@@ -1,153 +1,196 @@
 <script lang="ts">
+  import '@tasteee/zest/z-badge'
   import '@tasteee/zest/z-button'
-  import '@tasteee/zest/z-input'
-  import '@tasteee/zest/z-menu'
-  import '@tasteee/zest/z-menu-item'
-  import type { IslandSummaryT } from '../api/elsewhereApi'
-  import {
-    createNewIsland,
-    openIsland,
-    removeIsland,
-    sessionState,
-    setIslandVisibility,
-    signOut,
-    uploadLocalIsland
-  } from '../state/session.svelte'
+  import '@tasteee/zest/z-empty-state'
+  import { maxIslandCount, type IslandSummaryT } from '../api/elsewhereApi'
+  import { sessionState, uploadLocalIsland } from '../state/session.svelte'
   import Icon from './Icon.svelte'
+  import AccountMenu from './islands/AccountMenu.svelte'
+  import CreateIslandDialog from './islands/CreateIslandDialog.svelte'
+  import DeleteIslandDialog from './islands/DeleteIslandDialog.svelte'
+  import IslandArt from './islands/IslandArt.svelte'
+  import IslandCard from './islands/IslandCard.svelte'
 
-  let newName = $state('')
-  let confirmingId = $state<string | null>(null)
+  let isCreateOpen = $state(false)
+  let deleting = $state<IslandSummaryT | null>(null)
 
-  const hasIslands = $derived(sessionState.islands.length > 0)
-  const heading = $derived(hasIslands ? 'Your islands' : 'Start your first island')
-  const hasMessage = $derived(sessionState.message !== '')
-  const accountLabel = $derived(sessionState.user?.email ?? sessionState.user?.name ?? '')
+  let count = $derived(sessionState.islands.length)
+  let canCreate = $derived(count < maxIslandCount)
 
-  const describeIsland = (island: IslandSummaryT): string => {
-    const audience = island.visibility === 'public' ? 'Public' : 'Private'
-    return `${audience} · ${describeVisit(island)}`
-  }
-
-  const describeVisit = (island: IslandSummaryT): string => {
-    if (!island.hasSave) return 'Not visited yet'
-    const date = new Date(island.updatedAt).toLocaleDateString(undefined, {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric'
-    })
-    return `Last played ${date}`
-  }
-
-  const handleOption = (event: Event, island: IslandSummaryT) => {
-    const choice = (event as CustomEvent<{ value: string }>).detail.value
-    if (choice === 'rename') sessionState.renamingId = island.id
-    if (choice === 'private' || choice === 'public') setIslandVisibility(island.id, choice)
-  }
-
-  const handleNameInput = (event: Event) => {
-    newName = (event.target as HTMLInputElement).value
-  }
-
-  const handleCreate = () => createNewIsland(newName)
-
-  const handleNameKeydown = (event: KeyboardEvent) => {
-    const wasEnter = event.key === 'Enter'
-    if (wasEnter) handleCreate()
-  }
-
-  const handleDelete = (island: IslandSummaryT) => {
-    const isConfirming = confirmingId === island.id
-    if (!isConfirming) {
-      confirmingId = island.id
-      return
-    }
-    confirmingId = null
-    removeIsland(island)
-  }
+  const openCreate = () => (isCreateOpen = true)
 </script>
 
-<h1 class="gate-title">Little Elsewhere</h1>
-<p class="gate-copy">Signed in as {accountLabel}</p>
+<main class="gallery">
+  <div class="shell">
+    <header class="masthead">
+      <h1>Little Elsewhere</h1>
+      <AccountMenu />
+    </header>
 
-{#if hasMessage}
-  <p class="gate-problem" role="alert">{sessionState.message}</p>
-{/if}
+    {#if sessionState.message}
+      <p class="problem" role="alert">{sessionState.message}</p>
+    {/if}
 
-<h2 class="gate-heading">{heading}</h2>
+    {#if sessionState.hasLocalIsland && canCreate}
+      <div class="local">
+        <span>You have an island saved in this browser.</span>
+        <z-button kind="soft" isDisabled={sessionState.isBusy} onclick={uploadLocalIsland}>
+          Upload it to your account
+        </z-button>
+      </div>
+    {/if}
 
-{#if hasIslands}
-  <ul class="gate-islands">
-    {#each sessionState.islands as island (island.id)}
-      <li class="gate-island">
-        <div class="gate-island-text">
-          <strong title={island.name}>{island.name}</strong>
-          <span>{describeIsland(island)}</span>
-        </div>
-        <div class="gate-island-actions">
-          <z-button
-            kind="ghost"
-            tone="danger"
-            size="sm"
-            isDisabled={sessionState.isBusy}
-            onclick={() => handleDelete(island)}
-          >
-            {confirmingId === island.id ? 'Delete for good?' : 'Delete'}
+    {#if count === 0}
+      <div class="empty">
+        <!-- Above the empty state: its icon slot is too small for scenery. -->
+        <div class="empty-art"><IslandArt /></div>
+        <z-empty-state
+          heading="Create your first island"
+          description="A small place of your own, to build and come back to."
+        >
+          <z-button kind="solid" onclick={openCreate}>Create island</z-button>
+        </z-empty-state>
+      </div>
+    {:else}
+      <div class="section">
+        <h2>Your islands</h2>
+        <z-badge size="sm" aria-label="{count} islands">{count}</z-badge>
+        {#if canCreate}
+          <z-button class="new" kind="outline" onclick={openCreate}>
+            <span class="island-glyph" slot="start"><Icon name="Plus" /></span>
+            New island
           </z-button>
-          <z-button
-            kind="solid"
-            size="sm"
-            isDisabled={sessionState.isBusy}
-            onclick={() => openIsland(island)}
-          >
-            Enter
-          </z-button>
-          <z-menu align="end" onselect={(event: Event) => handleOption(event, island)}>
-            <z-button
-              class="gate-island-more"
-              slot="trigger"
-              kind="ghost"
-              size="sm"
-              is-icon
-              aria-label={`More actions for ${island.name}`}
-            >
-              <span class="hud-icon"><Icon name="Scene" /></span>
-            </z-button>
-            <z-menu-item value="rename">Rename</z-menu-item>
-            <z-menu-item
-              value={island.visibility === 'public' ? 'private' : 'public'}
-              is-disabled={sessionState.savingVisibilityIds.includes(island.id) || undefined}
-            >
-              {island.visibility === 'public' ? 'Make private' : 'Make public'}
-            </z-menu-item>
-          </z-menu>
-        </div>
-      </li>
-    {/each}
-  </ul>
-{/if}
+        {/if}
+      </div>
 
-<div class="gate-create" role="group" aria-label="Create an island">
-  <z-input
-    placeholder="Name a new island"
-    aria-label="New island name"
-    size="sm"
-    maxlength={40}
-    value={newName}
-    oninput={handleNameInput}
-    onkeydown={handleNameKeydown}
-  ></z-input>
-  <z-button kind={hasIslands ? 'soft' : 'solid'} isDisabled={sessionState.isBusy} onclick={handleCreate}>
-    New island
-  </z-button>
-</div>
-
-{#if sessionState.hasLocalIsland}
-  <div class="gate-local">
-    <span>You have an island saved in this browser.</span>
-    <z-button kind="soft" size="sm" isDisabled={sessionState.isBusy} onclick={uploadLocalIsland}>
-      Upload it to your account
-    </z-button>
+      <div class="grid">
+        {#each sessionState.islands as island (island.id)}
+          <IslandCard {island} ondelete={picked => (deleting = picked)} />
+        {/each}
+        {#if canCreate}
+          <button type="button" class="create" onclick={openCreate}>
+            <span class="island-glyph"><Icon name="Plus" /></span>
+            Create new island
+          </button>
+        {/if}
+      </div>
+    {/if}
   </div>
-{/if}
+</main>
 
-<z-button kind="ghost" size="sm" onclick={signOut}>Sign out</z-button>
+<CreateIslandDialog isOpen={isCreateOpen} onclose={() => (isCreateOpen = false)} />
+<DeleteIslandDialog island={deleting} onclose={() => (deleting = null)} />
+
+<style>
+  .gallery {
+    position: fixed;
+    inset: 0;
+    overflow-y: auto;
+    background: var(--surface-page);
+    color: var(--text-primary);
+    font: var(--font-size-sm) var(--font-sans);
+    --island-footer-height: 4.25rem;
+  }
+  .shell {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+    max-width: 1120px;
+    margin-inline: auto;
+    padding: var(--space-8);
+  }
+  .masthead,
+  .section,
+  .local {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .masthead {
+    justify-content: space-between;
+    padding-bottom: var(--space-4);
+    border-bottom: 1px solid var(--border-default);
+  }
+  h1,
+  h2 {
+    margin: 0;
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--line-height-tight);
+  }
+  h1 {
+    font-size: var(--font-size-3xl);
+  }
+  h2 {
+    font-size: var(--font-size-lg);
+  }
+  .new {
+    margin-left: auto;
+  }
+  z-button {
+    min-height: 2.5rem;
+  }
+  .problem {
+    margin: 0;
+    color: var(--status-danger);
+  }
+  .local {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    padding: var(--space-3) var(--space-4);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-lg);
+    color: var(--text-secondary);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+    gap: var(--space-5);
+  }
+  /* The same shape as a card: a 16:10 preview above a footer. */
+  .create {
+    display: grid;
+    place-content: center;
+    place-items: center;
+    gap: var(--space-2);
+    min-height: 16rem;
+    padding: var(--space-4);
+    background: var(--surface-subtle);
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-lg);
+    color: var(--text-secondary);
+    font: inherit;
+    cursor: pointer;
+    transition:
+      color 200ms var(--ease-enter),
+      border-color 200ms var(--ease-enter);
+  }
+  .create:enabled:hover {
+    background: var(--surface-default);
+    color: var(--text-primary);
+    border-color: var(--text-secondary);
+  }
+  .empty {
+    align-self: center;
+    width: min(28rem, 100%);
+    overflow: hidden;
+    background: var(--surface-default);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-lg);
+  }
+  .empty-art {
+    aspect-ratio: 16 / 10;
+    border-bottom: 1px solid var(--border-default);
+  }
+  z-empty-state {
+    --z-empty-state-padding: var(--space-6);
+  }
+  @media (max-width: 599px) {
+    .shell {
+      padding: var(--space-4);
+    }
+    h1 {
+      font-size: var(--font-size-xl);
+    }
+  }
+</style>

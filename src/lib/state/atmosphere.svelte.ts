@@ -1,6 +1,7 @@
-import { moodExamples, readMoods, removeMood, renameMood, storeMood } from '../engine/mood-library.js'
+import { insertMood, moodExamples, readMoods, removeMood, renameMood, storeMood } from '../engine/mood-library.js'
 import { skyMoodOrder, skyMoods } from '../engine/atmosphere-moods.js'
 import type { QualityPreference, QualityTier } from '../engine/rendererSetup'
+import { defaultDayDurationSeconds, timeFlowPresets, type TimeFlowKeyT } from '../engine/timeFlow'
 
 export interface MoodData {
   label?: string
@@ -11,6 +12,22 @@ export interface MoodData {
   exposure?: number
   [key: string]: unknown
 }
+
+export interface NameCheckT {
+  problem: string
+  /** Saving would overwrite a mood the player already has. */
+  isReplace: boolean
+  canSubmit: boolean
+}
+
+export interface DeletedMoodT {
+  name: string
+  mood: MoodData
+  index: number
+  wasActive: boolean
+}
+
+type SavedMoodT = { name: string; mood: MoodData }
 
 export interface MoodCard {
   id: string
@@ -106,18 +123,11 @@ export const timePresets = [
   { label: 'Night', hours: 0 }
 ]
 
-export const cycleChoices = [
-  { label: 'Paused', detail: '', seconds: 0 },
-  { label: 'Slow', detail: '5m', seconds: 300 },
-  { label: 'Normal', detail: '2m', seconds: 120 },
-  { label: 'Fast', detail: '1m', seconds: 60 }
-]
-
 class AtmosphereState {
   ready = $state(false)
   hours = $state(12)
   isCycling = $state(false)
-  secondsPerDay = $state(300)
+  secondsPerDay = $state(defaultDayDurationSeconds)
   moodId = $state('natural')
   moodStrength = $state(1)
   lightStrength = $state(1)
@@ -141,6 +151,14 @@ class AtmosphereState {
   lightTint = $state('#fff4db')
   isTinted = $state(false)
 
+  /** HH:MM; only changes when the in-game minute does. */
+  clock = $derived(formatClock(this.hours))
+  timeFlow = $derived<TimeFlowKeyT>(
+    this.isCycling
+      ? (timeFlowPresets.find(preset => preset.dayDurationSeconds === this.secondsPerDay)?.key ?? 'paused')
+      : 'paused'
+  )
+
   activeMood = $derived(this.moodCards.find(card => card.id === this.moodId))
   isMoodDirty = $derived(
     this.isTinted ||
@@ -148,6 +166,10 @@ class AtmosphereState {
       Math.abs(this.lightStrength - (this.activeMood?.exposure ?? 1)) > 0.005
   )
 
+  /** A saved mood whose look has been edited since it was last saved. */
+  canUpdateMood = $derived(Boolean(this.activeMood?.isCustom) && this.isMoodDirty)
+
+  private previousMoodId = 'natural'
   private sky: SkyController | null = null
   private weather: WeatherController | null = null
   private visuals: VisualOptions | null = null
@@ -208,40 +230,26 @@ class AtmosphereState {
     if (this.lightStrength !== lightStrength) this.lightStrength = lightStrength
   }
 
-  getTimeLabel = (): string => {
-    if (!this.sky) return 'Day'
-    const hours = this.sky.getTime()
-    if (this.sky.getIsCycling()) return formatClock(hours)
-    let best = timePresets[0]
-    let bestGap = Infinity
-    for (const preset of timePresets) {
-      const gap = Math.abs(preset.hours - hours)
-      const wrapped = Math.min(gap, 24 - gap)
-      if (wrapped < bestGap) {
-        bestGap = wrapped
-        best = preset
-      }
-    }
-    return best.label
-  }
-
   setTime = (hours: number) => {
     this.hours = hours
     this.sky?.setTime(hours)
   }
 
-  chooseCycle = (seconds: number) => {
-    if (!this.sky) return
+  chooseTimeFlow = (key: string) => {
+    const preset = timeFlowPresets.find(item => item.key === key)
+    if (!preset || !this.sky) return
+    const seconds = preset.dayDurationSeconds
     const shouldCycle = seconds > 0
     if (shouldCycle) this.sky.setSecondsPerDay(seconds)
     if (shouldCycle !== this.sky.getIsCycling()) this.sky.toggleCycling()
     this.syncFromSky()
   }
 
-  setMood = (id: string, light?: number) => {
+  setMood = (id: string) => {
     const card = this.moodCards.find(item => item.id === id)
     if (!card || !this.sky) return
-    this.sky.setMood(id, { strength: card.intensity, light: light ?? card.exposure })
+    if (id !== this.moodId) this.previousMoodId = this.moodId
+    this.sky.setMood(id, { strength: card.intensity, light: card.exposure ?? 1 })
     this.syncFromSky()
     this.readTints()
   }
@@ -261,21 +269,33 @@ class AtmosphereState {
   }
 
   resetMood = () => {
-    this.setMood(this.moodId, this.activeMood?.exposure ?? 1)
+    this.setMood(this.moodId)
   }
 
-  private checkName = (name: string): string => {
-    if (!name) return 'Enter a name'
-    if (this.moodCards.some(card => card.isCustom && card.label === name)) return 'That name is taken'
-    return ''
-  }
+  private findSavedCard = (name: string, except: string | null) =>
+    this.moodCards.find(
+      card => card.isCustom && card.label !== except && card.label.toLowerCase() === name.toLowerCase()
+    )
 
-  /** Saves the look on screen. Returns a problem to show, or ''. */
-  saveMood = (title: string): string => {
-    if (!this.sky) return 'Sky unavailable'
+  /** Rules for a typed name; `from` is the mood being renamed, or null for a new one. */
+  checkMoodName = (title: string, from: string | null): NameCheckT => {
     const name = title.trim()
-    const problem = this.checkName(name)
-    if (problem) return problem
+    const blocked = { problem: '', isReplace: false, canSubmit: false }
+    const allowed = { problem: '', isReplace: false, canSubmit: true }
+    if (!name) return blocked
+    const isReserved = this.moodCards.some(
+      card => !card.isCustom && card.label.toLowerCase() === name.toLowerCase()
+    )
+    if (isReserved) return { ...blocked, problem: 'Reserved preset name' }
+    const match = this.findSavedCard(name, from)
+    if (from === null) return { ...allowed, isReplace: Boolean(match) }
+    if (name === from) return blocked
+    if (match) return { ...blocked, problem: 'That name is taken' }
+    return allowed
+  }
+
+  private writeLook = (name: string): string => {
+    if (!this.sky) return 'Sky unavailable'
     const mood: MoodData = {
       ...this.sky.getMoodData(),
       label: name,
@@ -289,26 +309,75 @@ class AtmosphereState {
     return ''
   }
 
+  /** Saves the look on screen, replacing a mood of the same name. Returns a problem, or ''. */
+  saveMood = (title: string): string => {
+    const check = this.checkMoodName(title, null)
+    if (!check.canSubmit) return check.problem || 'Enter a name'
+    const name = title.trim()
+    return this.writeLook(this.findSavedCard(name, null)?.label ?? name)
+  }
+
+  updateSavedMood = (name: string): string => this.writeLook(name)
+
   renameSavedMood = (from: string, title: string): string => {
     if (!this.sky) return 'Sky unavailable'
+    const check = this.checkMoodName(title, from)
+    if (!check.canSubmit) return check.problem
     const name = title.trim()
-    if (name === from) return ''
-    const problem = this.checkName(name)
-    if (problem) return problem
-    const saved = (readMoods() as { name: string; mood: MoodData }[]).find(item => item.name === from)
+    const saved = (readMoods() as SavedMoodT[]).find(item => item.name === from)
     if (!saved || !renameMood(from, name)) return 'Could not rename mood'
     this.sky.addMood(name, { ...saved.mood, label: name })
     this.refreshMoods()
-    if (this.moodId === 'custom:' + from) this.setMood('custom:' + name)
+    if (this.moodId === 'custom:' + from) this.relabelActive('custom:' + name)
+    if (this.previousMoodId === 'custom:' + from) this.previousMoodId = 'custom:' + name
     this.sky.forgetMood(from)
     return ''
   }
 
-  deleteSavedMood = (name: string) => {
-    if (!this.sky || !removeMood(name)) return
+  // A rename must not throw away unsaved edits to the look on screen.
+  private relabelActive = (id: string) => {
+    if (!this.sky) return
+    const look = this.sky.getMoodData()
+    const strength = this.moodStrength
+    const light = this.lightStrength
+    const tints = this.isTinted ? { sky: this.skyTint, light: this.lightTint } : null
+    const previous = this.previousMoodId
+    this.setMood(id)
+    // The same mood under a new name is not a step back to return to.
+    this.previousMoodId = previous
+    this.setMoodStrength(strength)
+    this.setLightStrength(light)
+    if (!tints) return
+    this.sky.tuneMood(look)
+    this.skyTint = tints.sky
+    this.lightTint = tints.light
+    this.isTinted = true
+  }
+
+  /** Removes a saved mood and returns what Undo needs to put it back. */
+  deleteSavedMood = (name: string): DeletedMoodT | null => {
+    if (!this.sky) return null
+    const list = readMoods() as SavedMoodT[]
+    const index = list.findIndex(item => item.name === name)
+    if (index < 0 || !removeMood(name)) return null
+    const wasActive = this.moodId === 'custom:' + name
     this.refreshMoods()
-    if (this.moodId === 'custom:' + name) this.setMood('natural')
+    if (wasActive) {
+      const hasPrevious = this.moodCards.some(card => card.id === this.previousMoodId)
+      this.setMood(hasPrevious ? this.previousMoodId : 'natural')
+    }
     this.sky.forgetMood(name)
+    return { name, mood: list[index].mood, index, wasActive }
+  }
+
+  restoreMood = ({ name, mood, index, wasActive }: DeletedMoodT): boolean => {
+    // A mood saved under the same name since the delete wins.
+    if (!this.sky || this.findSavedCard(name, null)) return false
+    if (!insertMood(name, mood, index)) return false
+    this.sky.addMood(name, mood)
+    this.refreshMoods()
+    if (wasActive) this.setMood('custom:' + name)
+    return true
   }
 
   setMoodStrength = (value: number) => {

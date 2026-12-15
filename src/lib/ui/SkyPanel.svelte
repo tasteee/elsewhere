@@ -4,7 +4,6 @@
   import '@tasteee/zest/z-surface'
   import '@tasteee/zest/z-tab'
   import '@tasteee/zest/z-tabs'
-  import { atmosphereState, formatClock } from '../state/atmosphere.svelte'
   import { gameState } from '../state/game.svelte'
   import Icon from './Icon.svelte'
   import MoodsTab from './sky/MoodsTab.svelte'
@@ -30,12 +29,22 @@
     document.getElementById('time')?.focus()
   }
 
+  // The 3D view stays usable for looking at the sky; any other HUD press closes the studio.
+  const handleOutside = (event: PointerEvent) => {
+    const isKept = event
+      .composedPath()
+      .some(node => node instanceof Element && node.matches('.sky-panel, #time, z-toaster, canvas'))
+    if (!isKept) gameState.skyPanelOpen = false
+  }
+
   const handleKey = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || event.defaultPrevented) return
     event.preventDefault()
     close()
   }
 </script>
+
+<svelte:window onpointerdowncapture={handleOutside} />
 
 <z-surface
   id="skySettings"
@@ -52,7 +61,6 @@
         <z-tab value={item.id}>{item.label}</z-tab>
       {/each}
     </z-tabs>
-    <output class="sky-clock">{formatClock(atmosphereState.hours)}</output>
     <z-button size="sm" kind="ghost" is-icon aria-label="Close world studio" onclick={close}>
       <Icon name="Clear" class="sky-glyph" />
     </z-button>

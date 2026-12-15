@@ -12,12 +12,19 @@ import {
   takeTokenFromUrl,
   type ApiErrorT,
   type IslandDetailsT,
+  type IslandHomesT,
   type IslandSummaryT,
   type IslandVisibilityT,
   type UserT
 } from '../api/elsewhereApi'
-import { readSavedIsland } from '../engine/islandData'
-import { flushIslandSave, startIslandSync, stopIslandSync } from './islandSync'
+import { readSavedIslandAsync } from '../engine/islandData'
+import {
+  flushIslandSave,
+  readGuestHomesAsync,
+  removeLocalIslandData,
+  startIslandSync,
+  stopIslandSync
+} from './islandSync'
 
 export type ScreenT = 'checking' | 'signedOut' | 'islands' | 'playing'
 export type PlayModeT = 'cloud' | 'guest'
@@ -37,8 +44,9 @@ type SessionStateT = {
   hasLocalIsland: boolean
   isBusy: boolean
   message: string
-  // The records the scene should start from. Null means a fresh island.
+  // The records & houses the scene should start from. Null means a fresh island.
   openingRecords: any[] | null
+  openingHomes: IslandHomesT | null
 }
 
 export const sessionState = $state<SessionStateT>({
@@ -53,10 +61,11 @@ export const sessionState = $state<SessionStateT>({
   hasLocalIsland: false,
   isBusy: false,
   message: '',
-  openingRecords: null
+  openingRecords: null,
+  openingHomes: null
 })
 
-const checkForLocalIsland = (): boolean => readSavedIsland() !== null
+const checkForLocalIsland = async (): Promise<boolean> => (await readSavedIslandAsync()) !== null
 
 const showSignedOut = (message = '') => {
   sessionState.user = null
@@ -67,7 +76,7 @@ const showSignedOut = (message = '') => {
 
 const loadIslandList = async () => {
   sessionState.islands = await fetchIslands()
-  sessionState.hasLocalIsland = checkForLocalIsland()
+  sessionState.hasLocalIsland = await checkForLocalIsland()
   sessionState.screen = 'islands'
 }
 
@@ -96,10 +105,11 @@ export const loadSession = async () => {
 
 export const signInWithGoogle = () => startGoogleSignIn()
 
-export const playAsGuest = () => {
+export const playAsGuest = async () => {
   sessionState.playMode = 'guest'
   sessionState.islandName = 'Guest island'
-  sessionState.openingRecords = readSavedIsland()
+  sessionState.openingRecords = await readSavedIslandAsync()
+  sessionState.openingHomes = await readGuestHomesAsync()
   sessionState.screen = 'playing'
 }
 
@@ -114,7 +124,9 @@ export const openIsland = async (summary: IslandSummaryT) => {
   sessionState.message = ''
   try {
     const island = await fetchIsland(summary.id)
-    sessionState.openingRecords = startIslandSync(island)
+    const opened = await startIslandSync(island)
+    sessionState.openingRecords = opened.records
+    sessionState.openingHomes = opened.homes
     sessionState.islandName = summary.name
     sessionState.islandId = summary.id
     enterPlaying()
@@ -125,29 +137,35 @@ export const openIsland = async (summary: IslandSummaryT) => {
   sessionState.isBusy = false
 }
 
-export const createNewIsland = async (name: string) => {
+// Returns a problem to show in the dialog, or '' once the island exists.
+export const createNewIsland = async (name: string, visibility: IslandVisibilityT): Promise<string> => {
   sessionState.isBusy = true
   sessionState.message = ''
+  let summary: IslandSummaryT
   try {
-    const summary = await createIsland(name)
-    sessionState.isBusy = false
-    await openIsland(summary)
+    summary = await createIsland(name)
   } catch (error) {
     console.warn('Could not create island', error)
-    const isFull = (error as ApiErrorT).status === 409
-    sessionState.message = isFull ? 'You have reached the island limit.' : 'Could not create the island.'
     sessionState.isBusy = false
+    const isFull = (error as ApiErrorT).status === 409
+    return isFull ? 'You have reached the island limit.' : 'Could not create the island.'
   }
+  sessionState.islands.unshift({ ...summary, visibility: 'private' })
+  if (visibility === 'public') await setIslandVisibility(summary.id, visibility)
+  await openIsland(summary)
+  return ''
 }
 
 // Copies the island saved in this browser into the account.
 export const uploadLocalIsland = async () => {
-  const records = readSavedIsland()
+  const records = await readSavedIslandAsync()
   if (records === null) return
+  const homes = await readGuestHomesAsync()
   sessionState.isBusy = true
   sessionState.message = ''
   try {
-    await createIsland('My first island', { version: 1, records })
+    const save = homes ? { version: 1 as const, records, homes } : { version: 1 as const, records }
+    await createIsland('My first island', save)
     await loadIslandList()
   } catch (error) {
     console.warn('Could not upload island', error)
@@ -203,6 +221,7 @@ export const removeIsland = async (summary: IslandSummaryT) => {
   sessionState.isBusy = true
   try {
     await deleteIsland(summary.id)
+    await removeLocalIslandData(summary.id)
     await loadIslandList()
   } catch (error) {
     console.warn('Could not delete island', error)

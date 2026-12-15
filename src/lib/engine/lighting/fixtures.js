@@ -6,7 +6,8 @@ const metadataByFile = {
   'floor-lamp-arc-lounge-lamp.glb':{slots:['Diffusers','Arc lounge lamp opal bulb'],shade:'down'},
   'low-poly-dome-pendant-light.glb':{slots:['Bulb'],shade:'down'},
   'low-poly-mushroom-table-lamp.glb':{slots:['Bulb'],shade:'down'},
-  'low-poly-paper-column-floor-lamp.glb':{slots:['Bulb','Shade']},
+  // caged: posts stand around the bulb, so no part may shadow it.
+  'low-poly-paper-column-floor-lamp.glb':{slots:['Bulb','Shade'],caged:true},
   'low-poly-round-brass-mirror.glb':{slots:['Frame','Frame · Round Brass Mirror'],shape:'ring'},
   'commercial-open-neon-sign.glb':{slots:['neon-pink-tube'],shape:'strip'}
 }
@@ -113,7 +114,7 @@ export const getFixture = (object,light) => {
   const defaultDirection = beam ? [0,-1,0] : [0,0,1]
   const direction = getTuple(spec.direction,defaultDirection)
   const shape = spec.shape ?? light.kind
-  const fixture = {signature,parts,local,size,direction,shape,beam,kind:light.kind}
+  const fixture = {signature,parts,local,size,direction,shape,beam,kind:light.kind,caged:spec.caged === true}
   object.userData.fixture = fixture
   return fixture
 }
@@ -190,7 +191,7 @@ export const updateFixtureGlow = (object,fixture,color,level,isLighting = false)
       object.traverse(mesh => {
         if (!mesh.isMesh || !mesh.castShadow) return
         const isShade = /shade|lining|diffuser|bulb|filament/.test(mesh.name.toLowerCase())
-        if (!isShade) return
+        if (!isShade && !fixture.caged) return
         shadeMeshes.push(mesh)
       })
     }

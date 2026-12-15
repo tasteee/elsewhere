@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu'
 import {attribute,positionWorld,positionLocal,float,vec2,vec3,vec4,sin,cos,atan,length,abs,mix,smoothstep,time,normalize,dot,pow,max,clamp,sqrt,cameraPosition} from 'three/tsl'
-import {toSceneColor,glintBoost,glitterDirection,glitterStrength} from './lighting/display.js'
+import {toSceneColor,glintBoost,glitterDirection,glitterStrength,waterLamps} from './lighting/display.js'
 import {waterUniforms} from './waterPalette'
 
 const ridges = [
@@ -62,6 +62,9 @@ const getBasin = (x,z) => {
   const distance = Math.min(main,valley)
   return distance
 }
+
+// Rough meters to the closest sea, lake or stream water.
+export const waterDistance = (x,z) => Math.min(shore(x,z),getBasin(x,z))
 
 const getShelf = (x,z) => {
   const distance = getBasin(x,z)
@@ -304,6 +307,14 @@ const preserveBuilds = records => {
   }
 }
 
+// Height of the water surface at a point, or null over dry ground.
+// Ponds and streams sit at waterLine, the sea at zero.
+export const getWaterLevel = (x,z) => {
+  const cell = getCell(getIndex(x,0),getIndex(z,1))
+  if (cell?.wet) return waterLine
+  return shore(x,z) < -.4 ? 0 : null
+}
+
 export const createGround = (records = []) => {
   const geometry = new T.BufferGeometry()
   const data = {position:[],color:[],index:[]}
@@ -347,6 +358,18 @@ const reflectSky = color => {
 
 const toDisplayColor = color => vec4(toSceneColor(clamp(color,0,1)),1)
 
+// Warm pools under nearby lamps. Ripples move across each pool so
+// it reads as light on water.
+const getLampPools = ripple => {
+  const shimmer = ripple.mul(.16).add(.8).add(smoothstep(1.5,2,ripple).mul(.6))
+  const pools = waterLamps.reduce((total,lamp) => {
+    const distance = length(positionWorld.sub(lamp.place.xyz))
+    const reach = clamp(float(1).sub(pow(distance.div(lamp.place.w),float(2))),0,1)
+    return total.add(lamp.color.mul(pow(reach,float(2))))
+  },vec3(0))
+  return pools.mul(shimmer)
+}
+
 export const createWater = () => {
   const material = createFlatWater()
   const p = positionWorld.xz
@@ -362,7 +385,7 @@ export const createWater = () => {
   const glint = smoothstep(1.76,2,wave).mul(float(.11).mul(glintBoost.mul(4).add(1)).add(getGlitterPath().mul(.5)))
   const sheen = getGlitterPath().mul(.05)
   const highlights = waterUniforms.foam.mul(foam.mul(.22)).add(waterUniforms.glint.mul(glint.add(sheen)))
-  material.colorNode = toDisplayColor(reflectSky(color).add(highlights))
+  material.colorNode = toDisplayColor(reflectSky(color).add(highlights).add(getLampPools(wave)))
   return material
 }
 export const createPondGeometry = () => {
@@ -425,6 +448,6 @@ export const createPondMaterial = () => {
   const shadow = smoothstep(0,.42,depthToBank)
   const lit = color.mul(shadow.mul(.26).add(.74))
   const highlights = waterUniforms.foam.mul(rim.mul(.15)).add(waterUniforms.glint.mul(sparkle.mul(.14)))
-  material.colorNode = toDisplayColor(reflectSky(lit).add(highlights))
+  material.colorNode = toDisplayColor(reflectSky(lit).add(highlights).add(getLampPools(ripple)))
   return material
 }

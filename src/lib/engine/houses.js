@@ -5,7 +5,10 @@ import {height} from './landscape.js'
 
 const selectionMaterial = new T.MeshBasicMaterial({color:0xb8ff59,transparent:true,opacity:.42,depthWrite:false})
 const outline = new T.BoxGeometry(2.02,3.23,.42)
-const black = new T.Color('#10161c')
+// Height factor of a lowered wall, shared by Cutaway and Walls Down.
+const stubFactor = .16
+// Below this an opening bay swaps to its stub and drops its glass and door.
+const openingSwapFactor = .3
 const getTile = (x,z,f) => tile(Math.floor(x/2),Math.floor(z/2),f)
 
 const barrier = (x,z,width,depth,bottom,top,padding=.29) => {
@@ -19,7 +22,6 @@ const barrier = (x,z,width,depth,bottom,top,padding=.29) => {
 export const createHouses = game => {
   const root = new T.Group()
   game.scene.add(root)
-  const sky = game.scene.background
   const wallMeshes = new Map()
   const floors = []
   const lightWalls = []
@@ -103,7 +105,7 @@ export const createHouses = game => {
     addStairs(start,-dx,-dz,rise,length,count,width,info.owner)
   }
 
-  const addWall = edge => {
+  const addWall = (edge,priorFactors) => {
     const info = wallInfo(edge,plan)
     const wall = makeWall(edge,info)
     const mesh = wall.mesh
@@ -112,6 +114,14 @@ export const createHouses = game => {
     wallMeshes.set(id,mesh)
     mesh.userData.isWall = true
     mesh.userData.openingId = edge.port?.id
+    mesh.userData.fullGeometry = mesh.geometry
+    mesh.userData.stubGeometry = wall.stub
+    mesh.userData.glass = wall.glass
+    // A wall that survives an edit keeps its height. A new one has none
+    // yet, so the next update places it directly at its target.
+    const priorFactor = priorFactors.get(id)
+    mesh.userData.isNew = priorFactor === undefined
+    mesh.scale.y = priorFactor ?? 1
     const cells = neighbors(edge).map(tileId => plan.rooms.get(tileId))
     const [front,back] = cells
     const axis = edge.v ? 'x' : 'z'
@@ -157,14 +167,20 @@ export const createHouses = game => {
     root.traverse(part => {
       if (part.material?.isMeshPhysicalNodeMaterial) part.material.dispose()
       part.geometry?.dispose()
+      part.userData.fullGeometry?.dispose()
+      part.userData.stubGeometry?.dispose()
     })
+    const priorFactors = new Map()
+    for (const [id,mesh] of wallMeshes) {
+      if (!mesh.userData.isNew) priorFactors.set(id,mesh.scale.y)
+    }
     root.clear()
     wallMeshes.clear()
     for (const list of [floors,roofs,entries,solids,steps,windows,lightWalls]) list.length = 0
     plan = analyze(state.walls)
     for (const object of game.objects.values()) anchorObject(object)
     lastMask = ''
-    for (const edge of state.walls) addWall(edge)
+    for (const edge of state.walls) addWall(edge,priorFactors)
     const holes = new Set()
     for (const stair of state.stairs) {
       const cell = plan.rooms.get(tile(stair.x,stair.z))
@@ -311,7 +327,6 @@ export const createHouses = game => {
     if (changed) {
       lastMask = mask
       const exterior = !inside
-      game.scene.background = exterior ? sky : black
       for (const mesh of world) mesh.visible = exterior
       for (const obj of game.objects.values()) {
         if (obj.userData.suppressed) continue
@@ -331,32 +346,37 @@ export const createHouses = game => {
     const targetPoint = playing ? player : center
     const cut = playing ? Boolean(inside) : wallView === 'Cutaway'
     const down = !playing && wallView === 'Down'
-    const cutOpenings = new Set()
-    const openingWalls = []
+    // One low bay lowers its whole opening, so frames stay level.
+    const lowOpenings = new Set()
+    const lowWalls = new Set()
     for (const mesh of wallMeshes.values()) {
       const same = !inside || mesh.userData.owner===inside.owner
       if (!same) continue
       const active = mesh.userData.floor===level
       const near = mesh.position.distanceToSquared(targetPoint)<180
       const toward = (mesh.position.x-targetPoint.x)*(game.camera.position.x-targetPoint.x)+(mesh.position.z-targetPoint.z)*(game.camera.position.z-targetPoint.z)
-      const low = down || cut && active && near && toward>0
+      const isCameraFacing = cut && active && near && toward>0
+      const isLow = down || isCameraFacing
+      if (!isLow) continue
+      lowWalls.add(mesh)
       const opening = mesh.userData.openingId
-      if (opening !== undefined) {
-        openingWalls.push(mesh)
-        if (low) cutOpenings.add(opening)
-        continue
-      }
-      const goal = low ? .16 : 1
-      mesh.visible = isVisibleOnFloor(mesh) && !down
-      const eased = T.MathUtils.damp(mesh.scale.y,goal,14,dt)
+      if (opening !== undefined) lowOpenings.add(opening)
+    }
+    for (const mesh of wallMeshes.values()) {
+      const same = !inside || mesh.userData.owner===inside.owner
+      if (!same) continue
+      const {openingId,isNew,fullGeometry,stubGeometry,glass} = mesh.userData
+      const isCollapsed = lowWalls.has(mesh) || lowOpenings.has(openingId)
+      const goal = isCollapsed ? stubFactor : 1
+      const eased = isNew ? goal : T.MathUtils.damp(mesh.scale.y,goal,14,dt)
       const isSettled = Math.abs(eased-goal) < .004
       mesh.scale.y = isSettled ? goal : eased
-    }
-    // A cutaway hides the full bay so its glass, frame and lintel
-    // disappear together, including openings spanning several bays.
-    for (const mesh of openingWalls) {
-      const isCut = cutOpenings.has(mesh.userData.openingId)
-      mesh.visible = isVisibleOnFloor(mesh) && !isCut
+      mesh.userData.isNew = false
+      mesh.visible = isVisibleOnFloor(mesh)
+      if (!stubGeometry) continue
+      const isStub = mesh.scale.y < openingSwapFactor
+      mesh.geometry = isStub ? stubGeometry : fullGeometry
+      if (glass) glass.visible = !isStub
     }
     for (const entry of entries) {
       const {mesh,info,port} = entry
@@ -364,12 +384,14 @@ export const createHouses = game => {
       entry.progress = T.MathUtils.damp(entry.progress,target,11,dt)
       const amount = Math.max(.001,1-entry.progress)
       const garage = port.kind==='garage'
-      mesh.scale.y = garage ? amount : 1
+      const wall = wallMeshes.get(mesh.userData.id)
+      const height = wall.scale.y
+      const rise = garage ? amount : 1
       const swing = entry.progress*info.outside*Math.PI/2
       for (const leaf of entry.leaves) leaf.rotation.y = info.axis+swing*leaf.scale.x
-      mesh.position.y = info.y+(garage ? entry.progress*2.65 : 0)
-      const wall = wallMeshes.get(mesh.userData.id)
-      mesh.visible = wall.visible && !cutOpenings.has(port.id)
+      mesh.position.y = info.y+(garage ? entry.progress*2.65*height : 0)
+      mesh.visible = wall.visible && height >= openingSwapFactor
+      for (const part of [mesh,...entry.leaves]) part.scale.y = rise*height
       for (const leaf of entry.leaves) leaf.visible = mesh.visible
     }
   }

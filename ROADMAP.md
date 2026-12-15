@@ -40,6 +40,8 @@ The [baseline guide](docs/visual-baseline/README.md) has the scene links, graphi
 - [x] Enable environment reflections on High and tune cheaper fill lighting on lower tiers. Keep palette correction adjustable. Cache shared finishes and isolate edits to individual placements.
 - [ ] Compare the same chair and lamp in the look test and game. Check transparent panes, foliage cutouts, dark fabrics, pale walls and gold hardware under all five moods.
 
+Desktop pass (Medium, WebGPU): the furnished room was checked under all five moods. Golden and Dreamy washed furniture into one color, so their light tint and the phone screen tint were lowered. A potted plant and brass mirror stayed distinct under all five (`?baseline=room&extras=on`). In the look test, the paper floor lamp lit the room well. In the game its own frame shadowed it, which is now fixed. Tree cards under tinted moods, dark fabrics and phones are still open.
+
 **Ready when** the materials are distinguishable under the same lamp, the original colors survive and loading an old island requires no asset edits.
 
 ### 1.3 Make each source match its fixture
@@ -51,6 +53,8 @@ The [baseline guide](docs/visual-baseline/README.md) has the scene links, graphi
 - [x] Keep glow optional, especially around TVs and rings. Add custom colors, a continuous dimmer and a live night preview. Test a candle, TV, pendant, mirror and string lights together.
 - [x] Use room membership and openings to limit spill through closed walls.
 - [ ] Compare the adjoining rooms, open door, upstairs lamp and exterior window on the device matrix.
+
+Desktop pass (Medium, WebGPU): the adjoining rooms, open door and upstairs window looked right. The outside test view now has an upstairs window, because the ground hid the lower floor.
 
 **Ready when** a rotated screen lights the chair in front of it, switching glow off preserves that light, and the adjacent closed room stays dark.
 
@@ -72,6 +76,8 @@ The [baseline guide](docs/visual-baseline/README.md) has the scene links, graphi
 - [ ] Compare visible light loss on hardware and prototype clustered lighting if the pool drops important sources.
 - [ ] Repeat the route with a cold cache, a warm cache and repeated edits. Track frame spikes, memory growth and stale shadows. Retain the fixed pool as a fallback.
 
+Desktop pass (Medium, WebGPU, 640 px wide): the crowded street walk averaged 29 fps with a 59 ms worst frame. 27 light samples shared 8 pool lights, so clustered lighting waits for a hardware judgment. A first room load stalled for about 10 seconds before shading could finish, probably on shader compiling. Editing was timed as main-thread blocking, on the same desktop: a wall draw, undo or redo blocked for 125–191 ms, selecting a lantern for up to 77 ms, dropping it after a drag for 58 ms, and duplicating it for under 50 ms. Frame rates while dragging were not measured.
+
 **Ready when** furniture can move continuously, cached islands reopen correctly and a crowded street has no abrupt light changes during the test walk.
 
 ### 1.6 Bring the outdoors to life
@@ -80,9 +86,22 @@ The [baseline guide](docs/visual-baseline/README.md) has the scene links, graphi
 - [x] Add small groups of butterflies by day and drifting leaves near trees. Reuse particle budgets with fireflies, dust and embers. Offer reduced motion.
 - [x] Start weather with clear skies, overcast and rain. Blend cloud cover, fog, shadows, surface wetness, puddles and sound. Use room and roof data to keep rain outside.
 - [x] Follow with thunderstorms, optional lightning flashes, snow and seasonal foliage palettes. Save weather overrides separately from permanent terrain and player colors.
-- [ ] Let lanterns and streetlights cast warm pools onto nearby water at night. The ocean, pond and stream materials are unlit (`landscape.js`), so feed them the positions, colors and fade levels of the nearest active lamps from `lights.js` as shared uniforms, with a fixed count so shaders never recompile.
+- [x] Let lanterns and streetlights cast warm pools onto nearby water at night. The ocean, pond and stream materials are unlit (`landscape.js`), so `lights.js` feeds them up to six lit outdoor lamps near water as shared uniforms. The count is fixed, so shaders never recompile. Device and frame-time checks are still to do.
 
 **Ready when** a clear afternoon can turn into rain and back without a lighting jump, indoor particles or persistent changes to painted objects.
+
+### 1.7 Finish action effects (before v1)
+
+The [VFX guide](docs/vfx-system.md) covers the pooled engine and its hooks.
+
+- [ ] Make jump takeoff and footstep dust visible at the normal Play camera. On 2026-12-14 only landing dust could be seen.
+- [ ] Check wall, furniture and delete dust in motion. It is still close to its first size and may also be too faint.
+- [ ] Settle final sizes, opacity and lifetimes. Footstep and jump values already exceed the first targets (0.18–0.25 footstep opacity, 150–260 ms).
+- [ ] Check the effects under Dreamy and Moonlit fog, on Medium and High, on WebGL2 and on a phone.
+- [ ] Trace the bright dot left for a few seconds after deleting a lamp.
+- [ ] On Low, reduce wall puffs to about half of High, and put dust for wall-mounted items somewhere sensible.
+
+**Ready when** every action effect can be seen in motion on a phone and desktop without looking like a flash.
 
 ## 2. World building
 
@@ -203,6 +222,10 @@ Follow the [avatar and wardrobe implementation plan](docs/avatar-wardrobe.md) in
 
 **Ready when** a resident completes a day, adapts to rain and a blocked path, and resumes after reload without duplicating characters or events.
 
+## v2 considerations
+
+- [ ] **Save conflict chooser UI:** Ask the player which copy to keep (or keep both as separate islands) on a 409 stale-revision rejection or local/cloud mismatch instead of letting the cloud copy win and tucking the local copy under `elsewhere.island.<id>.conflict`.
+
 ---
 
 ## Lighting implementation notes
@@ -307,7 +330,7 @@ Lessons so far:
 - [x] Ground (`soil.js`), tree portraits (`scenery.js`), ocean and pond (`landscape.js`) ported to TSL. Colors match the old game pixel for pixel in headless checks (ocean 28,122,176).
 - [x] Shadows: one sun map on High, none on Medium and Low (as before on phones). The Map view hides them by lowering shadow intensity, so nothing recompiles.
 - [ ] Verify on the Pixel 10 (WebGPU, both browsers) and a desktop with a real GPU: fps against the old game, shadows, tree cards, ponds.
-- [ ] Crafted material pipeline (PBR, matte, palette) for models. Tracked in game step 1.2.
+- [x] Crafted material pipeline (PBR, matte, palette) for models. Tracked in game step 1.2.
 - [x] Tree cards and grass follow time of day through the shared `skyLight` tint (`atmosphere.js`). Cards are still daylight portraits, tinted, not rebaked.
 
 Lessons so far:
@@ -322,8 +345,8 @@ Lessons so far:
 - [x] Bake occlusion per placed object when it is placed or moved, against nearby objects, houses and a ground patch (`softcorners.js`).
 - [x] Cache bakes by signature in IndexedDB (`bakecache.js`), so a reload does not rebake.
 - [x] Bake house floors with walls as blockers after a house settles (1.5 s), cancelling stale bakes.
-- [ ] Bake in a worker if main-thread slices cause hitches. Not needed yet; check on a phone.
-- [ ] Shared plant bake (`bakeShared` is written, not yet hooked to `scenery.js`). Toon items (rocks, starters) are skipped.
+- [x] Bake in a worker, with the sliced main-thread bake as a fallback (`bake-worker.js`, done in 1.5). Phone timing is still to check.
+- [x] Shared plant bake, hooked to `scenery.js` (done in 1.4). Toon items (rocks, starters) are skipped.
 - [ ] Check on a phone: bake time, hitches, and the House edge (.5 m) and vertex limit (40k).
 
 **Done when:** placing furniture shows soft contact shading within a second, on a phone.
@@ -346,7 +369,7 @@ Lessons so far:
 
 ### Phase 5: Time of day and atmosphere
 
-- [x] Atmosphere state: time, cycle on/off and day length (10 s to 1 h in code; 5, 2 or 1 min in the panel). No game mode yet.
+- [x] Atmosphere state: time, cycle on/off and day length (Slow 1 h, Normal 24 min, Fast 5 min). No game mode yet.
 - [x] Keyframes by sun height: night, twilight, golden, day.
 - [x] Sky dome: gradient, sun disk and halo, horizon glow, moon, stars.
 - [x] One shadow-casting sky light that hands off from sun to moon.

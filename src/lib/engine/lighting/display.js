@@ -66,6 +66,15 @@ export const skyLight = uniform(new T.Color(1,1,1))
 // a house. Set by lights.js.
 export const windowGlow = uniform(0)
 
+// Outdoor lamps that pool their light on nearby water. The count
+// is fixed so shaders never recompile. Set by lights.js.
+// place: xyz is the lamp, w is how far it reaches.
+// color: screen color, already scaled by strength (black when free).
+export const waterLamps = Array.from({length:6},() => ({
+  place:uniform(new T.Vector4(0,0,0,1)),
+  color:uniform(new T.Color(0,0,0))
+}))
+
 // Where the sun (or moon) glitters on water. Set by atmosphere.js.
 export const glitterDirection = uniform(new T.Vector3(0,1,0))
 export const glitterStrength = uniform(0)

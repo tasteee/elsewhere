@@ -2,7 +2,7 @@ import {bindPinch} from './gestures.js'
 import * as T from 'three/webgpu'
 import {positionWorld,uniform,smoothstep} from 'three/tsl'
 import {height,land} from './landscape.js'
-import {story,drawRun,key,tile,end,connected,lineUp,clearPorts} from './plan.js'
+import {story,drawRun,key,tile,end,connected,lineUp,clearPorts,elevation} from './plan.js'
 import {createHouses} from './houses.js'
 
 const storage = 'elsewhere.homes.1'
@@ -47,7 +47,7 @@ export const createStudio = game => {
   ghost.renderOrder = 45
   ghost.visible = false
   game.scene.add(ghost)
-  let state = game.baselineHouse ?? read()
+  let state = game.baselineHouse ?? game.initialHouse ?? read()
   let plan = houses.rebuild(state)
   let mode = 'play'
   let tool = 'Walls'
@@ -74,6 +74,10 @@ export const createStudio = game => {
 
   const saveHouse = () => {
     if (game.baselineHouse) return
+    if (game.saveHouse) {
+      game.saveHouse(state)
+      return
+    }
     try {
       localStorage.setItem(storage,JSON.stringify(state))
     } catch (error) {
@@ -246,6 +250,7 @@ export const createStudio = game => {
   }
 
   const erase = () => {
+    const removed = selected()
     commit(()=>{
       clearPorts(state.walls,selected())
       state.walls = state.walls.filter(edge=>!ids.has(key(edge)))
@@ -257,6 +262,16 @@ export const createStudio = game => {
         state.stairs = []
       }
     })
+    if (!removed.length || !game.vfx) return
+    const maxBursts = 6
+    const step = removed.length > maxBursts ? removed.length/maxBursts : 1
+    for (let cursor = 0; cursor < removed.length; cursor += step) {
+      const edge = removed[Math.floor(cursor)]
+      const cx = edge.x*2+1-edge.v
+      const cz = edge.z*2+edge.v
+      const baseY = elevation(edge)
+      game.vfx.emitDeleteBurst(cx,baseY+story*.42,cz,baseY,.85)
+    }
   }
 
   const showSelection = edges => {
@@ -417,6 +432,35 @@ export const createStudio = game => {
         edge.lift = existing?.lift || 0
       }
     })
+    if (game.vfx) {
+      const lift = existing?.lift || 0
+      const wallY = base+lift+story*f
+      const segments = []
+      const nodeOrientations = new Map()
+      for (const edge of state.walls) {
+        if (edge.f !== f) continue
+        const bit = edge.v ? 2 : 1
+        for (const pt of [edge,end(edge)]) {
+          const nodeKey = tile(pt.x,pt.z,f)
+          nodeOrientations.set(nodeKey,(nodeOrientations.get(nodeKey) ?? 0) | bit)
+        }
+      }
+      const seenCorners = new Set()
+      const corners = []
+      for (const edge of fresh) {
+        const finish = end(edge)
+        segments.push({startX:edge.x*2,startZ:edge.z*2,endX:finish.x*2,endZ:finish.z*2,y:wallY})
+        for (const pt of [edge,finish]) {
+          const nodeKey = tile(pt.x,pt.z,f)
+          if (seenCorners.has(nodeKey)) continue
+          seenCorners.add(nodeKey)
+          if (nodeOrientations.get(nodeKey) === 3) {
+            corners.push({x:pt.x*2,y:wallY,z:pt.z*2})
+          }
+        }
+      }
+      game.vfx.emitWallPlace(segments,corners)
+    }
     hasBuiltRoom ||= plan.rooms.size > 0
     captionHidden = hasBuiltRoom
     captionText = run.length*2+' m · '+plan.rooms.size*4+' m² enclosed'
@@ -771,9 +815,10 @@ export const createStudio = game => {
   const level = ()=>f
   const isEditing = ()=>mode!=='play'
   const distance = () => zoom
+  const getState = () => state
   return {
     inspect,distance,houses,aim,update,groundAt,level,exit,isEditing,orbitStep,
     cancel:cancelSingleTouch,setMode,toggleGrid,cycleWallView,toggleStorey,
-    selectTool:changeTool,toggleRoomTool
+    selectTool:changeTool,toggleRoomTool,getState
   }
 }

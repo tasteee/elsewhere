@@ -7,8 +7,6 @@
     value: string
     label: string
     icon?: string
-    /** Small muted line under the label. */
-    detail?: string
     /** Token color for a small leading dot. */
     dot?: string
   }
@@ -48,10 +46,7 @@
       <span class="choice">
         {#if choice.icon}<Icon name={choice.icon} />{/if}
         {#if choice.dot}<i style:background={choice.dot}></i>{/if}
-        <span class="choice-text">
-          {choice.label}
-          {#if choice.detail}<small>{choice.detail}</small>{/if}
-        </span>
+        {choice.label}
       </span>
     </z-toggle-button-group-item>
   {/each}
@@ -79,16 +74,6 @@
   }
   .is-tile .choice {
     flex-direction: column;
-  }
-  .choice-text {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-0-5);
-  }
-  small {
-    font-size: var(--font-size-2xs);
-    opacity: 0.65;
   }
   i {
     width: 6px;

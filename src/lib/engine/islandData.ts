@@ -4,6 +4,7 @@ import { land, shore, lakeDistance } from './landscape.js'
 import { foliage } from './plants.js'
 import { bakePlant } from './scenery.js'
 import { prepareCatalogModel } from './lighting/materials.js'
+import { readStoredValue } from '../state/saveStorage'
 
 export const REMOTE_MODEL_ROOT = 'https://raw.githubusercontent.com/tasteee/models/main/'
 export const FURNITURE_SCALE = 1.5
@@ -32,9 +33,8 @@ const keepIslandItem = (record: any): boolean => {
   return !defaultKeys.has(key)
 }
 
-export const readSavedIsland = (): any[] | null => {
+const parseSavedIsland = (data: string | null): any[] | null => {
   try {
-    const data = localStorage.getItem('elsewhere-v1')
     const saved = JSON.parse(data ?? 'null')
     if (!Array.isArray(saved)) return null
     return saved.filter(keepIslandItem)
@@ -43,6 +43,18 @@ export const readSavedIsland = (): any[] | null => {
     return null
   }
 }
+
+export const readSavedIsland = (): any[] | null => {
+  try {
+    return parseSavedIsland(localStorage.getItem('elsewhere-v1'))
+  } catch (error) {
+    console.warn('Unable to load island', error)
+    return null
+  }
+}
+
+export const readSavedIslandAsync = async (): Promise<any[] | null> =>
+  parseSavedIsland(await readStoredValue('elsewhere-v1'))
 
 export const buildInitialRecords = (saved: any[] | null, baselineItems?: any[]): any[] => {
   const random = (() => {

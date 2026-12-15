@@ -89,7 +89,7 @@ export const createWeather = options => {
   let snowCover = 0
   let flash = 0
   let nextFlash = 0
-  const result = {...weatherPresets.clear,wet:0,snowCover:0,flash:0,windX:0,windZ:0}
+  const result = {...weatherPresets.clear,mode:defaultMode,season,direction,wet:0,snowCover:0,flash:0,windX:0,windZ:0}
   const audio = createRainAudio()
   const count = options.isMobile ? 110 : 220
   const seeds = Array.from({length:count},() => ({
@@ -97,8 +97,6 @@ export const createWeather = options => {
   }))
   const rain = createPoints(options.scene,count,'#c1d9ed',.063)
   const snow = createPoints(options.scene,count,'#f7fbff',.105)
-  const insects = createPoints(options.scene,24,'#ffd394',.16)
-  const leaves = createPoints(options.scene,25,'#e3ad64',.14)
   const puddles = new T.Group()
   const puddleMaterial = new T.MeshStandardMaterial({color:'#759aa4',transparent:true,opacity:0,roughness:.18,metalness:.12,depthWrite:false})
   const puddleShape = new T.CircleGeometry(.42,22).rotateX(-Math.PI/2)
@@ -161,32 +159,6 @@ export const createWeather = options => {
     batch.attribute.needsUpdate = true
   }
 
-  const animateLife = (batch,time,center,opacity,isLeaf) => {
-    batch.points.visible = opacity > .018
-    if (!batch.points.visible) return
-    batch.material.opacity = opacity
-    const sources = options.getPlants?.() ?? []
-    if (!sources.length) {
-      batch.points.visible = false
-      return
-    }
-    for (const index of Array.from({length:batch.attribute.count}).keys()) {
-      const seed = seeds[index]
-      const origin = sources[index%sources.length].position
-      const phase = time*(isLeaf ? .55 : 1.8)+seed.phase
-      const radius = isLeaf ? 2.3 : 1.6
-      const drift = isLeaf ? result.windX*wrap(phase,5) : 0
-      const x = origin.x+Math.sin(phase)*radius+drift
-      const z = origin.z+Math.cos(phase*.78)*radius
-      const rise = isLeaf ? 3.7-wrap(phase,3.4) : 1.1+.55*Math.sin(phase*2.4)
-      const y = height(x,z)+rise
-      probe.set(x,y,z)
-      const covered = options.isSheltered(probe)
-      batch.positions.set([x,covered ? -200 : y,z],index*3)
-    }
-    batch.attribute.needsUpdate = true
-  }
-
   const updatePuddles = center => {
     puddles.visible = wet > .19
     if (!puddles.visible) return
@@ -207,8 +179,11 @@ export const createWeather = options => {
     }
   }
 
-  const update = (dt,time,center,night) => {
+  const update = (dt,time,center) => {
     const active = preview ?? mode
+    result.mode = active
+    result.season = season
+    result.direction = direction
     const target = weatherPresets[active] ?? weatherPresets.clear
     for (const key of ['cloud','rain','snow','wind']) result[key] = T.MathUtils.damp(result[key],target[key],.65,dt)
     wet = T.MathUtils.damp(wet,result.rain,result.rain > wet ? .55 : .2,dt)
@@ -234,9 +209,6 @@ export const createWeather = options => {
     flash = T.MathUtils.damp(flash,0,10,dt)
     updatePrecipitation(rain,time,center,result.rain*.72,16)
     updatePrecipitation(snow,time,center,result.snow*.68,1.55)
-    animateLife(insects,time,center,isReduced ? 0 : (1-night)*(1-result.cloud)*.7,false)
-    const leafOpacity = season === 'Autumn' ? .8 : .16
-    animateLife(leaves,time,center,isReduced ? 0 : motion*leafOpacity,true)
     updatePuddles(center)
     const inside = options.isSheltered(center)
     audio.update(isSoundOn ? result.rain*(inside ? .22 : 1) : 0)

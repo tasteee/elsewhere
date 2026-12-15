@@ -10,9 +10,15 @@ export type UserT = {
   picture: string | null
 }
 
+export type IslandHomesT = {
+  walls: any[]
+  stairs: any[]
+}
+
 export type IslandSaveT = {
   version: 1
   records: any[]
+  homes?: IslandHomesT
 }
 
 export type IslandVisibilityT = 'private' | 'public'
@@ -20,16 +26,19 @@ export type IslandVisibilityT = 'private' | 'public'
 export type IslandDetailsT = {
   name?: string
   visibility?: IslandVisibilityT
+  thumbnail?: string | null
 }
 
 // Matches the Worker's own limit.
 export const maxIslandNameLength = 40
+export const maxIslandCount = 12
 
 export type IslandSummaryT = {
   id: string
   name: string
   // Missing from Workers that predate visibility; read it as private.
   visibility?: IslandVisibilityT
+  thumbnail?: string | null
   revision: number
   hasSave: boolean
   createdAt: string
@@ -123,8 +132,9 @@ export const putIslandSave = async (
   islandId: string,
   save: IslandSaveT,
   baseRevision: number,
-  keepalive: boolean
+  keepalive: boolean,
+  thumbnail?: string
 ): Promise<SaveResultT> => {
-  const body = { save, revision: baseRevision }
+  const body = thumbnail ? { save, revision: baseRevision, thumbnail } : { save, revision: baseRevision }
   return requestJson(`/islands/${islandId}`, { method: 'PUT', body, keepalive })
 }

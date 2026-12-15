@@ -1,6 +1,8 @@
 import * as T from 'three/webgpu'
 import {getFixture,getFixtureSamples,updateFixtureGlow} from './lighting/fixtures.js'
 import {createLightMask,createMaskBank} from './lighting/light-mask.js'
+import {waterLamps} from './lighting/display.js'
+import {waterDistance} from './landscape.js'
 
 // Lamps that really light the room.
 //
@@ -30,6 +32,8 @@ const outsideShare = .3
 // Walls do not block light on phones, so a lamp inside a house
 // is kept short enough to stay mostly inside its room.
 const indoorRange = 5
+// Screen-color strength of the pool a basePower lamp puts on water.
+const waterPoolStrength = .42
 
 export const lightColors = [
   {name:'Warm',color:'#ffc98f'},
@@ -109,6 +113,9 @@ export const createLights = world => {
   const reach = new T.Sphere()
   const ranking = new Map()
   const emitters = new Map()
+  const toggleRamps = new Map()
+  const rampDurationSeconds = .11
+  let lastNight = 0
   const bounce = new T.PointLight('#dca873',0,2.7,2)
   const bounceColor = new T.Color()
   const floorColor = new T.Color('#dca873')
@@ -217,7 +224,9 @@ export const createLights = world => {
       const samples = getFixtureSamples(object,fixture,limit)
       const glowDefault = light.kind === 'screen' || light.kind === 'ring' ? .32 : .8
       const glow = Math.max(0,light.glow ?? glowDefault)
-      updateFixtureGlow(object,fixture,light.color,glow,true)
+      const ramp = toggleRamps.get(record.uid)
+      const glowLevel = ramp ? glow*ramp.level : glow
+      updateFixtureGlow(object,fixture,light.color,glowLevel,true)
       const cell = world.locate?.(object.position)
       const hasPlayerRoom = playerCell?.room !== undefined
       const isSameRoom = cell?.room === playerCell?.room
@@ -233,7 +242,7 @@ export const createLights = world => {
         reach.radius = (lightKinds[light.kind] ?? lightKinds.lamp).range
         const isRelevant = view.intersectsSphere(reach) || isIndoor && isSameRoom
         if (!isRelevant) continue
-        emitters.set(id,{id,light,anchor,direction:sample.direction,beam:fixture.beam,isIndoor,cell,share,sampleCount:samples.length})
+        emitters.set(id,{id,uid:record.uid,light,anchor,direction:sample.direction,beam:fixture.beam,isIndoor,cell,share,sampleCount:samples.length})
       }
     }
 
@@ -292,9 +301,15 @@ export const createLights = world => {
   const fadeSlot = (slot,dt) => {
     const emitter = emitters.get(slot.emitterId)
     const target = emitter && slot.isWanted ? emitter.share : 0
-    const step = Math.min(1,dt*fadeSpeed)
-    slot.level += (target-slot.level)*step
-    const isDark = slot.level < .01
+    const ramp = emitter ? toggleRamps.get(emitter.uid) : null
+    if (ramp && slot.isWanted) {
+      slot.level = target*ramp.level
+    }
+    if (!ramp || !slot.isWanted) {
+      const step = Math.min(1,dt*fadeSpeed)
+      slot.level += (target-slot.level)*step
+    }
+    const isDark = slot.level < .01 && !ramp
     if (isDark) slot.level = 0
     if (emitter) {
       const kind = lightKinds[emitter.light.kind] ?? lightKinds.lamp
@@ -304,6 +319,7 @@ export const createLights = world => {
       const rangeCap = emitter.isIndoor ? indoorRange : kind.range
       slot.light.distance = Math.min(kind.range,rangeCap)
       slot.kind = kind
+      slot.isIndoor = emitter.isIndoor
       slot.light.userData.power = kind.power*emitter.light.intensity/emitter.sampleCount
     }
     const kind = slot.kind ?? lightKinds.lamp
@@ -319,7 +335,50 @@ export const createLights = world => {
     }
   }
 
+  // Hands the water shaders the lit outdoor lamps closest to you
+  // that stand near water. They follow the pool's fades.
+  const updateWaterLamps = night => {
+    const player = world.avatar.position
+    const nearby = slots.filter(({light,isIndoor}) => {
+      const isLitOutside = !isIndoor && light.intensity > .005
+      return isLitOutside && waterDistance(light.position.x,light.position.z) < light.distance
+    })
+    nearby.sort((first,second) => first.light.position.distanceToSquared(player)-second.light.position.distanceToSquared(player))
+    for (const [index,lamp] of waterLamps.entries()) {
+      const slot = nearby[index]
+      if (!slot) {
+        lamp.color.value.setScalar(0)
+        continue
+      }
+      const {position,distance,intensity,color} = slot.light
+      const strength = waterPoolStrength*night*Math.min(1.5,intensity/basePower)
+      lamp.place.value.set(position.x,position.y,position.z,distance)
+      lamp.color.value.copy(color).convertLinearToSRGB().multiplyScalar(strength)
+    }
+  }
+
+  const updateToggleRamps = dt => {
+    if (toggleRamps.size === 0) return
+    for (const [uid,ramp] of toggleRamps) {
+      ramp.age += dt
+      const share = Math.min(1,ramp.age/ramp.duration)
+      ramp.level = 1-(1-share)*(1-share)
+      const object = world.objects.get(uid)
+      const record = object?.userData?.record
+      const light = record ? getRecordLight(record) : null
+      if (object && light && isLightOn(light,lastNight) && !object.userData.suppressed) {
+        const fixture = getFixture(object,light)
+        const glowDefault = light.kind === 'screen' || light.kind === 'ring' ? .32 : .8
+        const glow = Math.max(0,light.glow ?? glowDefault)
+        updateFixtureGlow(object,fixture,light.color,glow*ramp.level,true)
+      }
+      if (share >= 1) toggleRamps.delete(uid)
+    }
+  }
+
   const update = (dt,night,sun) => {
+    lastNight = night
+    updateToggleRamps(dt)
     updateWindowSun(dt,sun)
     frameCount += 1
     clock += dt
@@ -363,13 +422,28 @@ export const createLights = world => {
     const bounceGoal = canBounce ? Math.min(1.2,bounceEmitter.light.intensity*.64) : 0
     bounce.intensity = T.MathUtils.damp(bounce.intensity,bounceGoal,4,dt)
     for (const slot of slots) fadeSlot(slot,dt)
+    updateWaterLamps(night)
   }
 
   // Changes one record's light and saves it. Returns the new light.
   const edit = (record,change) => {
+    const wasLit = isLit(record,lastNight)
     const current = getRecordLight(record) ?? {kind:'lamp',color:warmWhite,intensity:1,schedule:'off'}
     record.light = {...current,...change}
     frameCount = 0
+    const isNowLit = isLit(record,lastNight)
+    if (!wasLit && isNowLit) {
+      toggleRamps.set(record.uid,{age:0,duration:rampDurationSeconds,level:0})
+      const object = world.objects.get(record.uid)
+      if (object && !object.userData.suppressed) {
+        object.updateWorldMatrix(true,false)
+        const fixture = getFixture(object,record.light)
+        const samples = getFixtureSamples(object,fixture,1)
+        const anchor = samples[0]?.point ?? object.position
+        world.onLightToggleOn?.({anchor,color:record.light.color ?? warmWhite,object,record})
+      }
+    }
+    if (!isNowLit) toggleRamps.delete(record.uid)
     return record.light
   }
 
@@ -379,11 +453,19 @@ export const createLights = world => {
     return fires.map(emitter => emitter.anchor)
   }
 
+  // Lit lamps outdoors, one call per lamp. Reads the list kept by update.
+  const forEachOutdoorLight = visit => {
+    for (const emitter of emitters.values()) {
+      if (emitter.isIndoor || !emitter.id.endsWith('/0')) continue
+      visit(emitter)
+    }
+  }
+
   const isLit = (record,night) => {
     const light = getRecordLight(record)
     if (!light) return false
     return isLightOn(light,night)
   }
 
-  return {update,edit,isLit,getLight:getRecordLight,getFireAnchors,getStats:() => ({...stats})}
+  return {update,edit,isLit,getLight:getRecordLight,getFireAnchors,forEachOutdoorLight,getStats:() => ({...stats})}
 }

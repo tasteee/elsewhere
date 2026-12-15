@@ -20,10 +20,11 @@
     starterAssets
   } from '../engine/islandData'
   import { createSeatingController } from '../engine/seating'
+  import { createVfxSystem, type AppModeT, type VfxSystemT } from '../engine/vfxSystem'
   import { gameState, type CameraView, type InteractOption } from '../state/game.svelte'
   import { atmosphereState } from '../state/atmosphere.svelte'
   import { sessionState } from '../state/session.svelte'
-  import { saveIslandRecords } from '../state/islandSync'
+  import { capturePendingThumbnail, saveIslandHomes, saveIslandRecords } from '../state/islandSync'
   import {
     editorState,
     type CatalogFinish,
@@ -34,7 +35,8 @@
   import TerrainLayer from './TerrainLayer.svelte'
   import MapLocator from './MapLocator.svelte'
 
-  import { land, height, shore } from '../engine/landscape.js'
+  import { land, height, shore, getWaterLevel } from '../engine/landscape.js'
+  import { createAmbientLife, type AmbientFrameT, type AmbientSeasonT } from '../engine/ambientLife'
   import { createShadows } from '../engine/meadow.js'
   import { createScenery } from '../engine/scenery.js'
   import { createStudio } from '../engine/studio.js'
@@ -46,7 +48,7 @@
   import { createWeather } from '../engine/weather.js'
   import { createAtmosphere } from '../engine/atmosphere.js'
   import { createVignette } from '../engine/vignette.js'
-  import { createFireflies, createDust } from '../engine/fireflies.js'
+  import { createDust } from '../engine/fireflies.js'
   import { createEmbers } from '../engine/embers.js'
   import { createGamePost } from '../engine/gamepost.js'
   import { createEnvironment } from '../engine/lighting/environment.js'
@@ -91,8 +93,10 @@
   let renderFn: (() => void) | null = null
   let resizeFn: (() => void) | null = null
   let graphicsInfo: GraphicsInfo | null = null
+  let vfxRef: VfxSystemT | null = null
   let lastMobileFrame = -Infinity
   let skippedMobileFrame = false
+  let pendingDelta = 0
   const isDebug = typeof location !== 'undefined' && location.search.includes('debug')
   let debugFrames = 0
   let debugTickSum = 0
@@ -105,10 +109,22 @@
     if (_w > 0 && _h > 0) resizeFn?.()
   })
 
+  $effect(() => {
+    const isReduced = atmosphereState.isReduced
+    vfxRef?.setReduceMotion(isReduced)
+  })
+
+  $effect(() => {
+    const tier = atmosphereState.activeTier
+    vfxRef?.setQualityTier(tier)
+  })
+
   useTask(
     delta => {
       if (!tickFn || !graphicsInfo || graphicsInfo.isLost()) return
       const now = performance.now()
+      // Keeps the time of skipped frames, so the 30 fps limit does not slow the game.
+      pendingDelta += delta
       if (gameState.isMobile && now - lastMobileFrame < 31) {
         skippedMobileFrame = true
         return
@@ -117,7 +133,9 @@
       lastMobileFrame = now
       try {
         const t0 = isDebug ? performance.now() : 0
-        tickFn(Math.min(delta, 0.05), now)
+        const step = Math.min(pendingDelta, 0.05)
+        pendingDelta = 0
+        tickFn(step, now)
         if (isDebug) {
           debugTickSum += performance.now() - t0
           debugFrames += 1
@@ -236,7 +254,7 @@
     const save = () => {
       needsShadows = true
       if (baseline) return
-      saveIslandRecords(records, sessionState.playMode === 'guest')
+      saveIslandRecords(records, sessionState.playMode === 'guest', studio?.getState?.())
     }
 
     const add = async (record: any) => {
@@ -345,6 +363,17 @@
     }
 
     const keys = new Set<string>()
+    const roomProbe = new T.Vector3()
+    const vfx = createVfxSystem({
+      isIndoors: (x, y, z) => Boolean(studio?.houses.locate(roomProbe.set(x, y, z))),
+      scene,
+      camera,
+      qualityTier: graphics.tier,
+      isReduceMotion: atmosphereState.isReduced,
+      mode: 'play'
+    })
+    vfxRef = vfx
+
     const lightingWorld = {
       scene,
       camera,
@@ -355,16 +384,42 @@
       getWindows: () => studio?.houses.windows,
       getLightWalls: () => studio?.houses.getLightWalls(),
       isLightOpening: (wall: any) => studio?.houses.isLightOpening(wall),
-      isLightBlocked: (from: T.Vector3, to: T.Vector3) => studio?.houses.isLightBlocked(from, to)
+      isLightBlocked: (from: T.Vector3, to: T.Vector3) => studio?.houses.isLightBlocked(from, to),
+      onLightToggleOn: (info: { anchor: T.Vector3; color: string; object: T.Object3D; record: any }) => {
+        const floorY =
+          studio?.houses.floorAt(info.anchor.x, info.anchor.z, info.record?.storey || 0) ??
+          height(info.anchor.x, info.anchor.z)
+        vfx.emitLightToggleOn(info.anchor.x, info.anchor.y, info.anchor.z, info.color, floorY)
+      }
     }
 
     lights = createLights(lightingWorld)
+    const ambientLife = createAmbientLife({
+      vfx,
+      getGroundHeight: height,
+      getWaterLevel,
+      isDryLand: land,
+      getShoreDistance: shore,
+      isIndoors: (x, y, z) => Boolean(studio?.houses.locate(roomProbe.set(x, y, z))),
+      forEachLantern: visit => lights.forEachOutdoorLight(visit)
+    })
+    const ambientFrame: AmbientFrameT = {
+      focusX: 0,
+      focusZ: 0,
+      dayFactor: 1,
+      season: 'Summer',
+      weather: 'clear',
+      rain: 0,
+      wind: 0,
+      windDegrees: 0
+    }
     const playerTorch = baseline ? null : createPlayerTorch(lightingWorld, waist)
     const daylight = createAtmosphere(
       { scene, camera, sun, hemi, focus: avatar, settings: graphics.settings },
       baseline?.hours
     )
     if (baseline?.mood) daylight.setMood(baseline.mood)
+    daylight.setVfxListener((atmosphere: any) => vfx.syncAtmosphere(atmosphere))
     if (graphics.settings.usesEnvironment) {
       const environment = createEnvironment(renderer)
       scene.environment = environment.build({
@@ -374,7 +429,6 @@
       })
     }
 
-    const fireflies = createFireflies(scene)
     const dust = createDust(scene)
     const embers = createEmbers(scene)
     const weather = createWeather({
@@ -385,9 +439,9 @@
         Boolean(
           studio?.houses.floorAt(position.x, position.z, 0) !== undefined ||
             studio?.houses.floorAt(position.x, position.z, 1) !== undefined
-        ),
-      getPlants: () => scenery.getPlants(avatar.position)
+        )
     })
+    vfx.setReduceMotion(weather.get().isReduced)
 
     const qualityParams = new URLSearchParams(location.search)
     const canUseBloom = graphics.tier === 'medium' && baseline?.overrides.post !== false
@@ -444,16 +498,8 @@
       photo.open(focus)
     }
 
-    let lastClockText = ''
-    const showTime = () => {
-      // The top bar's weather icon follows the clock even with the studio closed.
-      atmosphereState.syncFromSky()
-      const label = atmosphereState.getTimeLabel()
-      if (label === lastClockText) return
-      lastClockText = label
-      gameState.timeLabel = label
-    }
-    showTime()
+    // The top bar's icon and clock follow the sky even with the studio closed.
+    atmosphereState.syncFromSky()
 
     const history = createEditorHistory(({ canUndo, canRedo }: { canUndo: boolean; canRedo: boolean }) => {
       editorState.canUndo = canUndo
@@ -468,6 +514,7 @@
       history,
       isPaused: photo.isOpen,
       lights,
+      vfx,
       camera,
       scene,
       ground,
@@ -537,8 +584,17 @@
       onClose: (appearance: any) => {
         keys.clear()
         if (appearance) playerAvatar.refresh(appearance)
+        vfx.setMode(resolveVfxMode())
       }
     })
+
+    const resolveVfxMode = (): AppModeT => {
+      if (fittingRoom.isOpen()) return 'wardrobe'
+      if (photo.isOpen()) return 'photo'
+      if (editorState.mode === 'furnish') return 'furnish'
+      if (editorState.mode === 'build') return 'build'
+      return 'play'
+    }
 
     let movementPad: any = null
     const openFittingRoom = () => {
@@ -546,6 +602,7 @@
       keys.clear()
       movementPad?.reset()
       cameraDrag?.cancel()
+      vfx.setMode('wardrobe')
       fittingRoom.open()
     }
 
@@ -763,8 +820,14 @@
 
     studio = createStudio({
       baselineHouse: baseline?.house,
+      initialHouse:
+        sessionState.playMode === 'cloud'
+          ? (sessionState.openingHomes ?? { walls: [], stairs: [] })
+          : (sessionState.openingHomes ?? undefined),
+      saveHouse: (homes: any) => saveIslandHomes(homes, sessionState.playMode === 'guest', records),
       history,
       isPaused: photo.isOpen,
+      vfx,
       camera,
       scene,
       surface: renderer.domElement,
@@ -782,7 +845,6 @@
         pond,
         shadows.mesh,
         daylight.dome,
-        fireflies.points,
         dust.points,
         embers.points
       ],
@@ -818,6 +880,7 @@
           editorState.buildCaption = next.buildCaption
           editorState.buildCaptionHidden = next.buildCaptionHidden
           editorState.buildDetails = next.buildDetails
+          vfx.setMode(resolveVfxMode())
         }
       }
     })
@@ -833,6 +896,10 @@
     let elapsed = 0
     let distance = 54
     let eyeHeight = avatar.position.y
+    let prevAvatarX = avatar.position.x
+    let prevAvatarZ = avatar.position.z
+    let strideDistance = 0
+    let isRightFoot = false
     const positionCamera = createViewpoint(camera)
     let mapBlend = 0
 
@@ -847,6 +914,9 @@
       const isSteering = deflection > 0.15
       if (isSteering) interaction.cancelWalk()
       if (seating.updateSeated(dt, time, deflection)) {
+        strideDistance = 0
+        prevAvatarX = avatar.position.x
+        prevAvatarZ = avatar.position.z
         eyeHeight += (avatar.position.y - eyeHeight) * (1 - Math.exp(-dt * 12))
         focus.set(avatar.position.x, eyeHeight + 0.65, avatar.position.z)
         return
@@ -859,7 +929,7 @@
       const speed = Math.min(1, Math.hypot(x, z))
       const moving = !building && speed > 0.05
       const angle = Math.atan2(x, z) + orbit.yaw
-      const pace = moving ? speed * 8 : 0
+      const pace = moving ? speed * 4 : 0
       if (moving) {
         avatar.rotation.y = angle
         gameState.trackHint('move', dt)
@@ -867,7 +937,49 @@
       const grounded = building
         ? true
         : motion.advance(dt, Math.sin(angle) * pace, Math.cos(angle) * pace)
-      const walk = moving ? Math.sin(time * 12) * 0.45 : 0
+
+      if (!building && !baselineSession) {
+        const motionEvents = motion.getEvents()
+        if (motionEvents.didTakeoff) {
+          vfx.emitJumpTakeoff(avatar.position.x, motionEvents.takeoffY, avatar.position.z)
+          strideDistance = 0
+        }
+        if (motionEvents.didLand && motionEvents.landingSpeed > 1.8) {
+          vfx.emitJumpLanding(
+            avatar.position.x,
+            avatar.position.y,
+            avatar.position.z,
+            motionEvents.landingSpeed
+          )
+          strideDistance = 0
+        }
+        const stepDx = avatar.position.x - prevAvatarX
+        const stepDz = avatar.position.z - prevAvatarZ
+        const stepDist = Math.hypot(stepDx, stepDz)
+        const isFullWalk = grounded && moving && speed >= 0.72 && stepDist > 0.001
+        if (isFullWalk) {
+          strideDistance += stepDist
+          // The distance covered in one leg swing of the sin(time * 6) walk cycle.
+          const strideLength = (pace * Math.PI) / 6
+          if (strideDistance >= strideLength) {
+            strideDistance -= strideLength
+            isRightFoot = !isRightFoot
+            vfx.emitFootstep(
+              avatar.position.x,
+              avatar.position.y,
+              avatar.position.z,
+              avatar.rotation.y,
+              isRightFoot
+            )
+          }
+        }
+        if (!isFullWalk) strideDistance = 0
+      }
+      if (building) strideDistance = 0
+      prevAvatarX = avatar.position.x
+      prevAvatarZ = avatar.position.z
+
+      const walk = moving ? Math.sin(time * 6) * 0.45 : 0
       animateJump(grounded, grounded ? walk : 0.48, dt)
       eyeHeight += (avatar.position.y - eyeHeight) * (1 - Math.exp(-dt * 12))
       focus.set(avatar.position.x, eyeHeight + 0.65, avatar.position.z)
@@ -941,12 +1053,13 @@
 
     tickFn = (dt, frameTime) => {
       elapsed += dt
+      vfx.setMode(resolveVfxMode())
       if (fittingRoom.isOpen()) {
         fittingRoom.update(dt)
         return
       }
       softCorners.update(performance.now())
-      weather.update(dt, elapsed, avatar.position, daylight.getNight())
+      weather.update(dt, elapsed, avatar.position)
       daylight.setWeather(weather.getState())
       daylight.update(dt)
       scene.environmentIntensity = 0.12 + (1 - daylight.getNight()) * 0.32
@@ -954,16 +1067,14 @@
       if (!gamePost) {
         renderer.toneMappingExposure = photoEffects?.exposure ?? 1 + daylight.getNight() * 0.2
       }
-      const nightGlow = Math.max(0, (daylight.getNight() - 0.55) / 0.45)
       const sunShare = daylight.getSunHeightShare()
       const lowSunShare = sunShare > 0.02 ? 1 - Math.min(1, sunShare / 0.6) : 0
       const dustGlow = sunShare > 0.02 ? 0.25 + lowSunShare * 0.75 : 0
       const weatherState = weather.getState()
       const available = (1 - weatherState.rain * 0.84) * (weather.get().isReduced ? 0.25 : 1)
-      fireflies.update(elapsed, nightGlow * available, avatar.position)
       dust.update(elapsed, dustGlow * available, avatar.position)
       embers.update(elapsed, lights.getFireAnchors(), camera.position)
-      showTime()
+      atmosphereState.syncFromSky()
 
       lights.update(dt, daylight.getNight(), {
         direction: daylight.getCurrentSunDirection(),
@@ -987,6 +1098,16 @@
 
       interaction.update(dt)
       photo.update()
+      ambientFrame.focusX = focus.x
+      ambientFrame.focusZ = focus.z
+      ambientFrame.dayFactor = 1 - daylight.getNight()
+      ambientFrame.season = weatherState.season as AmbientSeasonT
+      ambientFrame.weather = weatherState.mode
+      ambientFrame.rain = weatherState.rain
+      ambientFrame.wind = weatherState.wind
+      ambientFrame.windDegrees = weatherState.direction
+      ambientLife.update(dt, ambientFrame)
+      vfx.update(dt)
       updateLocator()
 
       if (needsShadows) {
@@ -1015,6 +1136,7 @@
       if (gamePost) gamePost.render()
       else renderer.render(scene, camera)
       photo.saveShot()
+      capturePendingThumbnail(renderer.domElement)
     }
 
     if (graphics.didFallBack) toast('Graphics lowered after a problem')
@@ -1023,6 +1145,8 @@
       tickFn = null
       renderFn = null
       resizeFn = null
+      vfxRef = null
+      vfx.dispose()
       clearInterval(debugInterval)
       window.removeEventListener('keydown', handleKeyDown)
       window.removeEventListener('keyup', handleKeyUp)

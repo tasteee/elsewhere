@@ -14,6 +14,7 @@ import {
   readProfile,
   writeProfile
 } from './profile.js'
+import { hasHeadwear, isHeadAccessory, withoutHeadwear } from './hair.js'
 import { createFittingCamera } from './fitting-camera.js'
 import { createFittingEffects } from './fitting-effects.js'
 import {
@@ -25,7 +26,6 @@ import {
 } from '../../state/wardrobe.svelte'
 
 const maxUndoSteps = 24
-const headAccessories = new Set(['Accessory_Star_Cap', 'Accessory_Pearl_Band'])
 
 export interface FittingStageOptions {
   renderer: T.WebGPURenderer
@@ -130,7 +130,8 @@ export const createFittingStage = (game: FittingStageOptions) => {
     wardrobeState.canRedo = !isLoading && future.length > 0
   }
 
-  const setLoading = (value: boolean) => {
+  const setLoading = (value: boolean, isSwitchingHair = false) => {
+    wardrobeState.isSwitchingHair = isSwitchingHair
     isLoading = value
     syncActions()
   }
@@ -152,21 +153,20 @@ export const createFittingStage = (game: FittingStageOptions) => {
     syncProfileToState()
   }
 
-  const refreshHeadwear = () => {
-    if (!avatar) return
-    const isHair = wardrobeState.activeTab === 'hair'
-    const hasHeadwear = avatar.setHeadwearHidden(isHair && wardrobeState.isHeadwearHidden)
-    wardrobeState.hasHeadwear = Boolean(isHair && hasHeadwear)
-  }
-
-  const showDraft = async (next: any) => {
+  const showDraft = async (next: any, isSwitchingHair = false) => {
     const ticket = ++requestCount
-    setLoading(true)
+    setLoading(true, isSwitchingHair)
     wardrobeState.statusText = 'Loading…'
     try {
-      const wasShown = await avatar.setLook(next.active)
+      const isHair = wardrobeState.activeTab === 'hair'
+      const slots = next.active.slots
+      const hideHeadwear = isHair && wardrobeState.isHeadwearHidden
+      const appearance = hideHeadwear ? { ...next.active, slots: withoutHeadwear(slots) } : next.active
+      const wasShown = await avatar.setLook(appearance)
       if (!isOpen || ticket !== requestCount || !wasShown) return false
       profile = next
+      wardrobeState.hasHeadwear = isHair && hasHeadwear(slots)
+      wardrobeState.statusText = ''
       syncProfileToState()
       return true
     } catch (error) {
@@ -181,16 +181,16 @@ export const createFittingStage = (game: FittingStageOptions) => {
   }
 
   const requestLook = async (mutate: (draft: any) => void, slot: string | null = null) => {
-    if (isLoading || !profile) return
+    const isSwitchingHair = slot === 'hair' || slot === 'fringe'
+    if (!profile || (isLoading && !(isSwitchingHair && wardrobeState.isSwitchingHair))) return
     const next = structuredClone(profile)
     mutate(next)
-    if (JSON.stringify(next) === JSON.stringify(profile)) return
+    if (!isLoading && JSON.stringify(next) === JSON.stringify(profile)) return
     effects.reset()
     if (slot) effects.primeSound()
-    const wasShown = await showDraft(next)
+    const wasShown = await showDraft(next, isSwitchingHair)
     if (!wasShown) return
     recordEdit()
-    refreshHeadwear()
     if (slot) {
       effects.animateSlot(avatar, slot)
       effects.react(avatar, slot)
@@ -211,7 +211,6 @@ export const createFittingStage = (game: FittingStageOptions) => {
     to.push(before)
     lastEdit = structuredClone(profile)
     updateDirtyStatus()
-    refreshHeadwear()
     syncProfileToState()
     resize()
   }
@@ -221,9 +220,8 @@ export const createFittingStage = (game: FittingStageOptions) => {
       const slots = draft.active.slots
       if (slot === 'top' || slot === 'bottom') slots.dress = null
       const wantsHighBun = slot === 'hair' && itemId === 'Hair_Bun'
-      const wantsHeadAccessory = slot === 'accessory' && itemId !== null && headAccessories.has(itemId)
-      if (wantsHighBun || wantsHeadAccessory) slots.hat = null
-      if (slot === 'hat' && itemId && headAccessories.has(slots.accessory)) slots.accessory = null
+      if (wantsHighBun || (slot === 'accessory' && isHeadAccessory(itemId))) slots.hat = null
+      if (slot === 'hat' && itemId && isHeadAccessory(slots.accessory)) slots.accessory = null
       slots[slot] = itemId
       wardrobeState.dyeChannel = null
     }, slot)
@@ -241,11 +239,22 @@ export const createFittingStage = (game: FittingStageOptions) => {
       draft.active.slots.hair = preset.slots.hair
     })
 
-  const selectTab = (tabId: WardrobeTab) => {
+  const selectTab = async (tabId: WardrobeTab) => {
+    if (isLoading) return
+    const previousTab = wardrobeState.activeTab
+    const wasHidden = wardrobeState.isHeadwearHidden
     wardrobeState.activeTab = tabId
     wardrobeState.dyeChannel = null
-    if (tabId === 'hair') wardrobeState.isHeadwearHidden = true
-    refreshHeadwear()
+    const isHair = tabId === 'hair'
+    if (isHair && tabId !== previousTab) wardrobeState.isHeadwearHidden = true
+    if (profile && hasHeadwear(profile.active.slots) && (isHair || previousTab === 'hair') && tabId !== previousTab) {
+      const wasShown = await showDraft(profile)
+      if (!isOpen) return
+      if (!wasShown) {
+        wardrobeState.activeTab = previousTab
+        wardrobeState.isHeadwearHidden = wasHidden
+      }
+    }
     syncDyeRoles()
     resize()
     preview?.selectFrame(getFrame())
@@ -332,6 +341,10 @@ export const createFittingStage = (game: FittingStageOptions) => {
     future.length = 0
     previousFocus = document.activeElement
     document.body.classList.add('fitting')
+    profile = null
+    wardrobeState.profile = null
+    wardrobeState.hasHeadwear = false
+    wardrobeState.isHeadwearHidden = true
     wardrobeState.isOpen = true
     wardrobeState.drawerLevel = 'normal'
     wardrobeState.showSessionFallback = false
@@ -464,9 +477,12 @@ export const createFittingStage = (game: FittingStageOptions) => {
   wardrobeState.onReactPose = () => {
     if (avatar) effects.react(avatar, 'pose')
   }
-  wardrobeState.onToggleHeadwear = () => {
-    wardrobeState.isHeadwearHidden = !wardrobeState.isHeadwearHidden
-    refreshHeadwear()
+  wardrobeState.onToggleHeadwear = async () => {
+    if (isLoading || !profile) return
+    const wasHidden = wardrobeState.isHeadwearHidden
+    wardrobeState.isHeadwearHidden = !wasHidden
+    const wasShown = await showDraft(profile)
+    if (isOpen && !wasShown) wardrobeState.isHeadwearHidden = wasHidden
   }
   wardrobeState.onResize = resize
 

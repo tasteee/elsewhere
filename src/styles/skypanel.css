@@ -16,7 +16,6 @@
   /* The active tab sits one surface step above its track, with a border. */
   --surface-default:var(--surface-strong);--shadow-card:0 0 0 1px var(--border-strong)
 }
-.sky-clock {font-size:var(--font-size-sm);font-variant-numeric:tabular-nums}
 /* One stroke weight and optical size for every glyph in the studio. */
 .sky-glyph {
   display:block;flex:none;width:1rem;height:1rem;

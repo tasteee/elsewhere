@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu'
 
-// Small drifting lights around the player. Fireflies glow at
-// night; dust motes hang in low sun. Positions are computed on
+// Dust motes around the player that hang in low sun. Fireflies
+// live in ambientLife.ts. Positions are computed on
 // the CPU each frame. There are few of them, so the cost is
 // tiny, and they work on every tier.
 
@@ -56,11 +56,6 @@ const createDrifters = (scene,options) => {
 
   return {points,update}
 }
-
-export const createFireflies = scene => createDrifters(scene,{
-  seed:4417,count:48,radius:16,heightLow:.6,heightSpan:2.4,speedLow:.15,speedSpan:.25,
-  color:'#ffe98a',size:4,opacity:.9,pulseDepth:.35,pulseRate:2.1,bob:.35
-})
 
 export const createDust = scene => createDrifters(scene,{
   seed:7129,count:70,radius:11,heightLow:.5,heightSpan:3.2,speedLow:.05,speedSpan:.1,

@@ -27,10 +27,18 @@ const writeMoods = list => {
   }
 }
 
+// Overwriting keeps a mood's place in the list; a new one goes to the end.
 export const storeMood = (name,mood) => {
-  const existing = readMoods().filter(item => item.name !== name)
-  existing.push({name,mood})
-  return writeMoods(existing)
+  const list = readMoods()
+  const index = list.findIndex(item => item.name === name)
+  list.splice(index < 0 ? list.length : index,1,{name,mood})
+  return writeMoods(list)
+}
+
+export const insertMood = (name,mood,index) => {
+  const list = readMoods()
+  list.splice(index,0,{name,mood})
+  return writeMoods(list)
 }
 
 export const removeMood = name => writeMoods(readMoods().filter(item => item.name !== name))

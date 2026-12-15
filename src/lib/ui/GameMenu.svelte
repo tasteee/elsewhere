@@ -46,6 +46,16 @@
     triggerEl?.focus()
   }
 
+  // The menu and World Studio share a corner: opening either closes the other.
+  $effect(() => {
+    if (gameState.skyPanelOpen && menuEl) menuEl.isOpen = false
+  })
+
+  const handleToggle = (event: Event) => {
+    if (event.target !== event.currentTarget) return
+    if ((event as CustomEvent<{ open: boolean }>).detail.open) gameState.closeSceneTools()
+  }
+
   // Only interrupt when the cloud save really has not caught up.
   const requestSignOut = async () => {
     await flushIslandSave()
@@ -72,7 +82,7 @@
   }
 </script>
 
-<z-popover id="gameMenu" bind:this={menuEl} placement="bottom-end" aria-label="Game menu">
+<z-popover id="gameMenu" bind:this={menuEl} placement="bottom-end" aria-label="Game menu" ontoggle={handleToggle}>
   <z-button
     bind:this={triggerEl}
     id="sceneMenu"

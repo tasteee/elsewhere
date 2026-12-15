@@ -48,8 +48,10 @@ Muscle memory must transfer seamlessly across every mode. Controls NEVER wander 
 ### Non-Negotiable Spatial Rules
 * **`Undo` and `Redo` NEVER leave Top-Center.** Never place `Undo` inside a search bar, catalog drawer, or selected-item inspector.
 * **No naked text over 3D space.** Every top-level control lives inside a stepped-surface toolbar; `[World]`, `[Photo]` and `[Menu]` share one.
-* **Never name a button after a state.** The World Studio button shows the current sky as its icon and is labelled `World & Weather`; `Night` or `Storm` is never its name.
+* **Never name a button after a state.** The World Studio button shows the current sky as its icon and is labelled `World & Weather`; `Night` or `Storm` is never its name. While time flows it widens to `[icon HH:MM]`; paused, it is a square icon. Below `480px`, Build and Furnish keep it square. The studio header has no clock; `Sky → Time` shows it.
 * **World Studio and Settings stay apart.** Live atmosphere (`Sky | Weather | Moods`) is in World Studio. Graphics, audio and accessibility are in the Settings dialog, opened from the game menu.
+* **One top-right surface at a time.** Opening World Studio closes the game menu and the reverse. A press on other HUD closes both; the 3D view leaves World Studio open.
+* **Saved moods:** save and rename happen in the footer row. `Reset` and `Save` show together only while the mood has unsaved edits (`140ms` fade); a clean preset leaves only the tints. On a built-in mood `Save` opens the name row; on a saved mood it offers `Update` or `Save as new…`. Rename and Delete live on the mood card (`⋯` or right-click), never in the footer; the card also offers Update. Delete is instant, with a 5-second `Undo` toast.
 * **No zoom preset buttons.** Scroll, pinch and `+` / `-` zoom continuously, and the camera pitch follows the distance.
 * **Game menu:** a Zest `popover`, because `z-menu` only renders its own items. Renaming opens a centered dialog, never an inline field.
 * **Game menu rows:** left-aligned rows with a leading icon and `40px` minimum height, headed by the current island (name, an owner-only rename button and a `Private | Public` toggle), with `Sign out` last below a separator.
@@ -58,6 +60,13 @@ Muscle memory must transfer seamlessly across every mode. Controls NEVER wander 
 ---
 
 ## 4. Mode-Specific Specifications
+
+### Island Gallery (World Selection)
+* **Full viewport, never a modal box:** title top-left, account menu (email, `Sign out`) top-right, then a card grid (`minmax(300px, 1fr)`, `1120px` max).
+* **Cards:** a full-bleed `16:10` preview, visibility badge and `⋯` menu over it, name and last-played line below. The whole card enters the island; `Enter` is its solid button.
+* **Destructive actions** live only in the `⋯` menu and confirm in a dialog that names the island.
+* **Creating** opens a dialog from the header button or the dashed tile. No permanently mounted inputs.
+* **No preview yet:** the quiet horizon art, never a broken-image box.
 
 ### Play Mode (Immersion & Proximity Interaction)
 * **Single focused target:** Use weighted spatial scoring (facing alignment `0.50`, distance `0.35`, screen-center bias `0.15`) with hysteresis (`1.15×` bonus, `120ms` switch cooldown) so adjacent props never flicker.

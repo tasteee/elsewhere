@@ -3,6 +3,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js'
 import {atan,float,fract,length,mix,positionGeometry,smoothstep,step,uniform,vec2,vec4} from 'three/tsl'
 import {createShapePlayer} from './shapes.js'
+import {getHairFront,getHairStyle,hairStyles,matchesHairRig,resolveStudioHair} from './hair.js'
 
 export const clothingSlots = ['dress','top','bottom','feet','hosiery','hands','hat','accessory']
 export const slotNames = [...clothingSlots,'fringe','hair']
@@ -117,6 +118,7 @@ const loadSource = async preset => {
   const rig = readRig(gltf.scene)
   const hasRig = Boolean(rig)
   if (!hasRig) throw new Error(`${preset.label} has no skeleton`)
+  gltf.scene.updateMatrixWorld(true)
   return gltf.scene
 }
 
@@ -145,18 +147,20 @@ export const buildItemIndex = catalog => {
       index[slot].push({id:itemId,label:getItemLabel(itemId),presetId:preset.id})
     }
   }
+  for (const style of hairStyles) index.hair.push({id:style.id,label:style.label})
   return index
 }
+
+const matricesMatch = (first,second) => first.elements.every((value,index) =>
+  Math.abs(value-second.elements[index]) < 1e-3
+)
 
 const isSameRig = (first,second) => {
   const firstNames = first.bones.map(bone => bone.name)
   const secondNames = second.bones.map(bone => bone.name)
   const hasSameOrder = firstNames.join() === secondNames.join()
   if (!hasSameOrder) return false
-  return first.boneInverses.every((matrix,index) => {
-    const other = second.boneInverses[index]
-    return matrix.elements.every((value,position) => Math.abs(value-other.elements[position]) < 1e-3)
-  })
+  return first.boneInverses.every((matrix,index) => matricesMatch(matrix,second.boneInverses[index]))
 }
 
 const getBone = (root,names) => {
@@ -214,6 +218,9 @@ export const createAvatar = (catalog,baseScene) => {
   const root = cloneSkinned(baseScene)
   const shapePlayer = createShapePlayer(root)
   const body = root.getObjectByName('Avatar')
+  const crown = body.getObjectByName('Hair_Base')
+  const restRig = readRig(baseScene)
+  const restBodyMatrix = baseScene.getObjectByName('Avatar').matrixWorld
   const coreNames = new Set(catalog.core)
   const skeleton = readRig(root)
   const bones = findBones(root)
@@ -358,7 +365,34 @@ export const createAvatar = (catalog,baseScene) => {
     return [...roles.values()]
   }
 
+  const prepareStudioHair = async (slot,item) => {
+    if (!matchesHairRig(catalog)) throw new Error('Studio hair requires the Track rig')
+    const donor = await getSource({...item,file:`hair/${item.file}`})
+    const source = donor.getObjectByName(item.node)
+    if (!source) throw new Error(`${item.id} is missing from ${item.file}`)
+    const node = source.clone()
+    const meshes = []
+    source.traverse(part => { if (part.isSkinnedMesh) meshes.push(part) })
+    const isCompatible = meshes.length > 0
+      && matricesMatch(restBodyMatrix.clone().multiply(source.matrix),source.matrixWorld)
+      && meshes.every(mesh => isSameRig(restRig,mesh.skeleton)
+        && restRig.bones.every((bone,index) =>
+          matricesMatch(bone.matrixWorld,mesh.skeleton.bones[index].matrixWorld))
+        && matricesMatch(mesh.bindMatrix,new T.Matrix4())
+        && ['FaceWidth','Chin'].every(key => Object.hasOwn(mesh.morphTargetDictionary ?? {},key)))
+    if (!isCompatible) throw new Error(`${item.id} does not match the Track bind pose`)
+    node.traverse(part => {
+      if (!part.isSkinnedMesh) return
+      part.bind(skeleton,part.bindMatrix)
+      prepareMesh(part,slot,item.id)
+    })
+    node.name = item.id
+    return node
+  }
+
   const prepareItem = async (slot,itemId) => {
+    const studio = slot === 'hair' ? getHairStyle(itemId) : slot === 'fringe' ? getHairFront(itemId) : null
+    if (studio) return prepareStudioHair(slot,studio)
     const entry = itemIndex[slot].find(item => item.id === itemId)
     if (!entry) throw new Error(`Unknown ${slot} ${itemId}`)
     const preset = catalog.presets.find(item => item.id === entry.presetId)
@@ -409,6 +443,9 @@ export const createAvatar = (catalog,baseScene) => {
   const setLook = async profile => {
     const ticket = ++revision
     const worn = getWornSlots(profile.slots)
+    const style = getHairStyle(worn.hair)
+    const studio = style ? resolveStudioHair(catalog,worn,style) : null
+    if (studio) Object.assign(worn,{hair:studio.hair,fringe:studio.fringe})
     const changed = getChangedSlots(worn)
     const staged = new Map()
     try {
@@ -416,9 +453,11 @@ export const createAvatar = (catalog,baseScene) => {
         const itemId = worn[slot]
         if (!itemId) continue
         staged.set(slot,await prepareItem(slot,itemId))
+        if (ticket !== revision) break
       }
     } catch (error) {
       discardNodes(staged)
+      if (ticket !== revision) return false
       throw error
     }
     const isStale = ticket !== revision
@@ -433,6 +472,7 @@ export const createAvatar = (catalog,baseScene) => {
       body.add(node)
       slotNodes.set(slot,node)
     }
+    if (crown) crown.visible = !studio?.hideCrown
     shapePlayer.setShapes(profile.shapes ?? {})
     setColors(profile.colors)
     setDyes(profile.dyes)

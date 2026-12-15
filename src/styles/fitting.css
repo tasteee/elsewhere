@@ -95,6 +95,14 @@
 }
 .fitting-look-card::part(base) {height:auto;padding:var(--space-1)}
 .fitting-look-card::part(label) {width:100%;display:grid;gap:var(--space-1)}
+.fitting-look-card.hasPortrait {padding:0;align-self:start}
+.fitting-look-card.hasPortrait::part(base) {padding:0}
+.fitting-look-card.hasPortrait .fitting-look-picture {
+  height:auto;
+  aspect-ratio:1;
+  object-fit:cover;
+  background-image:none;
+}
 .fitting-look-card.isSelected {
   color:var(--text-strong);background:var(--surface-default);
   border-color:var(--accent-primary)

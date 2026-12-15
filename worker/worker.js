@@ -284,6 +284,7 @@ async function ensureTable(env) {
 
 const MAX_ISLANDS_PER_PLAYER = 12;
 const MAX_ISLAND_NAME_LENGTH = 40;
+const MAX_THUMBNAIL_BYTES = 100_000;
 
 async function ensureIslandTable(env) {
   await env.DB.prepare(
@@ -292,12 +293,14 @@ async function ensureIslandTable(env) {
        owner_sub TEXT NOT NULL,
        name TEXT NOT NULL,
        save_json TEXT,
+       thumbnail TEXT,
        revision INTEGER NOT NULL DEFAULT 0,
        created_at TEXT NOT NULL,
        updated_at TEXT NOT NULL
      )`
   ).run();
   await addVisibilityColumn(env);
+  await addThumbnailColumn(env);
   await env.DB.prepare(
     "CREATE INDEX IF NOT EXISTS islands_by_owner ON islands (owner_sub, updated_at DESC)"
   ).run();
@@ -315,9 +318,26 @@ async function addVisibilityColumn(env) {
   }
 }
 
+// Tables made before thumbnails existed get the column here.
+async function addThumbnailColumn(env) {
+  const columns = await env.DB.prepare("PRAGMA table_info(islands)").all();
+  if (columns.results.some((column) => column.name === "thumbnail")) return;
+  try {
+    await env.DB.prepare("ALTER TABLE islands ADD COLUMN thumbnail TEXT").run();
+  } catch (error) {
+    if (!String(error.message).includes("duplicate column")) throw error;
+  }
+}
+
 function cleanIslandName(value) {
   const name = String(value ?? "").trim().slice(0, MAX_ISLAND_NAME_LENGTH);
   return name || "Untitled island";
+}
+
+function isValidThumbnail(value) {
+  if (value === null) return true;
+  if (typeof value !== "string" || value.length > MAX_THUMBNAIL_BYTES) return false;
+  return value.startsWith("data:image/webp;base64,") || value.startsWith("data:image/jpeg;base64,");
 }
 
 function describeIsland(row, hasSave) {
@@ -325,6 +345,7 @@ function describeIsland(row, hasSave) {
     id: row.id,
     name: row.name,
     visibility: row.visibility === "public" ? "public" : "private",
+    thumbnail: row.thumbnail ?? null,
     revision: row.revision,
     hasSave,
     createdAt: row.created_at,
@@ -359,7 +380,7 @@ async function handleIslands(request, env, user, url) {
   if (islandId === null && method === "GET") {
     await moveLegacySaveIntoIsland(env, user.sub);
     const rows = await env.DB.prepare(
-      `SELECT id, name, visibility, revision, save_json IS NOT NULL AS has_save, created_at, updated_at
+      `SELECT id, name, visibility, thumbnail, revision, save_json IS NOT NULL AS has_save, created_at, updated_at
        FROM islands WHERE owner_sub = ? ORDER BY updated_at DESC`
     )
       .bind(user.sub)
@@ -380,17 +401,22 @@ async function handleIslands(request, env, user, url) {
     if (saveText !== null && saveText.length > MAX_SAVE_BYTES) {
       return json(request, { error: "Save is too large" }, 413);
     }
+    const hasThumbnail = body.thumbnail !== undefined;
+    if (hasThumbnail && !isValidThumbnail(body.thumbnail)) {
+      return json(request, { error: "Invalid thumbnail" }, 400);
+    }
+    const thumbnail = hasThumbnail ? body.thumbnail : null;
     const now = new Date().toISOString();
     const id = crypto.randomUUID();
     const revision = saveText === null ? 0 : 1;
     const name = cleanIslandName(body.name);
     await env.DB.prepare(
-      `INSERT INTO islands (id, owner_sub, name, save_json, revision, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO islands (id, owner_sub, name, save_json, thumbnail, revision, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     )
-      .bind(id, user.sub, name, saveText, revision, now, now)
+      .bind(id, user.sub, name, saveText, thumbnail, revision, now, now)
       .run();
-    return json(request, { island: describeIsland({ id, name, revision, created_at: now, updated_at: now }, saveText !== null) }, 201);
+    return json(request, { island: describeIsland({ id, name, thumbnail, revision, created_at: now, updated_at: now }, saveText !== null) }, 201);
   }
 
   if (islandId === null) return json(request, { error: "Method not allowed" }, 405);
@@ -405,24 +431,38 @@ async function handleIslands(request, env, user, url) {
     return json(request, { island: { ...describeIsland(row, row.save_json !== null), save } });
   }
 
-  // Name and visibility change on their own: the save revision stays put, so
-  // a rename never collides with an autosave.
+  // Name, visibility, and thumbnail change on their own: the save revision stays
+  // put, so metadata updates never collide with an autosave.
   if (method === "PATCH") {
     const body = await request.json().catch(() => null);
     if (!body) return json(request, { error: "Body must be JSON" }, 400);
     const hasName = body.name !== undefined;
     const hasVisibility = body.visibility !== undefined;
-    if (!hasName && !hasVisibility) return json(request, { error: "Nothing to change" }, 400);
+    const hasThumbnail = body.thumbnail !== undefined;
+    if (!hasName && !hasVisibility && !hasThumbnail) return json(request, { error: "Nothing to change" }, 400);
     const name = typeof body.name === "string" ? body.name.trim() : "";
     const isBadName = hasName && (name.length === 0 || name.length > MAX_ISLAND_NAME_LENGTH);
     if (isBadName) return json(request, { error: "Invalid island name" }, 400);
     const isBadVisibility = hasVisibility && !["private", "public"].includes(body.visibility);
     if (isBadVisibility) return json(request, { error: "Invalid visibility" }, 400);
+    if (hasThumbnail && !isValidThumbnail(body.thumbnail)) {
+      return json(request, { error: "Invalid thumbnail" }, 400);
+    }
     await env.DB.prepare(
-      `UPDATE islands SET name = COALESCE(?, name), visibility = COALESCE(?, visibility)
+      `UPDATE islands
+       SET name = COALESCE(?, name),
+           visibility = COALESCE(?, visibility),
+           thumbnail = CASE WHEN ? THEN ? ELSE thumbnail END
        WHERE id = ? AND owner_sub = ?`
     )
-      .bind(hasName ? name : null, body.visibility ?? null, islandId, user.sub)
+      .bind(
+        hasName ? name : null,
+        body.visibility ?? null,
+        hasThumbnail ? 1 : 0,
+        hasThumbnail ? body.thumbnail : null,
+        islandId,
+        user.sub
+      )
       .run();
     return json(request, { ok: true });
   }
@@ -438,6 +478,10 @@ async function handleIslands(request, env, user, url) {
     }
     const hasSave = body && typeof body.save === "object" && body.save !== null;
     if (!hasSave) return json(request, { error: "Body must include { \"save\": { ... } }" }, 400);
+    const hasThumbnail = body.thumbnail !== undefined;
+    if (hasThumbnail && !isValidThumbnail(body.thumbnail)) {
+      return json(request, { error: "Invalid thumbnail" }, 400);
+    }
     const isStale = body.revision !== row.revision;
     if (isStale) return json(request, { error: "Island changed elsewhere", revision: row.revision }, 409);
     const now = new Date().toISOString();
@@ -445,10 +489,25 @@ async function handleIslands(request, env, user, url) {
     const name = body.name === undefined ? null : cleanIslandName(body.name);
     const revision = row.revision + 1;
     const result = await env.DB.prepare(
-      `UPDATE islands SET save_json = ?, name = COALESCE(?, name), revision = ?, updated_at = ?
+      `UPDATE islands
+       SET save_json = ?,
+           name = COALESCE(?, name),
+           thumbnail = CASE WHEN ? THEN ? ELSE thumbnail END,
+           revision = ?,
+           updated_at = ?
        WHERE id = ? AND owner_sub = ? AND revision = ?`
     )
-      .bind(JSON.stringify(body.save), name, revision, now, islandId, user.sub, row.revision)
+      .bind(
+        JSON.stringify(body.save),
+        name,
+        hasThumbnail ? 1 : 0,
+        hasThumbnail ? body.thumbnail : null,
+        revision,
+        now,
+        islandId,
+        user.sub,
+        row.revision
+      )
       .run();
     const wasApplied = result.meta.changes > 0;
     if (!wasApplied) return json(request, { error: "Island changed elsewhere" }, 409);

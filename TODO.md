@@ -14,7 +14,7 @@
 ## Island selection screen
 
 - [x] Selection screen shown on load (and reachable again from inside an island): list the player's islands with name and last-played time
-- [ ] Island thumbnails on the selection screen
+- [x] Island thumbnails on the selection screen
 - [x] Create a new island, open an existing one, and delete (with confirm)
 - [x] Rename an island, and set it Private or Public
 - [x] Backend multi-island storage: `islands` table (`id`, `owner_sub`, `name`, `save_json`, `revision`, `created_at`, `updated_at`), per-island endpoints (list / create / get / put / delete), and migration of the legacy `player_saves` row into a first island on first list
@@ -27,14 +27,13 @@
 ## Autosave: local-first, debounced cloud sync with a max wait
 
 - [x] **Local save is the source of truth while playing.** Every edit marks the island dirty and writes it to local storage right away (debounced 700ms) with `baseRevision` and `isDirty`; on next load, unsynced local edits on the same revision are restored
-- [ ] Store content hash and `updatedAt` alongside local saves, and fall back to IndexedDB if saves outgrow localStorage's ~5MB cap
+- [x] Store content hash and `updatedAt` alongside local saves, and fall back to IndexedDB if saves outgrow localStorage's ~5MB cap
 - [x] **Cloud sync is debounced with a maximum wait.** Schedule a cloud save 30 seconds after the last edit, and no later than 2 minutes after the first unsynced edit
 - [x] **Flush early on tab hide / page hide / leaving:** `visibilitychange`, `pagehide` (with `keepalive: true` under 60KB), and backing out to the selection screen
-- [ ] **Manual save button** in the UI
+- [x] **Manual save button** in the UI
 - [x] **Single-flight uploads and backoff retry:** skip cloud save if not dirty, one upload at a time, re-schedule if edited during upload, and retry failed uploads with exponential backoff
 - [x] **Revision check on the server (409 on stale revision):** send `baseRevision` and reject stale writes with 409; on load, keep the older local copy aside under `elsewhere.island.<id>.conflict`
-- [ ] **Conflict chooser UI:** ask the player which copy to keep (or keep both as separate islands) on a 409 or local/cloud mismatch instead of automatically letting the cloud copy win
-- [ ] **Show save state in the UI:** Saving / Saved / Offline, will sync / Save failed, retry (quiet, not modal)
+- [x] **Show save state in the UI:** Saving / Saved / Offline, will sync / Save failed, retry (quiet, not modal)
 
 ## First end-to-end test
 

@@ -15,7 +15,11 @@ const getTransform = record => {
 
 export const createBuilder = game => {
   const ui = game.ui
+  const deleteBounds = new T.Box3()
+  const deleteCenter = new T.Vector3()
+  const deleteSize = new T.Vector3()
   const applyTransform = (object, record) => {
+    game.vfx?.cancelMicroSquash(object)
     const level = game.floorAt(record.x, record.z, record.storey || 0) ?? height(record.x, record.z)
     const y = level + (record.lift || 0)
     object.position.set(record.x, y, record.z)
@@ -308,6 +312,24 @@ export const createBuilder = game => {
   const remove = () => {
     if (!current || isUnavailable()) return
     const record = current
+    const removed = objects.get(record.uid)
+    if (removed) {
+      removed.updateWorldMatrix(true, true)
+      deleteBounds.setFromObject(removed)
+      if (!deleteBounds.isEmpty()) {
+        deleteBounds.getCenter(deleteCenter)
+        deleteBounds.getSize(deleteSize)
+      }
+      if (deleteBounds.isEmpty()) {
+        deleteCenter.copy(removed.position)
+        deleteCenter.y += 0.5
+        deleteSize.set(0.8, 1, 0.8)
+      }
+      const radius = Math.max(deleteSize.x, deleteSize.z) * 0.5
+      const baseY = deleteBounds.isEmpty() ? removed.position.y : deleteBounds.min.y
+      game.vfx?.cancelMicroSquash(removed)
+      game.vfx?.emitDeleteBurst(deleteCenter.x, deleteCenter.y, deleteCenter.z, baseY, radius)
+    }
     detach(record)
     remember(
       () => attach(record),
@@ -348,6 +370,12 @@ export const createBuilder = game => {
     }
   }
 
+  const emitPlaceFeedback = record => {
+    const placed = objects.get(record.uid)
+    if (!placed) return
+    game.vfx?.emitFurniturePlace(placed, record.scale || 1)
+  }
+
   const place = async (asset, spot) => {
     if (isUnavailable()) return
     const uid = game.uid()
@@ -357,6 +385,7 @@ export const createBuilder = game => {
       await game.add(record)
       game.appendRecord(record)
       rememberPlacement(record)
+      emitPlaceFeedback(record)
       if (isOpen) showSelection(record)
     } catch (error) {
       console.warn(error)
@@ -509,7 +538,12 @@ export const createBuilder = game => {
       session.record &&
       (session.spot.x !== session.record.x || session.spot.z !== session.record.z)
     if (session.record && !hasMoved) return showSelection(current)
-    if (session.record) return edit(session.spot)
+    if (session.record) {
+      const movedRecord = session.record
+      edit(session.spot)
+      emitPlaceFeedback(movedRecord)
+      return
+    }
     showSelection(null)
     place(session.asset, session.spot)
   }
@@ -684,6 +718,7 @@ export const createBuilder = game => {
       await game.add(record)
       game.appendRecord(record)
       rememberPlacement(record)
+      emitPlaceFeedback(record)
       selectIfVisible(record)
     } catch (error) {
       console.warn(error)

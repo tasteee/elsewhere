@@ -54,6 +54,28 @@
 #sceneTools {--z-toolbar-gap:2px;--z-toolbar-padding:4px;--z-toolbar-bg:var(--surface-overlay);--z-toolbar-radius:var(--radius-xl)}
 #sceneTools::part(base) {align-items:center}
 #sceneTools z-tooltip.isSuppressed::part(panel) {display:none}
+/* The studio button is a square icon that widens to show the clock while time flows. */
+#time {--z-button-padding-inline:0}
+.studio-face {display:flex;align-items:center}
+.studio-face .hud-icon {width:var(--control-height-md)}
+.studio-clock {display:grid;grid-template-columns:0fr;opacity:0;transition:grid-template-columns 160ms ease-out,opacity 160ms ease-out}
+.studio-clock>span {min-width:0;overflow:hidden}
+.studio-clock>span>span {
+  display:block;padding-right:var(--space-2-5);white-space:nowrap;
+  font-size:var(--font-size-sm);font-weight:var(--font-weight-medium);font-variant-numeric:tabular-nums
+}
+#time.isFlowing .studio-clock {grid-template-columns:1fr;opacity:1}
+/* Narrow editing keeps the button square, clear of the Top-Center bar. */
+@media (max-width:479px) {
+  .editing #time .studio-clock {grid-template-columns:0fr;opacity:0}
+}
+@media (prefers-reduced-motion:reduce) {
+  .studio-clock {transition:none}
+}
+/* Toasts sit under the top bar, clear of the bottom sheet, with square dismiss buttons. */
+z-toaster[position='top-center'] {top:var(--hud-safe-top)}
+z-toaster::part(close) {border-radius:var(--radius-sm)}
+.in-photo z-toaster {display:none}
 #build,#done {display:flex}
 #build::part(base),#done::part(base),#build::part(control),#done::part(control) {height:100%}
 #map .hud-label {margin-left:var(--space-1-5)}

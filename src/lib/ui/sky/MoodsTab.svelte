@@ -2,55 +2,112 @@
   import '@tasteee/zest/z-button'
   import '@tasteee/zest/z-color-picker'
   import '@tasteee/zest/z-color-swatch'
-  import '@tasteee/zest/z-input'
   import '@tasteee/zest/z-popover'
   import '@tasteee/zest/z-scroll-area'
-  import { atmosphereState, type MoodCard } from '../../state/atmosphere.svelte'
+  import '@tasteee/zest/z-status-dot'
+  import '@tasteee/zest/z-tooltip'
+  import { toaster } from '@tasteee/zest/z-toaster'
+  import { flushSync, tick } from 'svelte'
+  import { atmosphereState, type DeletedMoodT, type MoodCard } from '../../state/atmosphere.svelte'
+  import { gameState } from '../../state/game.svelte'
   import Icon from '../Icon.svelte'
   import { rail } from '../rail'
+  import MoodMenu from './MoodMenu.svelte'
+  import MoodNameRow from './MoodNameRow.svelte'
   import SliderRow from './SliderRow.svelte'
 
-  /** The inline name bar: saving a new mood or renaming a saved one. */
-  let naming = $state<{ from: string | null } | null>(null)
-  let name = $state('')
-  let problem = $state('')
-  let pendingDelete = $state('')
+  /** The footer's name row is showing: saving a new mood or renaming a saved one. */
+  let isNaming = $state(false)
+  let renaming = $state<string | null>(null)
+  let nameRow = $state<ReturnType<typeof MoodNameRow>>()
+  let saveTrigger = $state<HTMLElement>()
+  let saveMenu = $state<(HTMLElement & { isOpen?: boolean }) | null>(null)
+  let moodRow = $state<HTMLElement>()
+  const menus: Record<string, ReturnType<typeof MoodMenu> | undefined> = {}
+  // Opening the tab jumps to the active card; a freshly saved card glides into view.
+  let revealBehavior: ScrollBehavior = 'auto'
 
   // Natural changes nothing, so intensity has nothing to act on until tinted.
   let isPlain = $derived(atmosphereState.moodId === 'natural' && !atmosphereState.isTinted)
 
+  const glide = (): ScrollBehavior =>
+    matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+
   const startNaming = (from: string | null) => {
-    naming = { from }
-    name = from ?? ''
-    problem = ''
+    if (saveMenu) saveMenu.isOpen = false
+    renaming = from
+    isNaming = true
+    flushSync()
+    nameRow?.open(from)
   }
 
-  const commitName = () => {
-    if (!naming) return
-    problem = naming.from
-      ? atmosphereState.renameSavedMood(naming.from, name)
-      : atmosphereState.saveMood(name)
-    if (!problem) naming = null
+  // Reset and save hide once the mood is clean, so focus moves to the selected card.
+  const restoreFocus = () => {
+    const target = atmosphereState.isMoodDirty
+      ? saveTrigger
+      : moodRow?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    target?.focus({ preventScroll: true })
   }
 
-  const handleNameKey = (event: KeyboardEvent) => {
-    if (event.key === 'Enter') {
-      event.preventDefault()
-      commitName()
-    }
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      naming = null
-    }
+  const stopNaming = () => {
+    isNaming = false
+    flushSync()
+    restoreFocus()
   }
 
-  const handleDelete = (card: MoodCard) => {
-    if (pendingDelete !== card.id) {
-      pendingDelete = card.id
-      return
-    }
-    atmosphereState.deleteSavedMood(card.label)
-    pendingDelete = ''
+  const handleSaved = () => {
+    revealBehavior = glide()
+    stopNaming()
+  }
+
+  // Escape cancels naming from anywhere in the tab, before it can close the studio.
+  const handleEscape = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || !isNaming) return
+    event.preventDefault()
+    event.stopPropagation()
+    stopNaming()
+  }
+
+  const update = (name: string) => {
+    if (saveMenu) saveMenu.isOpen = false
+    const problem = atmosphereState.updateSavedMood(name)
+    toaster.show({ id: 'mood-saved', title: problem || `Updated "${name}"`, duration: 3000 })
+    flushSync()
+    restoreFocus()
+  }
+
+  const reset = () => {
+    atmosphereState.resetMood()
+    flushSync()
+    restoreFocus()
+  }
+
+  const undoDelete = async (deleted: DeletedMoodT) => {
+    revealBehavior = glide()
+    if (!atmosphereState.restoreMood(deleted)) return
+    await tick()
+    moodRow
+      ?.querySelector(`[data-mood="${CSS.escape('custom:' + deleted.name)}"]`)
+      ?.scrollIntoView({ behavior: glide(), block: 'nearest', inline: 'nearest' })
+  }
+
+  const remove = (name: string) => {
+    if (isNaming && renaming === name) stopNaming()
+    const deleted = atmosphereState.deleteSavedMood(name)
+    if (!deleted) return
+    toaster.show({
+      id: 'mood-deleted-' + name,
+      title: `Deleted "${name}"`,
+      duration: 5000,
+      action: { label: 'Undo', onClick: () => undoDelete(deleted) }
+    })
+  }
+
+  const handleContextMenu = (card: MoodCard, event: MouseEvent) => {
+    if (!card.isCustom) return
+    event.preventDefault()
+    // Opening during the right-click itself lets its release dismiss the menu again.
+    requestAnimationFrame(() => menus[card.id]?.open())
   }
 
   const tints = [
@@ -64,58 +121,57 @@
   }
 
   const reveal = (node: HTMLElement, isActive: boolean) => {
-    if (isActive) requestAnimationFrame(() => node.scrollIntoView({ block: 'nearest', inline: 'nearest' }))
+    if (!isActive) return
+    requestAnimationFrame(() =>
+      node.scrollIntoView({ behavior: revealBehavior, block: 'nearest', inline: 'nearest' })
+    )
   }
 </script>
 
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="moods" onkeydown={handleEscape}>
   <div class="sky-group">
     <z-scroll-area use:rail class="mood-strip" direction="horizontal" scrollbar="hidden">
-      <div class="mood-row" role="group" aria-label="Moods">
+      <div class="mood-row" bind:this={moodRow} role="group" aria-label="Moods">
         {#each atmosphereState.moodCards as card (card.id)}
           {@const isActive = atmosphereState.moodId === card.id}
-          <div class="mood" use:reveal={isActive}>
+          {@const isEdited = isActive && atmosphereState.canUpdateMood}
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div
+            class="mood"
+            data-mood={card.id}
+            use:reveal={isActive}
+            oncontextmenu={event => handleContextMenu(card, event)}
+          >
             <button
               type="button"
               class="tile"
               aria-pressed={isActive}
+              aria-description={isEdited ? 'Unsaved changes' : undefined}
               onclick={() => atmosphereState.setMood(card.id)}
             >
               <span class="art" style:--from={card.sky} style:--to={card.light}>
                 <span class="name">{card.label}</span>
               </span>
             </button>
+            {#if isEdited}
+              <z-status-dot class="edited" aria-hidden="true"></z-status-dot>
+            {/if}
             {#if card.isCustom}
-              <z-popover class="more" placement="bottom-end" ontoggle={() => (pendingDelete = '')}>
-                <button slot="trigger" type="button" class="dots" aria-label="Edit {card.label}">⋯</button>
-                <div class="menu">
-                  <z-button size="sm" kind="ghost" onclick={() => startNaming(card.label)}>Rename</z-button>
-                  <z-button size="sm" kind="ghost" tone="danger" onclick={() => handleDelete(card)}>
-                    {pendingDelete === card.id ? 'Delete for good?' : 'Delete'}
-                  </z-button>
-                </div>
-              </z-popover>
+              <MoodMenu
+                bind:this={menus[card.id]}
+                name={card.label}
+                isSelected={isActive}
+                canUpdate={isEdited}
+                onupdate={() => update(card.label)}
+                onrename={() => startNaming(card.label)}
+                ondelete={() => remove(card.label)}
+              />
             {/if}
           </div>
         {/each}
       </div>
     </z-scroll-area>
-
-    {#if naming}
-      <div class="name-bar">
-        <z-input
-          size="sm"
-          placeholder="Mood name"
-          aria-label="Mood name"
-          maxlength={40}
-          value={name}
-          oninput={(e: Event) => (name = (e.currentTarget as HTMLElement & { value: string }).value)}
-          onkeydown={handleNameKey}
-        ></z-input>
-        <z-button size="sm" onclick={commitName}>{naming.from ? 'Rename' : 'Save'}</z-button>
-        <z-button size="sm" kind="ghost" onclick={() => (naming = null)}>Cancel</z-button>
-      </div>
-      {#if problem}<output class="problem">{problem}</output>{/if}
-    {/if}
   </div>
 
   <div class="sky-group">
@@ -136,6 +192,7 @@
   </div>
 
   <div class="footer">
+    <div class="rest" class:is-hidden={isNaming}>
     <div class="tints" role="group" aria-label="Tints">
       {#each tints as tint}
         {@const color = tint.part === 'sky' ? atmosphereState.skyTint : atmosphereState.lightTint}
@@ -154,20 +211,46 @@
         </z-color-picker>
       {/each}
     </div>
-    <div class="actions">
-      <z-button size="sm" kind="outline" aria-label="Save this look as a mood" onclick={() => startNaming(null)}>
-        <span slot="start"><Icon name="Plus" class="sky-glyph" /></span>
-        Save
-      </z-button>
-      {#if atmosphereState.isMoodDirty}
-        <z-button size="sm" kind="ghost" is-icon aria-label="Reset mood" title="Reset mood" onclick={atmosphereState.resetMood}>
-          <Icon name="Reset" class="sky-glyph" />
-        </z-button>
-      {/if}
+    <!-- Hidden rather than removed, so the footer never shifts on the first edit. -->
+    <div class="actions" class:is-hidden={!atmosphereState.isMoodDirty}>
+        <z-tooltip content={gameState.isMobile ? '' : 'Reset mood'}>
+          <z-button size="sm" kind="ghost" is-icon aria-label="Reset mood" onclick={reset}>
+            <Icon name="Reset" class="sky-glyph" />
+          </z-button>
+        </z-tooltip>
+        {#if atmosphereState.canUpdateMood}
+          {@const name = atmosphereState.activeMood?.label ?? ''}
+          <z-popover class="save-menu" bind:this={saveMenu} placement="top-end">
+            <z-button slot="trigger" bind:this={saveTrigger} size="sm" kind="ghost" is-icon aria-label="Save mood" title="Save mood">
+              <Icon name="Save" class="sky-glyph" />
+            </z-button>
+            <div class="save-actions" role="group" aria-label="Save mood">
+              <z-button kind="ghost" is-full-width onclick={() => update(name)}>
+                <span class="update">Update "{name}"</span>
+              </z-button>
+              <z-button kind="ghost" is-full-width onclick={() => startNaming(null)}>Save as new…</z-button>
+            </div>
+          </z-popover>
+        {:else}
+          <z-tooltip content={gameState.isMobile ? '' : 'Save mood'} placement="top-end">
+            <z-button bind:this={saveTrigger} size="sm" kind="ghost" is-icon aria-label="Save mood" onclick={() => startNaming(null)}>
+              <Icon name="Save" class="sky-glyph" />
+            </z-button>
+          </z-tooltip>
+        {/if}
+      </div>
+    </div>
+
+    <div class="naming" class:is-hidden={!isNaming}>
+      <MoodNameRow bind:this={nameRow} onsaved={handleSaved} onclose={stopNaming} />
     </div>
   </div>
+</div>
 
 <style>
+  .moods {
+    display: contents;
+  }
   /* Bleed to the panel edge; the row's padding keeps the first card flush with the content. */
   .mood-strip {
     margin-inline: calc(-1 * var(--panel-pad));
@@ -223,43 +306,59 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .more {
+  .edited {
     position: absolute;
-    top: 0;
-    right: 0;
-    --z-popover-min-width: 8rem;
+    top: var(--space-1);
+    left: var(--space-1);
+    --z-status-dot-color: var(--text-strong);
+    pointer-events: none;
+  }
+  .save-menu {
+    --z-popover-min-width: 11rem;
+    --z-popover-max-width: min(16rem, calc(100vw - 1rem));
     --z-popover-padding: var(--space-1);
   }
-  button.dots {
-    width: 28px;
-    height: 24px;
-    min-height: 0;
-    padding: 0;
-    background: var(--surface-scrim);
-  }
-  @media (hover: hover) {
-    .mood:not(:hover):not(:focus-within) .more {
-      opacity: 0;
-    }
-  }
-  .menu {
+  .save-actions {
     display: flex;
     flex-direction: column;
+    text-align: left;
   }
-  .name-bar {
+  .save-actions z-button::part(base) {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .update {
+    display: block;
+    max-width: 13rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The name row lies over the resting row, so the footer's height never changes. */
+  .footer {
+    position: relative;
+  }
+  .rest,
+  .actions,
+  .naming {
+    transition: opacity 140ms var(--ease-enter);
+  }
+  .naming {
+    position: absolute;
+    inset: 0;
     display: flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--space-2);
   }
-  .name-bar z-input {
-    flex: 1;
-    min-width: 0;
+  /* Visibility waits for the fade out, and returns at once so focus can land. */
+  .is-hidden {
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 140ms var(--ease-enter),
+      visibility 0s 140ms;
   }
-  .problem {
-    font-size: var(--font-size-xs);
-    color: var(--text-secondary);
-  }
-  .footer,
+  .rest,
   .tints,
   .actions {
     display: flex;
@@ -273,7 +372,7 @@
   }
   /* Too narrow for one row: tints take their own two columns above the actions. */
   @media (max-width: 359px) {
-    .footer {
+    .rest {
       flex-direction: column;
     }
     .tints {
@@ -290,6 +389,14 @@
     }
     .long {
       display: inline;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rest,
+    .actions,
+    .naming,
+    .is-hidden {
+      transition: none;
     }
   }
 </style>

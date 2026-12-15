@@ -8,6 +8,7 @@ import {
 import {toSceneColor} from './lighting/display.js'
 import {glintBoost,skyLight,glitterDirection,glitterStrength} from './lighting/display.js'
 import {updateWaterPalette} from './waterPalette'
+import {defaultDayDurationSeconds,migrateDayDuration} from './timeFlow'
 import {readMoods,moodExamples} from './mood-library.js'
 import {skyMoods,createMoodState,blendMoods} from './atmosphere-moods.js'
 
@@ -54,7 +55,7 @@ const overcastFog = new T.Color('#9aaabc')
 const edgeHazeStart = 200
 const edgeHazeEnd = 620
 
-const defaultSaved = {hours:12,mood:'natural',moodStrength:1,lightStrength:1,secondsPerDay:300}
+const defaultSaved = {hours:12,mood:'natural',moodStrength:1,lightStrength:1,secondsPerDay:defaultDayDurationSeconds}
 
 const readSaved = knownMoods => {
   const saved = {...defaultSaved}
@@ -71,7 +72,7 @@ const readSaved = knownMoods => {
     if (isMoodKnown) saved.mood = parsed.mood
     if (parsed.moodStrength >= 0 && parsed.moodStrength <= 1) saved.moodStrength = parsed.moodStrength
     if (parsed.lightStrength >= .4 && parsed.lightStrength <= 1.6) saved.lightStrength = parsed.lightStrength
-    if (parsed.secondsPerDay >= 10 && parsed.secondsPerDay <= 3600) saved.secondsPerDay = parsed.secondsPerDay
+    saved.secondsPerDay = migrateDayDuration(parsed.secondsPerDay)
     return saved
   } catch {
     return saved
@@ -196,6 +197,21 @@ export const createAtmosphere = (world,baselineHours) => {
   const whiteTint = new T.Color(1,1,1)
   const moodAuraColor = new T.Color(1,1,1)
   let moodAuraStrength = 0
+  let vfxListener = null
+  const vfxAtmosphere = {
+    dayFactor:1,
+    lightTint:state.light,
+    skyTint:state.sky,
+    ambientColor:skyLight.value,
+    exposure:1,
+    fogColor:state.fog,
+    fogNear:55,
+    fogFar:125,
+    fogMistAmount:.5,
+    fogFarClear:0,
+    moodTint:moodAuraColor,
+    moodStrength:0
+  }
 
   // Fog: the old distance fog, plus a low ground mist, plus a
   // warm tint when you look toward a low sun.
@@ -354,6 +370,14 @@ export const createAtmosphere = (world,baselineHours) => {
     dome.uniforms.sunDirection.value.copy(direction)
     dome.uniforms.sunColor.value.copy(state.light)
     dome.uniforms.night.value = night
+    vfxAtmosphere.dayFactor = 1-night
+    vfxAtmosphere.exposure = shownLight
+    vfxAtmosphere.fogNear = fogUniforms.near.value
+    vfxAtmosphere.fogFar = fogUniforms.far.value
+    vfxAtmosphere.fogMistAmount = fogUniforms.mistAmount.value
+    vfxAtmosphere.fogFarClear = fogUniforms.farClear.value
+    vfxAtmosphere.moodStrength = moodAuraStrength
+    vfxListener?.(vfxAtmosphere)
   }
 
   const save = () => {
@@ -476,11 +500,21 @@ export const createAtmosphere = (world,baselineHours) => {
   const getNight = () => night
   const getSky = () => state.horizon
   const getMoodAura = () => ({color:moodAuraColor,strength:moodAuraStrength})
+  const getVfxAtmosphere = () => vfxAtmosphere
+  const setVfxListener = listener => {
+    vfxListener = listener
+    vfxListener?.(vfxAtmosphere)
+  }
 
   apply()
   return {
     dome:dome.mesh,update,setWeather:value => { weather = value },setTime,setPreviewTime,getTime,getNight,getSky,getMoodAura,setSecondsPerDay,toggleCycling,
-    setFarClear:value => { fogUniforms.farClear.value = value },
+    setFarClear:value => {
+      fogUniforms.farClear.value = value
+      vfxAtmosphere.fogFarClear = value
+      vfxListener?.(vfxAtmosphere)
+    },
+    getVfxAtmosphere,setVfxListener,
     setMood,getMood,getMoodData:() => structuredClone(toMood),tuneMood,addMood,forgetMood,setMoodStrength,getMoodStrength,setLightStrength,getLightStrength,
     getSecondsPerDay,getIsCycling,getCurrentSunDirection,getSunColor,getSunHeightShare
   }

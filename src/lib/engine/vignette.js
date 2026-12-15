@@ -7,7 +7,7 @@ const dayStrength = .14
 const nightStrength = .36
 const nightTint = [.72,.79,1]
 const lightPull = .32
-const moodPull = .28
+const moodPull = .16
 const nightPull = .55
 
 const toByte = value => Math.round(Math.min(1,Math.max(0,value))*255)

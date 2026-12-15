@@ -4,11 +4,13 @@ import {height,land} from './landscape.js'
 const radius = .34
 const body = 2.12
 const step = .8
-const gravity = 24
-const jumpSpeed = 10.9
-const flipSpeed = 11.6
-const boostSpeed = 9.6
-const flipDuration = .51
+const gravity = 36
+// Launch speeds are matched to gravity. To change how floaty a jump
+// feels without changing its height, scale them by the square root.
+const jumpSpeed = 13.35
+const flipSpeed = 14.2
+const boostSpeed = 11.75
+const flipDuration = .42
 const soft = /bush|shrub|hydrangea|rose|boxwood|hedge|lavender|azalea|tuft|flower bed|teacup|tea cup|rug|carpet/
 const wood = /tree|maple|birch|palm|magnolia|cherry|dogwood|apple|oak|spruce|willow|pine|aspen|elm|cedar|sycamore|cypress|figs|banyan/
 const structural = /\b(wall|house|cottage|fence|floor|car|truck|van|gate|building|shed|cabin|bench|sofa|rock)\b/
@@ -93,6 +95,7 @@ export const createMotion = position => {
   let flipTime = flipDuration
   let stepOffset = 0
   let grace = 0
+  const events = {didTakeoff:false,takeoffY:0,didLand:false,landingSpeed:0}
 
   const getFloor = (x,z,limit) => {
     let floor = height(x,z)
@@ -173,6 +176,10 @@ export const createMotion = position => {
 
     const fromGround = grounded || grace > 0
     if (!fromGround && !hasAirJump) return
+    if (fromGround) {
+      events.didTakeoff = true
+      events.takeoffY = position.y
+    }
     grounded = false
     grace = 0
     stepOffset = 0
@@ -205,8 +212,14 @@ export const createMotion = position => {
       next = item.bottom-body
       velocity = 0
     }
+    const wasGrounded = grounded
+    const preLandVelocity = velocity
     grounded = next <= floor && velocity <= 0
     if (grounded) {
+      if (!wasGrounded) {
+        events.didLand = true
+        events.landingSpeed = Math.max(events.landingSpeed,Math.abs(preLandVelocity))
+      }
       velocity = 0
       hasAirJump = true
       hasBoost = false
@@ -217,6 +230,9 @@ export const createMotion = position => {
   }
 
   const advance = (dt,vx,vz) => {
+    events.didTakeoff = false
+    events.didLand = false
+    events.landingSpeed = 0
     const count = Math.max(1,Math.ceil(dt*120))
     const interval = dt/count
     for (const tick of Array.from({length:count})) integrate(interval,vx,vz)
@@ -245,6 +261,7 @@ export const createMotion = position => {
   }
 
   const isOnGround = () => grounded
+  const getEvents = () => events
 
-  return {refresh,advance,jump,getPose,canStandAt,isOnGround}
+  return {refresh,advance,jump,getPose,canStandAt,isOnGround,getEvents}
 }

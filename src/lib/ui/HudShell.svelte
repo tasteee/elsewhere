@@ -1,5 +1,6 @@
 <script lang="ts">
   import '@tasteee/zest/z-button'
+  import { toaster } from '@tasteee/zest/z-toaster'
   import '@tasteee/zest/z-toolbar'
   import '@tasteee/zest/z-tooltip'
   import { onMount } from 'svelte'
@@ -8,6 +9,8 @@
   import { editorState } from '../state/editor.svelte'
   import { wardrobeState } from '../state/wardrobe.svelte'
   import { sessionState } from '../state/session.svelte'
+  import { manualSaveIsland } from '../state/islandSync'
+  import { saveStatusState } from '../state/saveStatus.svelte'
   import Icon from './Icon.svelte'
   import GameMenu from './GameMenu.svelte'
   import GraphicsNotice from './GraphicsNotice.svelte'
@@ -21,10 +24,43 @@
   import WardrobeSheet from './WardrobeSheet.svelte'
 
   let gameMenu = $state<ReturnType<typeof GameMenu> | null>(null)
+  let isSaving = $state(false)
 
   let isEditing = $derived(editorState.mode !== 'play')
   let isBuild = $derived(editorState.mode === 'build')
   let isMap = $derived(!isEditing && gameState.activeView === 'map')
+  let saveState = $derived(isSaving ? 'saving' : saveStatusState.status)
+  let saveIcon = $derived(
+    saveState === 'offline'
+      ? 'CloudOff'
+      : saveState === 'failed' || saveState === 'conflict'
+        ? 'Alert'
+        : saveState === 'saved' && saveStatusState.justSaved
+          ? 'Check'
+          : 'Save'
+  )
+  let saveLabel = $derived(
+    saveState === 'saving'
+      ? 'Saving…'
+      : saveState === 'offline'
+        ? 'Offline · will sync'
+        : saveState === 'failed'
+          ? 'Save failed · retry'
+          : saveState === 'conflict'
+            ? 'Changed on another device'
+            : saveState === 'dirty'
+              ? 'Unsaved changes · save'
+              : 'Saved'
+  )
+  let saveDotTone = $derived(
+    saveState === 'failed' || saveState === 'conflict'
+      ? 'danger'
+      : saveState === 'offline'
+        ? 'warning'
+        : saveState === 'dirty'
+          ? 'dirty'
+          : ''
+  )
   let floorIcon = $derived(editorState.storey ? 'Second floor' : 'First floor')
   let floorLabel = $derived(`${floorIcon} · Switch floor`)
   let wallLabel = $derived(`Walls · ${editorState.wallView}`)
@@ -40,13 +76,29 @@
     weatherIcons[atmosphereState.weatherMode] ??
       (atmosphereState.hours >= 6 && atmosphereState.hours < 18 ? 'Sunny' : 'Moon')
   )
-  let skyLabel = $derived(`World & Weather · ${gameState.timeLabel}`)
+  // Deriving the string means the HUD only updates when the minute changes.
+  let clock = $derived(atmosphereState.clock)
+  let studioLabel = $derived(`World Studio — ${atmosphereState.isCycling ? clock : 'Time paused'}`)
 
   const toggleSkyPanel = () => {
     gameState.skyPanelOpen = !gameState.skyPanelOpen
   }
 
   const toggleMap = () => gameState.onSelectView('map')
+
+  const handleManualSave = async () => {
+    if (isSaving) return
+    if (sessionState.playMode !== 'cloud') {
+      toaster.show({ title: 'Saved to this browser', tone: 'success' })
+      return
+    }
+    isSaving = true
+    const result = await manualSaveIsland()
+    isSaving = false
+    if (result === 'saved') toaster.show({ title: 'Island saved', tone: 'success' })
+    else if (result === 'up-to-date') toaster.show({ title: 'Already saved' })
+    else if (result === 'failed') toaster.show({ title: 'Save failed · will retry', tone: 'danger' })
+  }
 
   const handleHotkey = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
@@ -75,9 +127,34 @@
 </script>
 
 <GraphicsNotice />
+<z-toaster position="top-center"></z-toaster>
 
 <!-- Zone 1: Top-Left (Spatial view or editor mode) -->
 <div class="top">
+  {#if !isMap}
+    <div id="savePill" class="pills">
+      <z-tooltip content={gameState.isMobile ? '' : saveLabel} placement="bottom">
+        <z-button
+          id="manualSave"
+          class={saveState === 'saving' ? 'isSaving' : ''}
+          kind="ghost"
+          tone={saveState === 'failed' || saveState === 'conflict' ? 'danger' : undefined}
+          is-icon
+          isDisabled={saveState === 'saving'}
+          aria-label={saveLabel}
+          onclick={handleManualSave}
+        >
+          <span class="hud-icon save-icon">
+            <Icon name={saveIcon} />
+            {#if saveDotTone}
+              <span class="save-dot" data-tone={saveDotTone} aria-hidden="true"></span>
+            {/if}
+          </span>
+        </z-button>
+      </z-tooltip>
+    </div>
+  {/if}
+
   <div id="views" class="pills" hidden={isEditing}>
     <z-button
       id="map"
@@ -168,19 +245,22 @@
     <!-- The tooltip would open over the studio's tabs, so hide it while that is up. -->
     <z-tooltip
       class={gameState.skyPanelOpen ? 'isSuppressed' : ''}
-      content={gameState.isMobile ? '' : skyLabel}
+      content={gameState.isMobile ? '' : `World & Weather · ${clock}`}
       placement="bottom"
     >
       <z-button
         id="time"
         kind={gameState.skyPanelOpen ? 'soft' : 'ghost'}
-        is-icon
-        aria-label={skyLabel}
+        class={atmosphereState.isCycling ? 'isFlowing' : ''}
+        aria-label={studioLabel}
         aria-expanded={gameState.skyPanelOpen}
         aria-controls="skySettings"
         onclick={toggleSkyPanel}
       >
-        <span class="hud-icon"><Icon name={skyIcon} /></span>
+        <span class="studio-face">
+          <span class="hud-icon"><Icon name={skyIcon} /></span>
+          <span class="studio-clock" aria-hidden="true"><span><span>{clock}</span></span></span>
+        </span>
       </z-button>
     </z-tooltip>
     {#if gameState.isPhotoEnabled && !isEditing && !isMap}

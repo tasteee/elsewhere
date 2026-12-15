@@ -39,12 +39,21 @@
     }
   })
 
-  const makeCreateRenderer = (config: GraphicsConfig) => (canvas: HTMLCanvasElement) =>
+  // No browser context menu in the island scene. The save button keeps it, as a way into devtools.
+  const handleContextMenu = (event: MouseEvent) => {
+    if (sessionState.screen !== 'playing') return
+    const isSaveButton = event.composedPath().some(node => (node as Element).id === 'manualSave')
+    if (!isSaveButton) event.preventDefault()
+  }
+
+  const makeCreateRenderer =(config: GraphicsConfig) => (canvas: HTMLCanvasElement) =>
     createWebGPURendererForCanvas(canvas, config, message => {
       probe?.('Renderer could not start')
       gameState.showProblem(message)
     })
 </script>
+
+<svelte:window oncontextmenucapture={handleContextMenu} />
 
 {#if sessionState.screen !== 'playing'}
   <GateScreen />

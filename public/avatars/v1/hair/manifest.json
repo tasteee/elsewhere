@@ -1,0 +1,64 @@
+{
+  "rig": "elsewhere-17-v1",
+  "trackSha256": "dc851875ff5a2842231f0029a718bf6247f67b97915647efb0e7847f9d99c150",
+  "styles": [
+    {
+      "id": "Hair_Studio_Petal_Pixie",
+      "label": "Petal Pixie",
+      "node": "Hair_Studio_Petal_Pixie",
+      "file": "styles/Hair_Studio_Petal_Pixie.glb",
+      "thumbnail": "portraits/Hair_Studio_Petal_Pixie.png"
+    },
+    {
+      "id": "Hair_Studio_Halo_Afro",
+      "label": "Halo Afro",
+      "node": "Hair_Studio_Halo_Afro",
+      "file": "styles/Hair_Studio_Halo_Afro.glb",
+      "thumbnail": "portraits/Hair_Studio_Halo_Afro.png"
+    },
+    {
+      "id": "Hair_Studio_Box_Braids",
+      "label": "Box Braids",
+      "node": "Hair_Studio_Box_Braids",
+      "file": "styles/Hair_Studio_Box_Braids.glb",
+      "thumbnail": "portraits/Hair_Studio_Box_Braids.png"
+    },
+    {
+      "id": "Hair_Studio_Bare",
+      "label": "Bare head",
+      "node": null,
+      "file": null,
+      "thumbnail": "portraits/Hair_Studio_Bare.png"
+    },
+    {
+      "id": "Hair_Studio_Bell_Bob",
+      "label": "Bell Bob",
+      "node": "Hair_Studio_Bell_Bob",
+      "file": "styles/Hair_Studio_Bell_Bob.glb",
+      "thumbnail": "portraits/Hair_Studio_Bell_Bob.png",
+      "fronts": [
+        "Hair_Front_Bangs",
+        "Hair_Front_Sweep"
+      ],
+      "defaultFront": "Hair_Front_Bangs"
+    }
+  ],
+  "fronts": [
+    {
+      "id": "Hair_Front_Sweep",
+      "label": "Sweep front",
+      "node": "Hair_Front_Sweep",
+      "file": "fronts/Hair_Front_Sweep.glb",
+      "thumbnail": "portraits/Hair_Front_Sweep.png",
+      "preference": "Hair_Sweep"
+    },
+    {
+      "id": "Hair_Front_Bangs",
+      "label": "Bangs front",
+      "node": "Hair_Front_Bangs",
+      "file": "fronts/Hair_Front_Bangs.glb",
+      "thumbnail": "portraits/Hair_Front_Bangs.png",
+      "preference": "Hair_Bangs"
+    }
+  ]
+}

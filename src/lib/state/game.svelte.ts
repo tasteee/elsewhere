@@ -46,7 +46,6 @@ class GameState {
 
   skyPanelOpen = $state(false)
   settingsOpen = $state(false)
-  timeLabel = $state('Day')
   isPhotoEnabled = $state(false)
 
   debugText = $state<string | null>(null)

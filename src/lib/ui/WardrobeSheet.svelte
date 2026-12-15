@@ -32,6 +32,7 @@
     optionalSlots,
     underwearPatterns
   } from '../engine/avatars/wardrobe.js'
+  import { getFrontChoices, getHairPortrait, getHairStyle } from '../engine/avatars/hair.js'
   import { maxLookNameLength, maxSavedLooks } from '../engine/avatars/profile.js'
   import { eyeShapes, eyeTilt, shapeControls } from '../engine/avatars/shapes.js'
   import Icon from './Icon.svelte'
@@ -57,6 +58,17 @@
     return wardrobeState.profile
   })
 
+  let chosenHair = $derived(profile?.active.slots.hair)
+  let studioStyle = $derived(getHairStyle(chosenHair))
+  let studioFronts = $derived(getFrontChoices(chosenHair))
+  let availableHairSections = $derived(hairSections.filter(section =>
+    section.id !== 'fringe' || !studioStyle || studioFronts.length > 0
+  ))
+  let chosenFront = $derived(profile?.active.slots.fringe)
+  let preferredFront = $derived(studioFronts.find(front => front.preference === chosenFront)
+    ?? studioFronts.find(front => front.id === studioStyle?.defaultFront))
+  let hairSection = $derived(availableHairSections.some(section => section.id === wardrobeState.hairSection)
+    ? wardrobeState.hairSection : 'style')
   let wornSlots = $derived(profile ? getWornSlots(profile.active.slots) : {})
   let underwear = $derived(profile?.active?.underwear ?? { ...defaultUnderwear })
   let shapes = $derived<Record<string, number>>(profile?.active?.shapes ?? {})
@@ -78,7 +90,7 @@
     tabRowEl.value = wardrobeState.activeTab
   })
 
-  const getPresetIndex = (presetId: string): number =>
+  const getPresetIndex = (presetId?: string): number =>
     wardrobeState.catalog?.presets.findIndex(p => p.id === presetId) ?? 0
 
   const isLookSelected = (preset: WardrobePreset): boolean => {
@@ -277,6 +289,7 @@
       size="sm"
       is-icon
       hidden={!wardrobeState.hasHeadwear}
+      isDisabled={wardrobeState.isLoading}
       aria-pressed={wardrobeState.isHeadwearHidden}
       aria-label={wardrobeState.isHeadwearHidden ? 'Show headwear' : 'Hide headwear'}
       title={wardrobeState.isHeadwearHidden ? 'Show headwear' : 'Hide headwear'}
@@ -331,7 +344,7 @@
       class="fitting-panel"
       bind:this={panelEl}
       hidden={isPeek}
-      inert={wardrobeState.isLoading}
+      inert={wardrobeState.isLoading && !wardrobeState.isSwitchingHair}
     >
       {#if profile && wardrobeState.catalog}
         <!-- LOOKS -->
@@ -507,12 +520,13 @@
         {:else if wardrobeState.activeTab === 'hair'}
           <div class="fitting-colors">
             <div use:rail class="fitting-strip fitting-segments">
-              {#each hairSections as sec}
+              {#each availableHairSections as sec}
                 <z-button
                   class="fitting-chip"
                   kind="ghost"
                   size="sm"
-                  aria-pressed={wardrobeState.hairSection === sec.id}
+                  isDisabled={wardrobeState.isLoading}
+                  aria-pressed={hairSection === sec.id}
                   onclick={() => (wardrobeState.hairSection = sec.id)}
                 >
                   {sec.label}
@@ -520,7 +534,7 @@
               {/each}
             </div>
 
-            {#if wardrobeState.hairSection === 'color'}
+            {#if hairSection === 'color'}
               <WardrobeSwatches
                 colors={hairColors}
                 current={colors.hair ?? hairColors[0]}
@@ -528,26 +542,38 @@
                 onCommit={() => wardrobeState.onCommitEdit()}
               />
             {:else}
-              {@const slot = wardrobeState.hairSection === 'style' ? 'hair' : 'fringe'}
-              {@const items = wardrobeState.itemIndex[slot] ?? []}
+              {@const slot = hairSection === 'style' ? 'hair' : 'fringe'}
+              {@const useStudioFronts = slot === 'fringe' && studioStyle}
+              {@const items = useStudioFronts
+                ? studioFronts.map(front => ({ id: front.preference, label: front.label, presetId: undefined }))
+                : wardrobeState.itemIndex[slot] ?? []}
               <div use:rail class="fitting-looks">
                 {#each items as item (item.id)}
+                  {@const portrait = slot === 'hair' ? getHairStyle(item.id)
+                    : studioFronts.find(front => front.preference === item.id)}
                   {@const presetIndex = getPresetIndex(item.presetId)}
                   {@const hairIndex = hairThumbnails.indexOf(item.id)}
-                  {@const selected = (wornSlots[slot] ?? '') === item.id}
+                  {@const selected = (slot === 'hair' ? chosenHair
+                    : useStudioFronts ? preferredFront?.preference : chosenFront) === item.id}
                   <z-button
-                    class="fitting-look-card {selected ? 'isSelected' : ''}"
+                    class="fitting-look-card {portrait ? 'hasPortrait' : ''} {selected ? 'isSelected' : ''}"
                     kind="plain"
                     size="sm"
                     data-column={presetIndex % lookbookColumns}
                     data-row={Math.floor(presetIndex / lookbookColumns)}
-                    data-crop="hair"
+                    data-crop={portrait ? undefined : 'hair'}
+                    aria-label={item.label}
+                    title={item.label}
                     style:--hair-tile={hairIndex >= 0 ? hairIndex : undefined}
                     aria-pressed={selected}
                     onclick={() => wardrobeState.onChooseItem(slot, item.id)}
                   >
-                    <span class="fitting-look-picture" aria-hidden="true"></span>
-                    <span class="fitting-look-name">{item.label}</span>
+                    {#if portrait}
+                      <img class="fitting-look-picture" src={getHairPortrait(portrait)} alt="" draggable="false" />
+                    {:else}
+                      <span class="fitting-look-picture" aria-hidden="true"></span>
+                      <span class="fitting-look-name">{item.label}</span>
+                    {/if}
                   </z-button>
                 {/each}
               </div>

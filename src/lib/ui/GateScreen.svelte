@@ -7,15 +7,17 @@
   const isSignedOut = $derived(sessionState.screen === 'signedOut')
 </script>
 
-<main class="gate">
-  <section class="gate-panel" aria-busy={isChecking}>
-    {#if isChecking}
-      <h1 class="gate-title">Little Elsewhere</h1>
-      <p class="gate-copy" role="status">Looking for your islands…</p>
-    {:else if isSignedOut}
-      <SignInScreen />
-    {:else}
-      <IslandPicker />
-    {/if}
-  </section>
-</main>
+{#if isChecking || isSignedOut}
+  <main class="gate">
+    <section class="gate-panel" aria-busy={isChecking}>
+      {#if isChecking}
+        <h1 class="gate-title">Little Elsewhere</h1>
+        <p class="gate-copy" role="status">Looking for your islands…</p>
+      {:else}
+        <SignInScreen />
+      {/if}
+    </section>
+  </main>
+{:else}
+  <IslandPicker />
+{/if}
