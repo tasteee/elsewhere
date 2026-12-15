@@ -101,6 +101,8 @@ Use a separate local key `elsewhere-avatar-v1`. The existing `elsewhere-v1` arra
 }
 ```
 
+**Current additions, still `version: 1`.** Slots also include `dress`, `neck`, `earrings` and `hosiery`; `bottom` may be `null`. `colors.irisRight` is present only when the eyes differ. Saved looks carry `scope` (`outfit` or `full`), `includesHair` and `isFavorite`; older looks load as full looks. Unknown item IDs are kept in a `missing` map. [profile.js](../src/lib/engine/avatars/profile.js) performs the migration and [outfits.js](../src/lib/engine/avatars/outfits.js) holds the clothing rules.
+
 **Migration requirement.** The example above records an older profile. In the next approved schema, distinguish an explicitly empty outer bottom from a legacy absent field and from a missing requested item. Preserve the permanent base separately with its cut, colors and pattern. Migrate the active look and every saved outfit. Never coalesce an intentional empty slot to a default pair of shorts. Test before replacing any existing profile.
 
 Treat these published node names as stable item IDs in v1. Map renamed items with aliases on migration. Resolve each ID against the correct catalog slot. Validate six-digit hex, finite weights in 0–1 and bounded text. Missing weights default to zero. Separate requested and resolved IDs so a missing item can return later. Fall back to Track per required slot, bare hands for missing gloves and no accessory for a missing one. Avoid silently replacing unknown future versions. Save only choices, never GLB bytes, scene nodes, arbitrary URLs or animation state.

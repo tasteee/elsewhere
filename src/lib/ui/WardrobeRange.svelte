@@ -1,5 +1,7 @@
 <script lang="ts">
+  import '@tasteee/zest/z-button'
   import '@tasteee/zest/z-slider'
+  import Icon from './Icon.svelte'
 
   interface Props {
     label: string
@@ -8,52 +10,36 @@
     value: number
     onPreview: (value: number) => void
     onCommit: () => void
+    onCancel: () => void
   }
 
-  let { label, min = 0, max, value, onPreview, onCommit }: Props = $props()
+  let { label, min = 0, max, value, onPreview, onCommit, onCancel }: Props = $props()
 
-  let dragging = $state(false)
-  let lastTap = 0
-  let downAt = 0
-  let startX = 0
+  let step = $derived(max / 20)
+  // Where the starting shape sits along the track.
+  let neutral = $derived(((0 - min) / (max - min)) * 100)
+
+  const clamp = (next: number) => Math.min(max, Math.max(min, next))
+
+  const nudge = (direction: number) => {
+    onPreview(clamp(value + step * direction))
+    onCommit()
+    navigator.vibrate?.(6)
+  }
 
   const readSliderValue = (event: Event): number => {
     const detail = (event as CustomEvent<{ value?: number }>).detail
     if (detail && typeof detail.value === 'number') return detail.value
     return Number((event.currentTarget as HTMLElement & { value?: number | string }).value ?? 0)
   }
-
-  const handlePointerDown = (event: PointerEvent) => {
-    const isDouble = lastTap > 0 && event.timeStamp - lastTap < 320
-    lastTap = 0
-    if (isDouble) {
-      event.preventDefault()
-      onPreview(0)
-      onCommit()
-      return
-    }
-    downAt = event.timeStamp
-    startX = event.clientX
-    dragging = true
-  }
-
-  const handlePointerUp = (event: PointerEvent) => {
-    dragging = false
-    const wasTap = event.timeStamp - downAt < 260 && Math.abs(event.clientX - startX) < 8
-    if (wasTap) lastTap = event.timeStamp
-  }
 </script>
 
-<div class="fitting-range">
-  <span class="fitting-range-name">{label}</span>
-  <span
-    class="fitting-range-track"
-    role="presentation"
-    onpointerdown={handlePointerDown}
-    onpointerup={handlePointerUp}
-    onpointercancel={() => (dragging = false)}
-  >
-    <span class="fitting-range-tick"></span>
+<div class="wardrobe-range">
+  <z-button class="range-step" kind="soft" size="sm" is-icon aria-label="Less {label}" isDisabled={value <= min} onclick={() => nudge(-1)}>
+    <Icon name="Minus" />
+  </z-button>
+  <span class="range-track" role="presentation" onpointercancel={onCancel}>
+    <span class="range-neutral" style:left="{neutral}%"></span>
     <z-slider
       aria-label={label}
       {min}
@@ -64,5 +50,7 @@
       onchange={() => onCommit()}
     ></z-slider>
   </span>
-  <output class="fitting-range-value" hidden={!dragging}>{value.toFixed(2)}</output>
+  <z-button class="range-step" kind="soft" size="sm" is-icon aria-label="More {label}" isDisabled={value >= max} onclick={() => nudge(1)}>
+    <Icon name="Plus" />
+  </z-button>
 </div>

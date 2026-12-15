@@ -1,7 +1,6 @@
 import * as T from 'three/webgpu'
 import {
   buildItemIndex,
-  clothingSlots,
   createAvatar,
   defaultUnderwear,
   getSource,
@@ -10,22 +9,35 @@ import {
 } from './wardrobe.js'
 import {
   createDefaultProfile,
+  maxLookNameLength,
   maxSavedLooks,
   readProfile,
   writeProfile
 } from './profile.js'
-import { hasHeadwear, isHeadAccessory, withoutHeadwear } from './hair.js'
+import { applyClothing, applyLook, clothingSlots, slotLabels, wearItem } from './outfits.js'
+import { hasHeadwear, withoutHeadwear } from './hair.js'
 import { createFittingCamera } from './fitting-camera.js'
 import { createFittingEffects } from './fitting-effects.js'
+import { createBackdrop, createContactShadow } from './studio-set.js'
+import { createThumbnailer } from './thumbnails.js'
 import {
+  collections,
   wardrobeState,
   type DyeRole,
+  type SavedLook,
   type WardrobeCatalog,
   type WardrobePreset,
   type WardrobeTab
 } from '../../state/wardrobe.svelte'
 
 const maxUndoSteps = 24
+
+// Material names that describe a fitting rather than a fabric color.
+const fittingRoles: Record<string, string> = {
+  Hardware: 'Hardware', Chrome: 'Hardware', Gold: 'Metal', Silver: 'Metal',
+  Pearl: 'Pearls', Crystal: 'Gems', Ruby: 'Gems', Lace: 'Lace', Sole: 'Sole'
+}
+const rankedRoles = ['Main', 'Second', 'Trim', 'Accent', 'Detail', 'Edging', 'Stitching', 'Lining', 'Tips']
 
 export interface FittingStageOptions {
   renderer: T.WebGPURenderer
@@ -36,7 +48,7 @@ export interface FittingStageOptions {
 
 export const createFittingStage = (game: FittingStageOptions) => {
   const scene = new T.Scene()
-  scene.background = new T.Color('#e4e8f2')
+  const setBackdrop = createBackdrop(scene, '#aab0c6', '#6d7187', '#e8ebf7')
   const camera = new T.PerspectiveCamera(28, 1, 0.1, 50)
   const turntable = new T.Group()
   scene.add(turntable)
@@ -48,11 +60,11 @@ export const createFittingStage = (game: FittingStageOptions) => {
   rim.position.set(-3, 2.2, -2.6)
   scene.add(hemisphere, key, rim)
 
-  const floorMaterial = new T.MeshBasicMaterial({ color: '#d3d9e8' })
-  const floor = new T.Mesh(new T.CircleGeometry(0.62, 48), floorMaterial)
+  const floorMaterial = new T.MeshBasicMaterial({ color: '#a3a9c0' })
+  const floor = new T.Mesh(new T.CircleGeometry(0.62, 64), floorMaterial)
   floor.rotation.x = -Math.PI / 2
-  floor.position.y = -0.002
-  scene.add(floor)
+  floor.position.y = -0.003
+  scene.add(floor, createContactShadow(0.5))
 
   let catalog: WardrobeCatalog | null = null
   let profile: any = null
@@ -65,21 +77,35 @@ export const createFittingStage = (game: FittingStageOptions) => {
   let savedAppearance = ''
   let sessionProfile: any = null
   let previousFocus: Element | null = null
+  let preview: ReturnType<typeof createFittingCamera> | null = null
   const history: any[] = []
   const future: any[] = []
+  const raycaster = new T.Raycaster()
+
+  const thumbnails = createThumbnailer({
+    renderer: game.renderer,
+    catalog: () => catalog,
+    baseScene: () => getSource(getDefaultPreset())
+  })
+  thumbnails.onReady((id: string, key: string, url: string) => {
+    if (wardrobeState.thumbs[id]?.key === key) return
+    wardrobeState.thumbs = { ...wardrobeState.thumbs, [id]: { key, url } }
+  })
+
+  const getDefaultPreset = () =>
+    catalog!.presets.find(item => item.id === catalog!.defaultPreset) ?? catalog!.presets[0]
 
   const getFrame = () => {
     const tab = wardrobeState.activeTab
-    if (tab === 'face') return 'face'
-    if (tab === 'hair') return 'hair'
+    if (tab === 'face' || tab === 'hair') return tab
     if (tab !== 'clothes') return 'body'
-    const cat = wardrobeState.clothesCategory
-    if (cat === 'hat' || cat === 'accessory') return 'accessory'
-    if (cat === 'hosiery' || cat === 'underwear') return 'bottom'
-    return cat
+    const collection = wardrobeState.collection.clothes
+    if (collection === 'wearing') return 'body'
+    return collection === 'underwear' ? 'bottom' : collection
   }
 
-  let preview: ReturnType<typeof createFittingCamera> | null = null
+  const getEditFrame = (slot: string) => (slot === 'underwear' ? 'bottom' : slot)
+
   const ensurePreview = () => {
     if (preview || !wardrobeState.stageEl || !wardrobeState.topEl || !wardrobeState.trayEl) return
     preview = createFittingCamera({
@@ -88,37 +114,47 @@ export const createFittingStage = (game: FittingStageOptions) => {
       tray: wardrobeState.trayEl,
       camera,
       turntable,
-      getFrame
+      onTap: (x: number, y: number) => pickGarment(x, y)
     })
   }
 
   const effects = createFittingEffects({
-    scene,
+    setBackdrop,
     floor: floorMaterial,
     fill: hemisphere,
     key,
     rim
   })
 
-  const resize = () => preview?.resize()
+  // Regions are named by how much of the garment they cover.
+  const getRegions = (slot: string): DyeRole[] => {
+    const sizes = new Map<string, number>()
+    for (const mesh of avatar.getSlotMeshes(slot)) {
+      const role = mesh.userData.role
+      sizes.set(role, (sizes.get(role) ?? 0) + mesh.geometry.attributes.position.count)
+    }
+    const ordered = (avatar.getRoles(slot) as DyeRole[]).sort(
+      (first, second) => (sizes.get(second.role) ?? 0) - (sizes.get(first.role) ?? 0)
+    )
+    let rank = 0
+    const used = new Map<string, number>()
+    return ordered.map((entry, index) => {
+      const fitting = index > 0 ? fittingRoles[entry.role] : undefined
+      const base = fitting ?? rankedRoles[rank++] ?? 'Detail'
+      const count = (used.get(base) ?? 0) + 1
+      used.set(base, count)
+      return { ...entry, label: count > 1 ? `${base} ${count}` : base }
+    })
+  }
 
   const syncDyeRoles = () => {
-    if (!avatar || !profile) {
-      wardrobeState.dyeRoles = []
-      return
-    }
-    const slot = wardrobeState.clothesCategory
-    if (slot === 'underwear') {
-      wardrobeState.dyeRoles = []
-      return
-    }
-    const worn = getWornSlots(profile.active.slots)
-    const itemId = worn[slot]
-    wardrobeState.dyeRoles = itemId ? (avatar.getRoles(slot) as DyeRole[]) : []
+    const detail = wardrobeState.detail
+    wardrobeState.dyeRoles = avatar && profile && detail?.kind === 'item' ? getRegions(detail.slot) : []
   }
 
   const syncProfileToState = () => {
-    wardrobeState.profile = profile
+    // A fresh copy each time: the engine edits its own in place, which the UI cannot see.
+    wardrobeState.profile = profile && structuredClone(profile)
     wardrobeState.revision += 1
     syncDyeRoles()
   }
@@ -130,8 +166,7 @@ export const createFittingStage = (game: FittingStageOptions) => {
     wardrobeState.canRedo = !isLoading && future.length > 0
   }
 
-  const setLoading = (value: boolean, isSwitchingHair = false) => {
-    wardrobeState.isSwitchingHair = isSwitchingHair
+  const setLoading = (value: boolean) => {
     isLoading = value
     syncActions()
   }
@@ -153,52 +188,73 @@ export const createFittingStage = (game: FittingStageOptions) => {
     syncProfileToState()
   }
 
-  const showDraft = async (next: any, isSwitchingHair = false) => {
+  // Only the newest request is shown, so a slow download never
+  // overwrites a later choice.
+  // Outer clothes step aside while the underwear is being styled. This only
+  // changes the preview, never what the player is wearing.
+  let isBaseShown = false
+  const isBaseView = () => {
+    if (wardrobeState.activeTab !== 'clothes') return false
+    const detail = wardrobeState.detail
+    if (detail) return detail.kind === 'underwear'
+    return wardrobeState.collection.clothes === 'underwear'
+  }
+  const syncBaseView = () => {
+    if (isOpen && profile && isBaseView() !== isBaseShown) showDraft(profile)
+  }
+
+  const showDraft = async (next: any) => {
     const ticket = ++requestCount
-    setLoading(true, isSwitchingHair)
-    wardrobeState.statusText = 'Loading…'
+    setLoading(true)
+    const slowNotice = setTimeout(() => {
+      if (ticket === requestCount && isLoading) wardrobeState.statusText = 'Fetching…'
+    }, 450)
     try {
       const isHair = wardrobeState.activeTab === 'hair'
       const slots = next.active.slots
-      const hideHeadwear = isHair && (wardrobeState.isHeadwearHidden || isSwitchingHair)
-      const appearance = hideHeadwear ? { ...next.active, slots: withoutHeadwear(slots) } : next.active
+      const hideHeadwear = isHair && wardrobeState.isHeadwearHidden
+      const showBase = isBaseView()
+      const visible = hideHeadwear ? withoutHeadwear(slots) : slots
+      const covered = showBase ? { dress: null, top: null, bottom: null, hosiery: null } : {}
+      const appearance = { ...next.active, slots: { ...visible, ...covered } }
       const wasShown = await avatar.setLook(appearance)
       if (!isOpen || ticket !== requestCount || !wasShown) return false
       profile = next
+      isBaseShown = showBase
       wardrobeState.hasHeadwear = isHair && hasHeadwear(slots)
-      if (isHair) wardrobeState.isHeadwearHidden = hideHeadwear
       wardrobeState.statusText = ''
       syncProfileToState()
       return true
     } catch (error) {
       console.error(error)
-      if (isOpen && ticket === requestCount) {
-        wardrobeState.statusText = 'That piece could not load'
-      }
+      if (isOpen && ticket === requestCount) wardrobeState.statusText = 'That piece could not load'
       return false
     } finally {
+      clearTimeout(slowNotice)
       if (isOpen && ticket === requestCount) setLoading(false)
     }
   }
 
+  // A newer choice may replace one that is still downloading, so quick
+  // browsing never drops a tap.
   const requestLook = async (mutate: (draft: any) => void, slot: string | null = null) => {
-    const isSwitchingHair = slot === 'hair' || slot === 'fringe'
-    if (!profile || (isLoading && !(isSwitchingHair && wardrobeState.isSwitchingHair))) return
+    if (!profile) return false
     const next = structuredClone(profile)
     mutate(next)
-    if (!isLoading && JSON.stringify(next) === JSON.stringify(profile)) return
+    if (!isLoading && JSON.stringify(next) === JSON.stringify(profile)) return false
     effects.reset()
+    wardrobeState.failedKey = ''
     if (slot) effects.primeSound()
-    const wasShown = await showDraft(next, isSwitchingHair)
-    if (!wasShown) return
+    const wasShown = await showDraft(next)
+    if (!wasShown) return false
     recordEdit()
     if (slot) {
       effects.animateSlot(avatar, slot)
       effects.react(avatar, slot)
       effects.playCloth()
+      navigator.vibrate?.(8)
     }
-    syncProfileToState()
-    resize()
+    return true
   }
 
   const restoreEdit = async (from: any[], to: any[]) => {
@@ -206,67 +262,145 @@ export const createFittingStage = (game: FittingStageOptions) => {
     if (isLoading || !next) return
     const before = structuredClone(profile)
     effects.reset()
+    wardrobeState.notice = ''
     const wasShown = await showDraft(next)
     if (!wasShown) return
     from.pop()
     to.push(before)
     lastEdit = structuredClone(profile)
     updateDirtyStatus()
-    syncProfileToState()
-    resize()
+    // The edited piece may be gone after the step back.
+    const detail = wardrobeState.detail
+    if (detail?.kind === 'item' && getWornSlots(profile.active.slots)[detail.slot] !== detail.itemId) goBack()
   }
 
-  const chooseItem = (slot: string, itemId: string | null) =>
-    requestLook(draft => {
-      const slots = draft.active.slots
-      if (slot === 'top' || slot === 'bottom') slots.dress = null
-      const wantsHighBun = slot === 'hair' && itemId === 'Hair_Bun'
-      if (wantsHighBun || (slot === 'accessory' && isHeadAccessory(itemId))) slots.hat = null
-      if (slot === 'hat' && itemId && isHeadAccessory(slots.accessory)) slots.accessory = null
-      slots[slot] = itemId
-      wardrobeState.dyeChannel = null
-    }, slot)
+  const findItem = (slot: string, id: string) =>
+    wardrobeState.itemIndex[slot]?.find(item => item.id === id)
 
-  const chooseLook = (preset: WardrobePreset) =>
-    requestLook(draft => {
-      for (const slot of clothingSlots) {
-        const isSeparate = slot === 'top' || slot === 'bottom'
-        if (preset.slots.dress && isSeparate) continue
-        draft.active.slots[slot] = preset.slots[slot] ?? null
-      }
-      if (!wardrobeState.includesPresetAppearance) return
-      draft.active.colors = { ...preset.colors }
-      draft.active.slots.fringe = preset.slots.fringe
-      draft.active.slots.hair = preset.slots.hair
-    })
+  const describeRemoved = (removed: { slot: string; id: string }[], slot: string) => {
+    const names = removed
+      .filter(entry => entry.slot !== slot && entry.slot !== 'fringe')
+      .map(entry => `${findItem(entry.slot, entry.id)?.label ?? ''} ${slotLabels[entry.slot as keyof typeof slotLabels].toLowerCase()}`.trim())
+    return names.length ? `Took off ${names.join(' and ')}` : ''
+  }
+
+  const chooseItem = async (slot: string, itemId: string | null) => {
+    let removed: { slot: string; id: string }[] = []
+    const wasShown = await requestLook(draft => {
+      const result = wearItem(draft.active.slots, slot, itemId, getDefaultPreset().slots.top)
+      draft.active.slots = result.slots
+      removed = result.removed
+    }, slot)
+    if (wasShown) wardrobeState.notice = describeRemoved(removed, slot)
+    else if (wardrobeState.statusText) wardrobeState.failedKey = `${slot}:${itemId}`
+  }
+
+  const chooseLook = async (preset: WardrobePreset) => {
+    const wasShown = await requestLook(draft => applyClothing(draft.active, preset.slots), 'look')
+    if (wasShown) wardrobeState.notice = ''
+  }
 
   const selectTab = async (tabId: WardrobeTab) => {
-    if (isLoading) return
-    const previousTab = wardrobeState.activeTab
-    const wasHidden = wardrobeState.isHeadwearHidden
-    wardrobeState.activeTab = tabId
-    wardrobeState.dyeChannel = null
-    const isHair = tabId === 'hair'
-    if (isHair && tabId !== previousTab) wardrobeState.isHeadwearHidden = true
-    if (profile && hasHeadwear(profile.active.slots) && (isHair || previousTab === 'hair') && tabId !== previousTab) {
-      const wasShown = await showDraft(profile)
-      if (!isOpen) return
-      if (!wasShown) {
-        wardrobeState.activeTab = previousTab
-        wardrobeState.isHeadwearHidden = wasHidden
-      }
+    if (wardrobeState.activeTab === tabId) {
+      wardrobeState.level = wardrobeState.level === 'peek' ? 'browse' : 'peek'
+      wardrobeState.isPicking = false
+      return
     }
-    syncDyeRoles()
-    resize()
+    const wasHair = wardrobeState.activeTab === 'hair'
+    wardrobeState.detail = null
+    wardrobeState.isPicking = false
+    wardrobeState.isSearching = false
+    wardrobeState.query = ''
+    wardrobeState.notice = ''
+    if (wardrobeState.level !== 'browse') wardrobeState.level = 'browse'
+    wardrobeState.activeTab = tabId
+    const isHair = tabId === 'hair'
+    if (isHair) wardrobeState.isHeadwearHidden = true
+    preview?.restore()
     preview?.selectFrame(getFrame())
+    if (tabId === 'face') preview?.faceFront()
+    syncBaseView()
+    if (!profile || (!isHair && !wasHair)) return
+    wardrobeState.hasHeadwear = false
+    if (hasHeadwear(profile.active.slots)) await showDraft(profile)
   }
 
-  const selectClothesCategory = (category: string) => {
-    wardrobeState.clothesCategory = category
-    wardrobeState.dyeChannel = null
-    syncDyeRoles()
-    resize()
+  const selectCollection = (id: string) => {
+    wardrobeState.collection[wardrobeState.activeTab] = id
+    wardrobeState.isPicking = false
+    wardrobeState.query = ''
     preview?.selectFrame(getFrame())
+    syncBaseView()
+  }
+
+  const openDetail = (detail: typeof wardrobeState.detail, frame: string | null) => {
+    wardrobeState.detail = detail
+    wardrobeState.isPicking = false
+    wardrobeState.notice = ''
+    if (wardrobeState.level === 'peek') wardrobeState.level = 'browse'
+    syncBaseView()
+    if (!frame) return
+    preview?.remember()
+    preview?.selectFrame(frame)
+  }
+
+  const editItem = (slot: string) => {
+    const itemId = profile && getWornSlots(profile.active.slots)[slot]
+    if (!itemId) return
+    openDetail({ kind: 'item', slot, itemId, region: null }, getEditFrame(slot))
+    syncDyeRoles()
+    const main = wardrobeState.dyeRoles[0]
+    if (!main || wardrobeState.detail?.kind !== 'item') return
+    wardrobeState.detail = { ...wardrobeState.detail, region: main.role }
+    effects.flashDye(avatar, slot, main.role)
+  }
+
+  const selectRegion = (role: string) => {
+    const detail = wardrobeState.detail
+    if (detail?.kind !== 'item') return
+    wardrobeState.detail = { ...detail, region: role }
+    effects.flashDye(avatar, detail.slot, role)
+  }
+
+  const goBack = () => {
+    if (wardrobeState.isSearching) {
+      wardrobeState.isSearching = false
+      wardrobeState.query = ''
+      return
+    }
+    if (wardrobeState.detail) {
+      wardrobeState.detail = null
+      preview?.restore()
+      syncBaseView()
+      return
+    }
+    if (wardrobeState.isPicking) {
+      wardrobeState.isPicking = false
+      return
+    }
+    if (wardrobeState.level === 'library') {
+      wardrobeState.level = 'browse'
+      return
+    }
+    close()
+  }
+
+  // Tapping a garment on the character opens the same editor as its tile.
+  const pickGarment = (x: number, y: number) => {
+    if (!isOpen || !avatar || isLoading) return
+    const stage = wardrobeState.stageEl!
+    const point = new T.Vector2((x / stage.clientWidth) * 2 - 1, 1 - (y / stage.clientHeight) * 2)
+    raycaster.setFromCamera(point, camera)
+    const meshes: T.Object3D[] = []
+    avatar.root.traverseVisible((part: any) => {
+      if (part.isSkinnedMesh) meshes.push(part)
+    })
+    for (const mesh of meshes) (mesh as T.SkinnedMesh).computeBoundingSphere()
+    const hit = raycaster.intersectObjects(meshes, false)[0]
+    const slot = hit?.object.userData.slot
+    if (!clothingSlots.includes(slot)) return
+    if (wardrobeState.activeTab !== 'clothes') selectTab('clothes')
+    editItem(slot)
   }
 
   const finishClose = (appearance: any) => {
@@ -280,19 +414,20 @@ export const createFittingStage = (game: FittingStageOptions) => {
     document.body.classList.remove('fitting')
     wardrobeState.isOpen = false
     wardrobeState.discardOpen = false
-    wardrobeState.nameDialogOpen = false
-    window.removeEventListener('resize', resize)
+    wardrobeState.isSaveDialogOpen = false
+    wardrobeState.detail = null
+    wardrobeState.notice = ''
     ;(previousFocus as HTMLElement | null)?.focus?.()
     game.onClose(appearance)
   }
 
-  const close = (appearance: any = null) => {
+  const close = () => {
     if (!isOpen) return
     if (isDirty) {
       wardrobeState.discardOpen = true
       return
     }
-    finishClose(appearance)
+    finishClose(null)
   }
 
   const applyProfile = () => {
@@ -308,28 +443,29 @@ export const createFittingStage = (game: FittingStageOptions) => {
       return
     }
     sessionProfile = null
-    const applied = structuredClone(profile.active)
     isDirty = false
-    close(applied)
+    finishClose(structuredClone(profile.active))
   }
 
   const applySession = () => {
     if (isLoading || !isDirty) return
     sessionProfile = structuredClone(profile)
-    const applied = structuredClone(sessionProfile.active)
     isDirty = false
-    close(applied)
+    finishClose(structuredClone(sessionProfile.active))
   }
 
-  const prepareAvatar = async () => {
+  const prepareCatalog = async () => {
     const loaded = (await loadCatalog()) as WardrobeCatalog
     catalog = loaded
     wardrobeState.catalog = loaded
     wardrobeState.itemIndex = buildItemIndex(loaded) as Record<string, any[]>
+    return loaded
+  }
+
+  const prepareAvatar = async () => {
+    const loaded = await prepareCatalog()
     if (avatar) return
-    const preset =
-      loaded.presets.find(item => item.id === loaded.defaultPreset) ?? loaded.presets[0]
-    const baseScene = await getSource(preset)
+    const baseScene = await getSource(getDefaultPreset())
     if (avatar) return
     avatar = createAvatar(loaded, baseScene)
   }
@@ -338,25 +474,31 @@ export const createFittingStage = (game: FittingStageOptions) => {
     if (isOpen) return
     isOpen = true
     isDirty = false
+    isBaseShown = false
     history.length = 0
     future.length = 0
     previousFocus = document.activeElement
     document.body.classList.add('fitting')
     profile = null
-    wardrobeState.profile = null
-    wardrobeState.hasHeadwear = false
-    wardrobeState.isHeadwearHidden = true
-    wardrobeState.isOpen = true
-    wardrobeState.drawerLevel = 'normal'
-    wardrobeState.showSessionFallback = false
-    setLoading(true)
-    wardrobeState.statusText = 'Loading…'
-    const ticket = ++requestCount
-    window.addEventListener('resize', resize)
-    queueMicrotask(() => {
-      ensurePreview()
-      resize()
+    Object.assign(wardrobeState, {
+      profile: null,
+      hasHeadwear: false,
+      isHeadwearHidden: true,
+      isOpen: true,
+      activeTab: 'clothes',
+      level: 'browse',
+      isPicking: false,
+      isSearching: false,
+      query: '',
+      detail: null,
+      notice: '',
+      failedKey: '',
+      showSessionFallback: false
     })
+    wardrobeState.collection.clothes = 'wearing'
+    setLoading(true)
+    wardrobeState.statusText = ''
+    const ticket = ++requestCount
 
     try {
       await prepareAvatar()
@@ -376,7 +518,7 @@ export const createFittingStage = (game: FittingStageOptions) => {
       if (avatar.root.parent !== turntable) turntable.add(avatar.root)
       lastEdit = structuredClone(profile)
       ensurePreview()
-      selectTab(wardrobeState.activeTab)
+      preview?.selectFrame(getFrame(), { force: true })
       updateDirtyStatus()
       if (!wasShown) wardrobeState.statusText = 'Some pieces could not load. Previewing Track.'
     } catch (error) {
@@ -386,114 +528,193 @@ export const createFittingStage = (game: FittingStageOptions) => {
     }
   }
 
-  // Wire all WardrobeState actions
-  wardrobeState.onClose = () => close()
-  wardrobeState.onConfirmDiscard = () => finishClose(null)
-  wardrobeState.onApply = applyProfile
-  wardrobeState.onApplySession = applySession
-  wardrobeState.onUndo = () => restoreEdit(history, future)
-  wardrobeState.onRedo = () => restoreEdit(future, history)
-  wardrobeState.onSelectTab = selectTab
-  wardrobeState.onSelectClothesCategory = selectClothesCategory
-  wardrobeState.onChooseLook = chooseLook
-  wardrobeState.onChooseItem = chooseItem
-  wardrobeState.onLoadSavedLook = appearance =>
-    requestLook(draft => {
-      draft.active = structuredClone(appearance)
-    })
-  wardrobeState.onSaveNamedLook = name => {
-    if (!profile || !name || profile.looks.length >= maxSavedLooks) return
-    const appearance = structuredClone(profile.active)
-    const id = crypto.randomUUID?.() ?? String(Date.now())
-    profile.looks.push({ id, name, appearance })
-    recordEdit()
-  }
-  wardrobeState.onRemoveNamedLook = id => {
+  const newId = () => crypto.randomUUID?.() ?? String(Date.now())
+
+  const changeLooks = (change: (looks: SavedLook[]) => SavedLook[]) => {
     if (!profile) return
-    profile.looks = profile.looks.filter((look: any) => look.id !== id)
+    profile.looks = change(profile.looks)
     recordEdit()
   }
-  wardrobeState.onPreviewAppearanceColor = (colorKey, hex) => {
-    if (!profile || !avatar) return
-    profile.active.colors[colorKey] = hex
-    avatar.setColors(profile.active.colors, colorKey)
-    syncProfileToState()
+
+  const saveLook = (name: string, scope: 'outfit' | 'full', includesHair: boolean) => {
+    const trimmed = name.trim().slice(0, maxLookNameLength)
+    if (!profile || !trimmed || profile.looks.length >= maxSavedLooks) return
+    const appearance = structuredClone(profile.active)
+    const look = {
+      id: newId(),
+      name: trimmed,
+      appearance,
+      scope,
+      includesHair: scope === 'full' || includesHair,
+      isFavorite: false
+    }
+    changeLooks(looks => [...looks, look])
+    wardrobeState.notice = `Added “${trimmed}”. Apply to keep it.`
   }
-  wardrobeState.onCommitEdit = recordEdit
-  wardrobeState.onSelectDyeChannel = (slot, role) => {
-    const next = wardrobeState.dyeChannel === role ? null : role
-    wardrobeState.dyeChannel = next
-    if (next && avatar) effects.flashDye(avatar, slot, role)
+
+  const updateLook = (id: string, change: Partial<SavedLook> | 'appearance') => {
+    changeLooks(looks =>
+      looks.map(look => {
+        if (look.id !== id) return look
+        if (change === 'appearance') return { ...look, appearance: structuredClone(profile.active) }
+        return { ...look, ...change }
+      })
+    )
   }
-  wardrobeState.onPreviewDye = (slot, itemId, role, hex) => {
-    if (!profile || !avatar) return
-    const dyes = profile.active.dyes
-    dyes[slot] = dyes[slot] ?? {}
-    dyes[slot][itemId] = dyes[slot][itemId] ?? {}
-    dyes[slot][itemId][role] = hex
-    avatar.setDyes(dyes, slot)
-    syncProfileToState()
+
+  // Favorites worn from the game menu go straight to the saved profile.
+  const readStoredLooks = async () => {
+    await prepareCatalog()
+    const stored = sessionProfile ?? readProfile(catalog)
+    return (stored.looks as SavedLook[]).filter(look => look.isFavorite)
   }
-  wardrobeState.onResetDye = (slot, itemId) => {
-    if (!profile || !avatar) return
-    if (profile.active.dyes[slot]) delete profile.active.dyes[slot][itemId]
-    avatar.setDyes(profile.active.dyes, slot)
-    wardrobeState.dyeChannel = null
-    recordEdit()
+
+  const wearFavorite = async (id: string) => {
+    await prepareCatalog()
+    const stored = readProfile(catalog)
+    const look = (stored.looks as SavedLook[]).find(item => item.id === id)
+    if (!look || !game.canSave) return null
+    const before = structuredClone(stored.active)
+    stored.active = applyLook(stored.active, look)
+    if (!writeProfile(stored)) return null
+    game.onClose(structuredClone(stored.active))
+    return () => {
+      const current = readProfile(catalog)
+      current.active = before
+      if (writeProfile(current)) game.onClose(structuredClone(before))
+    }
   }
-  wardrobeState.onPreviewUnderwear = change => {
-    if (!profile || !avatar) return
-    profile.active.underwear = profile.active.underwear ?? { ...defaultUnderwear }
-    Object.assign(profile.active.underwear, change)
-    avatar.setUnderwear(profile.active.underwear)
-    syncProfileToState()
-  }
-  wardrobeState.onSaveUnderwear = change => {
-    wardrobeState.onPreviewUnderwear(change)
-    recordEdit()
-  }
-  wardrobeState.onChooseEyeShape = preset => {
-    if (!profile || !avatar) return
-    profile.active.shapes.Almond = preset.Almond
-    profile.active.shapes.Upturn = preset.Upturn
-    avatar.setShapes(profile.active.shapes)
-    avatar.blinkNow()
-    recordEdit()
-  }
-  wardrobeState.onPreviewShape = (shapeKey, value) => {
-    if (!profile || !avatar) return
-    profile.active.shapes[shapeKey] = value
-    avatar.setShapes(profile.active.shapes)
-    syncProfileToState()
-  }
-  wardrobeState.onResetShapes = keys => {
-    if (!profile || !avatar) return
-    for (const shapeKey of keys) delete profile.active.shapes[shapeKey]
-    avatar.setShapes(profile.active.shapes)
-    recordEdit()
-  }
-  wardrobeState.onCycleLighting = () => {
-    wardrobeState.lightingLabel = `Lighting: ${effects.cycleLighting()}`
-  }
-  wardrobeState.onReactPose = () => {
-    if (avatar) effects.react(avatar, 'pose')
-  }
-  wardrobeState.onToggleHeadwear = async () => {
-    if (isLoading || !profile) return
-    const wasHidden = wardrobeState.isHeadwearHidden
-    wardrobeState.isHeadwearHidden = !wasHidden
-    const wasShown = await showDraft(profile)
-    if (isOpen && !wasShown) wardrobeState.isHeadwearHidden = wasHidden
-  }
-  wardrobeState.onResize = resize
+
+  // Wire all WardrobeState actions
+  Object.assign(wardrobeState, {
+    onClose: close,
+    onConfirmDiscard: () => finishClose(null),
+    onApply: applyProfile,
+    onApplySession: applySession,
+    onUndo: () => restoreEdit(history, future),
+    onRedo: () => restoreEdit(future, history),
+    onSelectTab: selectTab,
+    onSelectCollection: selectCollection,
+    onChooseLook: chooseLook,
+    onChooseItem: chooseItem,
+    onEditItem: editItem,
+    onEditUnderwear: () => openDetail({ kind: 'underwear', part: 'color' }, 'underwear'),
+    onSelectRegion: selectRegion,
+    onAdjust: (shapeKey: string) => {
+      const frame = shapeKey === 'FaceWidth' || shapeKey === 'Chin' || shapeKey === 'Upturn' ? 'face' : 'body'
+      openDetail({ kind: 'adjust', key: shapeKey }, frame)
+      if (frame === 'face') preview?.faceFront()
+    },
+    onBack: goBack,
+    onWearLook: (look: SavedLook) =>
+      requestLook(draft => {
+        draft.active = applyLook(draft.active, look)
+      }, 'look'),
+    onSaveLook: saveLook,
+    onUpdateLook: updateLook,
+    onDuplicateLook: (id: string) => {
+      const look = profile?.looks.find((item: SavedLook) => item.id === id)
+      if (!look || profile.looks.length >= maxSavedLooks) return
+      const name = `${look.name} copy`.slice(0, maxLookNameLength)
+      changeLooks(looks => [...looks, { ...structuredClone(look), id: newId(), name, isFavorite: false }])
+    },
+    onRemoveLook: (id: string) => {
+      const look = profile?.looks.find((item: SavedLook) => item.id === id)
+      if (!look) return
+      changeLooks(looks => looks.filter(item => item.id !== id))
+      wardrobeState.notice = `Deleted “${look.name}”`
+      wardrobeState.detail = null
+    },
+    onPreviewColor: (colorKey: string, hex: string) => {
+      if (!profile || !avatar) return
+      profile.active.colors[colorKey] = hex
+      if (colorKey === 'iris' && wardrobeState.isEyeLinked) delete profile.active.colors.irisRight
+      avatar.setColors(profile.active.colors, colorKey === 'irisRight' ? 'iris' : colorKey)
+      syncProfileToState()
+    },
+    onPreviewDye: (slot: string, itemId: string, role: string, hex: string) => {
+      if (!profile || !avatar) return
+      const dyes = profile.active.dyes
+      dyes[slot] = dyes[slot] ?? {}
+      dyes[slot][itemId] = dyes[slot][itemId] ?? {}
+      dyes[slot][itemId][role] = hex
+      avatar.setDyes(dyes, slot)
+      syncProfileToState()
+    },
+    onResetDye: (slot: string, itemId: string, role: string | null) => {
+      if (!profile || !avatar) return
+      const roles = profile.active.dyes[slot]?.[itemId]
+      if (!roles) return
+      if (role) delete roles[role]
+      if (!role || !Object.keys(roles).length) delete profile.active.dyes[slot][itemId]
+      avatar.setDyes(profile.active.dyes, slot)
+      recordEdit()
+    },
+    onPreviewUnderwear: (change: Record<string, string>) => {
+      if (!profile || !avatar) return
+      profile.active.underwear = { ...defaultUnderwear, ...profile.active.underwear, ...change }
+      avatar.setUnderwear(profile.active.underwear)
+      syncProfileToState()
+    },
+    onResetUnderwear: () => {
+      if (!profile || !avatar) return
+      profile.active.underwear = { ...defaultUnderwear }
+      avatar.setUnderwear(profile.active.underwear)
+      recordEdit()
+    },
+    onChooseEyeShape: (preset: { Almond: number; Upturn: number }) => {
+      if (!profile || !avatar) return
+      profile.active.shapes.Almond = preset.Almond
+      profile.active.shapes.Upturn = preset.Upturn
+      avatar.setShapes(profile.active.shapes)
+      avatar.blinkNow()
+      recordEdit()
+    },
+    onPreviewShape: (shapeKey: string, value: number) => {
+      if (!profile || !avatar) return
+      profile.active.shapes[shapeKey] = value
+      avatar.setShapes(profile.active.shapes)
+      syncProfileToState()
+    },
+    onCommitEdit: () => {
+      if (profile) recordEdit()
+    },
+    // An interrupted drag puts back the value from before it started.
+    onCancelEdit: () => {
+      if (profile && lastEdit) showDraft(structuredClone(lastEdit))
+    },
+    onCycleLighting: () => {
+      wardrobeState.lightingLabel = `Lighting: ${effects.cycleLighting()}`
+    },
+    onReactPose: () => {
+      if (avatar) effects.react(avatar, 'pose')
+    },
+    onToggleHeadwear: async () => {
+      if (isLoading || !profile) return
+      const wasHidden = wardrobeState.isHeadwearHidden
+      wardrobeState.isHeadwearHidden = !wasHidden
+      const wasShown = await showDraft(profile)
+      if (isOpen && !wasShown) wardrobeState.isHeadwearHidden = wasHidden
+    },
+    onRequestThumbs: (list: any[]) => {
+      if (catalog) thumbnails.request(list)
+    },
+    onReadFavorites: readStoredLooks,
+    onWearFavorite: wearFavorite
+  })
 
   const update = (dt: number) => {
+    ensurePreview()
     preview?.update(dt)
     if (avatar && preview) effects.update(avatar, dt, preview.getFrontAngle())
   }
 
   const render = () => {
+    // The island leaves its night exposure on the shared renderer.
+    const exposure = game.renderer.toneMappingExposure
+    game.renderer.toneMappingExposure = 1
     game.renderer.render(scene, camera)
+    game.renderer.toneMappingExposure = exposure
   }
 
   return { open, close, update, render, isOpen: () => isOpen }

@@ -1,3 +1,5 @@
+import {isHeadAccessory} from './outfits.js'
+
 /** @type {typeof import('../../../../public/avatars/v1/hair/manifest.json') | undefined} */
 let manifest
 
@@ -21,8 +23,6 @@ export const getHairPortrait = item => new URL(
   './avatars/v1/hair/' + item.thumbnail,document.baseURI
 ).href
 
-const headAccessories = new Set(['Accessory_Star_Cap','Accessory_Pearl_Band'])
-export const isHeadAccessory = id => headAccessories.has(id)
 export const hasHeadwear = slots => Boolean(slots.hat || isHeadAccessory(slots.accessory))
 
 export const withoutHeadwear = slots => ({

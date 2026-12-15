@@ -2,14 +2,13 @@ import * as T from 'three/webgpu'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js'
 import {atan,float,fract,length,mix,positionGeometry,smoothstep,step,uniform,vec2,vec4} from 'three/tsl'
+import {clothingSlots,getAccessorySlot,normalizeSlots,slotNames} from './outfits.js'
 import {createShapePlayer} from './shapes.js'
 import {getHairFront,getHairStyle,getHairStyles,loadHairManifest,matchesHairRig,resolveStudioHair} from './hair.js'
 
-export const clothingSlots = ['dress','top','bottom','feet','hosiery','hands','hat','accessory']
-export const slotNames = [...clothingSlots,'fringe','hair']
-export const optionalSlots = ['dress','feet','hosiery','hands','hat','accessory']
+export {clothingSlots,optionalSlots,slotNames} from './outfits.js'
 
-// Keep the last separates so removing a dress restores them.
+// A top can stay under a dress as a preference. It is not drawn there.
 export const getWornSlots = slots => {
   const worn = {...slots}
   if (slots.dress) {
@@ -93,7 +92,9 @@ const sourcePromises = new Map()
 const fetchCatalog = async () => {
   const [response] = await Promise.all([fetch(catalogUrl),loadHairManifest()])
   if (!response.ok) throw new Error('Avatar catalog is missing')
-  return response.json()
+  const catalog = await response.json()
+  for (const preset of catalog.presets) preset.slots = normalizeSlots(preset.slots)
+  return catalog
 }
 
 export const loadCatalog = () => {
@@ -139,8 +140,9 @@ export const buildItemIndex = catalog => {
   const index = {}
   for (const slot of slotNames) index[slot] = []
   for (const preset of catalog.presets) {
+    const slots = normalizeSlots(preset.slots)
     for (const slot of slotNames) {
-      const itemId = preset.slots[slot]
+      const itemId = slots[slot]
       if (!itemId) continue
       const isKnown = index[slot].some(item => item.id === itemId)
       if (isKnown) continue
@@ -213,6 +215,17 @@ const hipHalfWidth = .08
 
 const toHex = color => `#${color.getHexString()}`
 
+// The avatar faces +Z, so its own left eye sits at positive X.
+const createIrisMaterial = source => {
+  const material = new T.MeshStandardNodeMaterial()
+  material.name = source.name
+  material.color.copy(source.color)
+  material.roughness = source.roughness
+  material.metalness = source.metalness
+  material.emissive.copy(source.emissive ?? black)
+  return material
+}
+
 export const createAvatar = (catalog,baseScene) => {
   const itemIndex = buildItemIndex(catalog)
   const root = cloneSkinned(baseScene)
@@ -233,6 +246,9 @@ export const createAvatar = (catalog,baseScene) => {
   let currentDyes = {}
   const underwearColor = uniform(new T.Color(defaultUnderwear.color))
   const underwearAccent = uniform(new T.Color(defaultUnderwear.accent))
+  const irisLeft = uniform(new T.Color('#304eb1'))
+  const irisRight = uniform(new T.Color('#304eb1'))
+  const irisShades = new Map()
 
   for (const part of [...body.children]) {
     const isCore = coreNames.has(part.name)
@@ -250,7 +266,9 @@ export const createAvatar = (catalog,baseScene) => {
     mesh.receiveShadow = false
     const source = mesh.material
     const isUnderwear = source.name === 'Undies'
-    mesh.material = isUnderwear ? createUnderwearMaterial(source) : source.clone()
+    const isIris = Object.hasOwn(irisRoles,source.name)
+    const make = isUnderwear ? createUnderwearMaterial : isIris ? createIrisMaterial : null
+    mesh.material = make ? make(source) : source.clone()
     mesh.userData.role = source.name
     mesh.userData.slot = slot
     mesh.userData.item = itemId
@@ -305,7 +323,21 @@ export const createAvatar = (catalog,baseScene) => {
     const shouldPaintIris = !key || key === 'iris'
     if (shouldPaintSkin) paintRoles(meshes,skinRoles,colors.skin,skinWarmth)
     if (shouldPaintHair) paintRoles(meshes,hairRoles,colors.hair,white)
-    if (shouldPaintIris) paintRoles(meshes,irisRoles,colors.iris,white)
+    if (shouldPaintIris) paintIris(colors)
+  }
+
+  // Each iris role keeps its own shade, so the uniforms hold the base
+  // color and the material color carries the highlight amount.
+  const paintIris = colors => {
+    irisLeft.value.set(colors.iris)
+    irisRight.value.set(colors.irisRight ?? colors.iris)
+    for (const mesh of getMeshes()) {
+      const lift = irisRoles[mesh.userData.role]
+      if (lift === undefined || irisShades.get(mesh) === lift) continue
+      mesh.material.colorNode = vec4(mix(mix(irisRight,irisLeft,step(0,positionGeometry.x)),uniform(white),lift),1)
+      mesh.material.needsUpdate = true
+      irisShades.set(mesh,lift)
+    }
   }
 
   const buildPatternNode = pattern => {

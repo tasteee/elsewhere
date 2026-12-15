@@ -516,6 +516,8 @@ Use the [wardrobe design](docs/wardrobe-design.md) and [mobile standards](DESIGN
 
   Update the preview entry. A Play tap on the dresser offers **Change outfit**. Only that explicit action enters Wardrobe. The dresser itself is editable exclusively in Furnish. Tap the dresser, walk away and come back. Only choosing the action should change the camera or open the studio.
 
+  *Built, not yet checked in play.* A tap from a distance no longer opens the studio; only **Change outfit** does.
+
 - [x] **Bring the dressed character into the game**
 
   *Milestone A.* Mount Track under the waist pivot. Preserve the current controller, fallback player, map marker and camera. Animate idle, walking, Jump, Flip and Boost.
@@ -553,19 +555,27 @@ Use the [wardrobe design](docs/wardrobe-design.md) and [mobile standards](DESIGN
 3. **Editing.** Try a thumbnail in place. Edit swaps the dock to controls for that piece. Color replaces the rail with a named region and swatches. A proportion opens one responsive slider, readable value, fine adjustment and Reset. Back restores the exact browse position. One finished gesture or outfit swap adds one undo.
 4. **Visual polish.** Give each tile a consistent crop, light and background. Use a check and an inset selection ring without resizing the tile. Show full-color hair portraits, head-to-toe looks and garment-specific crops. Keep names readable. Put hair inclusion and full-look scope inside saving. Preserve the current face and body for outfit-only changes.
 
+*Status, 2026-12-14.* All four are built in the [Svelte wardrobe](src/lib/ui/WardrobeSheet.svelte) and checked in a desktop browser with emulated phone sizes. A real-phone playtest is still open.
+
 **Work to verify**
 
 - [ ] **Keep the whole outfit visible on small screens**
 
   Compare Looks, Hair, Body and Clothes against the four supplied reference states. Record the same views at 320 × 568, 390 × 844, a near-square viewport and short landscape. Test safe areas, large text, keyboard open, reduced motion and one-handed use. No clipped labels, nested card frames, unexpected camera moves or horizontal page overflow. Use the same outfit and camera goal across captures. Mark the first clipped control or hidden body part. Fix the available space before shrinking targets.
 
+  *So far:* emulated 320 × 568, 375 × 812, 780 × 360 and 1280 × 800. Near-square, large text, on-screen keyboard, reduced motion, safe areas and real hands are untested.
+
 - [ ] **Keep the chosen underwear when a dress becomes a shirt**
 
   Implement the [permanent customizable base](docs/wardrobe-design.md#permanent-base-and-optional-bottoms). Panties always stay on. Edit cut, color and pattern. Replacing a dress with a shirt leaves outer Bottoms empty unless a compatible bottom is actively worn underneath. Never add a remembered skirt, jeans or default shorts. Test empty versus unavailable items, Undo, Redo and reloading a saved outfit on another island. Save an intentionally empty Bottoms slot separately from a missing asset. Check both paths when loading older outfits.
 
+  *So far:* the empty and missing Bottoms rules, older-save migration, dress-to-shirt and underwear colors and patterns are built. Underwear has only one cut, so a cut choice needs new art. A second island is untested.
+
 - [ ] **Wear several accessories together**
 
   Prove [accessory stacking](docs/wardrobe-design.md#accessory-limits) with layered hosiery, asymmetric earrings, overlapping chains and a visor covering shades. Test separate eye colors, body changes and garment dyes. Verify height against movement and seating. Remove the visor and check that the underlying shades reappear. Undo once to restore the covered state.
+
+  *So far:* necklaces, earrings and hair clips stack, and each eye takes its own color. Layered hosiery, per-ear earrings and a visor over shades need new art.
 
 - [ ] **Give hair smooth, detailed shapes up close**
 
@@ -574,6 +584,8 @@ Use the [wardrobe design](docs/wardrobe-design.md) and [mobile standards](DESIGN
 - [ ] **Use a saved outfit at any dresser**
 
   Test [saved outfits](docs/wardrobe-design.md#saved-outfits) from two dressers and the favorites shortcut. Test full-look opt-in, failed asset loads, cancellation and offline fallback. Complete the [playtests](docs/wardrobe-design.md#playtests) on a real phone before signing off. Change only clothing at the second dresser and verify the original face, hair and body remain. Test saving a full look separately.
+
+  *So far:* save, rename, copy, delete, favorite and the game-menu **Favorite outfits** shortcut with Undo are built. Two dressers, failed loads, offline use and phone playtests are untested.
 
 > **Ready when** a first-time player completes the shorts-and-trim task without coaching, edits a proportion and changes hairstyle without losing their place. Verify a dress-to-shirt swap at a second dresser and a full turn of the hair under three lighting conditions.
 

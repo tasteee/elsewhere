@@ -1,9 +1,9 @@
 import * as T from 'three/webgpu'
 
 const looks = [
-  {name:'Studio Soft',sky:'#e4e8f2',floor:'#d3d9e8',fill:'#ffffff',key:'#fff3e0',rim:'#cfe0ff',power:2.4},
-  {name:'Warm Room',sky:'#5c4141',floor:'#705552',fill:'#fbd7bc',key:'#ffca8c',rim:'#ff99aa',power:2.55},
-  {name:'Dusk',sky:'#252e54',floor:'#3b456e',fill:'#a4b6ff',key:'#e1b4ff',rim:'#9ad2ff',power:1.6}
+  {name:'Studio Soft',top:'#aab0c6',bottom:'#6d7187',glow:'#e8ebf7',floor:'#a3a9c0',fill:'#ffffff',key:'#fff3e0',rim:'#cfe0ff',power:2.4},
+  {name:'Warm Room',top:'#4a3236',bottom:'#2a1c22',glow:'#9a6a58',floor:'#705552',fill:'#fbd7bc',key:'#ffca8c',rim:'#ff99aa',power:2.55},
+  {name:'Dusk',top:'#1d2446',bottom:'#10142a',glow:'#4d5c9c',floor:'#3b456e',fill:'#a4b6ff',key:'#e1b4ff',rim:'#9ad2ff',power:1.6}
 ]
 
 export const createFittingEffects = parts => {
@@ -23,7 +23,7 @@ export const createFittingEffects = parts => {
   const cycleLighting = () => {
     lighting = (lighting+1)%looks.length
     const look = looks[lighting]
-    parts.scene.background.set(look.sky)
+    parts.setBackdrop(look.top,look.bottom,look.glow)
     parts.floor.color.set(look.floor)
     parts.fill.color.set(look.fill)
     parts.key.color.set(look.key)

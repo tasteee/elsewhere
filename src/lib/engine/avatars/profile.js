@@ -1,4 +1,5 @@
-import {buildItemIndex,clothingSlots,defaultUnderwear,optionalSlots,slotNames,underwearPatterns} from './wardrobe.js'
+import {buildItemIndex,defaultUnderwear,underwearPatterns} from './wardrobe.js'
+import {clothingSlots,normalizeDyes,normalizeSlots,optionalSlots,slotNames} from './outfits.js'
 import {cleanShapes} from './shapes.js'
 
 const storageKey = 'elsewhere-avatar-v1'
@@ -13,7 +14,7 @@ export const createProfileFromPreset = (catalog,preset) => ({
   version:1,
   rig:catalog.rig,
   active:{
-    slots:{...preset.slots},
+    slots:normalizeSlots(preset.slots),
     colors:{...preset.colors},
     dyes:{},
     shapes:{},
@@ -28,19 +29,35 @@ export const createDefaultProfile = catalog => {
   return createProfileFromPreset(catalog,preset)
 }
 
-const cleanSlots = (rawSlots,fallbackSlots,itemIndex) => {
+// An empty optional slot stays empty. A missing item is remembered in
+// `missing` so it returns once the catalog has it again, and a missing
+// outer bottom never turns into a default pair of shorts.
+const cleanSlots = (rawSlots,fallbackSlots,itemIndex,missing) => {
   const slots = {}
+  const raw = normalizeSlots(rawSlots ?? {})
   for (const slot of slotNames) {
-    const requested = rawSlots?.[slot]
+    const requested = raw[slot] === null || raw[slot] === undefined ? missing[slot] ?? raw[slot] : raw[slot]
     const isOptional = optionalSlots.includes(slot)
-    const isLeftEmpty = isOptional && requested === null
+    const isLeftEmpty = isOptional && (requested === null || requested === undefined)
     const isKnown = itemIndex[slot].some(item => item.id === requested)
-    const isValid = isKnown || isLeftEmpty
-    const fallback = fallbackSlots[slot] ?? null
-    slots[slot] = isValid ? requested : fallback
+    if (isKnown || isLeftEmpty) {
+      slots[slot] = requested ?? null
+      delete missing[slot]
+      continue
+    }
+    const isLost = typeof requested === 'string' && namePattern.test(requested)
+    if (isLost) missing[slot] = requested
+    slots[slot] = slot === 'bottom' && isLost ? null : fallbackSlots[slot] ?? null
   }
+  // Older saves remembered separates under a dress. Those were not worn.
+  if (slots.dress) slots.bottom = null
   return slots
 }
+
+const cleanMissing = rawMissing => Object.fromEntries(
+  Object.entries(rawMissing ?? {}).filter(([slot,id]) =>
+    slotNames.includes(slot) && typeof id === 'string' && namePattern.test(id))
+)
 
 const cleanColors = (rawColors,fallbackColors) => {
   const colors = {}
@@ -49,6 +66,8 @@ const cleanColors = (rawColors,fallbackColors) => {
     const isValid = typeof requested === 'string' && hexPattern.test(requested)
     colors[key] = isValid ? requested.toLowerCase() : fallbackColors[key]
   }
+  const right = cleanHex(rawColors?.irisRight,null)
+  if (right) colors.irisRight = right
   return colors
 }
 
@@ -120,13 +139,18 @@ export const readProfile = catalog => {
   return fallback
 }
 
-const cleanAppearance = (raw,defaults,itemIndex) => ({
-  slots:cleanSlots(raw.slots,defaults.slots,itemIndex),
-  colors:cleanColors(raw.colors,defaults.colors),
-  dyes:cleanDyes(raw.dyes,itemIndex),
-  shapes:cleanShapes(raw.shapes),
-  underwear:cleanUnderwear(raw.underwear)
-})
+const cleanAppearance = (raw,defaults,itemIndex) => {
+  const missing = cleanMissing(raw.missing)
+  const appearance = {
+    slots:cleanSlots(raw.slots,defaults.slots,itemIndex,missing),
+    colors:cleanColors(raw.colors,defaults.colors),
+    dyes:cleanDyes(normalizeDyes(raw.dyes),itemIndex),
+    shapes:cleanShapes(raw.shapes),
+    underwear:cleanUnderwear(raw.underwear)
+  }
+  if (Object.keys(missing).length) appearance.missing = missing
+  return appearance
+}
 
 const cleanLooks = (rawLooks,defaults,itemIndex) => {
   const isList = Array.isArray(rawLooks)
@@ -139,7 +163,11 @@ const cleanLooks = (rawLooks,defaults,itemIndex) => {
     const hasAppearance = raw?.appearance && typeof raw.appearance === 'object'
     if (!isValid || !hasAppearance) continue
     const appearance = cleanAppearance(raw.appearance,defaults,itemIndex)
-    looks.push({id:raw.id,name,appearance})
+    // Looks saved before scopes existed applied everything.
+    const scope = raw.scope === 'outfit' ? 'outfit' : 'full'
+    const includesHair = scope === 'full' || raw.includesHair === true
+    const isFavorite = raw.isFavorite === true
+    looks.push({id:raw.id,name,appearance,scope,includesHair,isFavorite})
     ids.add(raw.id)
     const isFull = looks.length === maxSavedLooks
     if (isFull) break

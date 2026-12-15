@@ -42,11 +42,13 @@ These additions are in the GLBs only. Import them directly to edit in Blender. T
 
 ## Personalize your avatar
 
-Open **Change outfit** at a wardrobe or dresser. **Face** holds eyes, features and skin. **Hair** holds style, fringe and color. **Body** holds proportions. Choose a garment in **Clothes**, then tap a dye channel above the item cards to recolor that material. Underwear patterns and colors also live in Clothes.
+Open **Change outfit** at a wardrobe or dresser. **Looks**, **Face**, **Hair**, **Body** and **Clothes** sit along the bottom. Above them, the picker on the left names the collection shown in the strip. **See all** opens a searchable library.
 
-Drag the preview to turn or pan, and pinch or scroll to zoom. Double-tap the stage to reset the current framing, then double-tap again to switch between face and full body. Drag the drawer handle up to browse or down to peek at the outfit.
+Tap a portrait to try it on. Tap it again, or tap the garment on the character, to edit its colors. **Clothes → Wearing** lists everything on. Proportions open one slider with step buttons, an exact value and Reset. Undo and Redo cover every change.
 
-**Looks → Presets** changes clothes. Enable **Include hair & colors** to apply those too. Use **Looks → Saved → Save Current** to name a look. **Apply** equips and saves it independently of the island. The back button offers to discard unsaved changes.
+Drag the preview to turn or pan, and pinch or scroll to zoom. Double-tap resets the view. Drag the grip on the panel, or tap the current tab, to shrink it and look at the outfit.
+
+**Looks → Saved → Save look** names an **Outfit** (clothes and underwear, with optional hair) or a **Full look** (also face, skin and body). Favorite a saved look to wear it from the game menu without opening the studio. **Apply** equips and saves independently of the island. The back button offers to discard unsaved changes.
 
 ## Stance and walk
 
@@ -54,11 +56,11 @@ She stands with her feet under her hips and her knees straight. In the walk, her
 
 ## Extras
 
-The accessory slot holds pieces that sit on top of an outfit: Hexheart's hair bows, Frosting's butterfly clip, Lilac's big black bow, and Ribbon's pink hair bow. Like gloves, it can be left empty, and it shows in the fitting room under Extras. Pixie has no extra. Her old wings mesh, Accessory_Pixie, stays in the Blender file but no preset uses it.
+Hair clips, earrings and necklaces are separate slots, so one of each can be worn together. Each can be left empty. Pixie has no extra. Her old wings mesh, Accessory_Pixie, stays in the Blender file but no preset uses it.
 
 ## Underwear
 
-Base is a strapless bandeau and a low-rise cheeky brief, each with a thin trim at the edges. It stays under every look. The player picks a pattern (Solid, Stripes, Dots or Gingham) and two colors in the fitting room under **Clothes → Underwear**: Main is the fabric and Trim is the edging and the pattern's second color. The default is pink with white trim. The choice is saved in the profile as `underwear` and carries over when she changes looks.
+Base is a strapless bandeau and a low-rise cheeky brief, each with a thin trim at the edges. It stays under every look. The player picks a pattern (Solid, Stripes, Dots or Gingham) and two colors in the fitting room under **Clothes → Underwear**, where the outer clothes step aside while styling: Fabric is the fabric and Trim is the edging and the pattern's second color. The default is pink with white trim. The choice is saved in the profile as `underwear` and carries over when she changes looks.
 
 In the GLB, Base has two materials: `Undies` for the fabric and `UndiesTrim` for the edging. Patterns are drawn in the shader from the rest-pose position, so they stay put on the fabric as she moves. `setUnderwear` in `wardrobe.js` applies a choice at runtime.
 

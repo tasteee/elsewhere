@@ -1,103 +1,129 @@
 const clamp = (value,min,max) => Math.min(max,Math.max(min,value))
 const cycle = Math.PI*2
-const frameTime = .32
+const glideRate = 12
+const startYaw = .24
 
+// Subject boxes in model meters: the middle height, then half the height
+// and half the width that must stay in view.
 const frames = {
-  body:{height:.89,zoom:0},
-  face:{height:1.39,zoom:.77},
-  hair:{height:1.38,zoom:.62},
-  top:{height:1.03,zoom:.54},
-  bottom:{height:.72,zoom:.48},
-  feet:{height:.22,zoom:.73},
-  hands:{height:.84,zoom:.3},
-  accessory:{height:1.33,zoom:.64}
+  body:{y:.88,h:.94,w:.42},
+  face:{y:1.45,h:.25,w:.23},
+  hair:{y:1.36,h:.46,w:.35},
+  top:{y:1.19,h:.48,w:.34},
+  dress:{y:.88,h:.94,w:.42},
+  bottom:{y:.68,h:.36,w:.32},
+  underwear:{y:.95,h:.5,w:.34},
+  feet:{y:.2,h:.27,w:.28},
+  hosiery:{y:.38,h:.44,w:.28},
+  hands:{y:.92,h:.4,w:.48},
+  hat:{y:1.52,h:.36,w:.34},
+  accessory:{y:1.48,h:.32,w:.3},
+  earrings:{y:1.37,h:.22,w:.25},
+  neck:{y:1.19,h:.25,w:.27}
 }
 
 const shortestTurn = yaw => Math.atan2(Math.sin(yaw),Math.cos(yaw))
 
 export const createFittingCamera = parts => {
-  const stage = parts.stage
-  const camera = parts.camera
+  const {stage,camera} = parts
+  const motion = matchMedia('(prefers-reduced-motion: reduce)')
   const pointers = new Map()
-  const radians = camera.fov*Math.PI/180
-  const halfAngle = Math.tan(radians/2)
-  let yaw = .24
+  const halfAngle = Math.tan(camera.fov*Math.PI/360)
+  let frameName = 'body'
+  let yaw = startYaw
+  let turnTo = null
   let zoom = 0
-  let targetHeight = frames.body.height
-  let fullDistance = 5
-  let macroDistance = 1.6
-  let visibleHeight = 500
-  let animation = null
+  let pan = 0
   let velocity = 0
   let lastTap = null
-  let nextReset = null
+  let tapTimer = 0
+  let shot = null
+  let saved = null
+  const region = {x:0,y:0,width:1,height:1,stageWidth:1,stageHeight:1}
 
-  const resize = () => {
+  // The visible stage is whatever the HUD and the sheet leave free. A
+  // sheet that sits to the side narrows it instead of shortening it.
+  const measure = () => {
     const width = stage.clientWidth
     const height = stage.clientHeight
-    if (!width || !height) return
-    const upper = parts.top.getBoundingClientRect().bottom+8
-    const lower = parts.tray.getBoundingClientRect().top-8
-    visibleHeight = Math.max(140,lower-upper)
-    const viewportShare = visibleHeight/height
-    const aspect = width/height
-    fullDistance = Math.max(1.02/(halfAngle*viewportShare),.57/(halfAngle*aspect))
-    macroDistance = Math.max(.29/(halfAngle*viewportShare),.25/(halfAngle*aspect))
-    const center = (upper+lower)/2
-    const offset = height/2-center
-    camera.setViewOffset(width,height,0,offset,width,height)
+    if (!width || !height) return false
+    const top = parts.top.getBoundingClientRect().bottom+6
+    const tray = parts.tray.getBoundingClientRect()
+    const isSide = tray.width < width*.75 && tray.height > height*.6
+    const bottom = isSide ? height-12 : tray.top-10
+    const right = isSide ? tray.left-8 : width
+    region.stageWidth = width
+    region.stageHeight = height
+    region.x = right/2
+    region.width = Math.max(120,right)
+    region.height = Math.max(140,bottom-top)
+    region.y = top+region.height/2
+    return true
   }
 
-  const frame = name => {
-    const target = frames[name] ?? frames.body
-    const nearestFront = yaw-shortestTurn(yaw)
+  const getFit = frame => {
+    const share = region.height/region.stageHeight
+    const aspect = region.stageWidth/region.stageHeight
+    const widthShare = region.width/region.stageWidth
+    return Math.max(frame.h/(halfAngle*share),frame.w/(halfAngle*aspect*widthShare))
+  }
 
-    animation = {
-      elapsed:0,fromYaw:yaw,toYaw:nearestFront,
-      fromHeight:targetHeight,toHeight:target.height,
-      fromZoom:zoom,toZoom:target.zoom
-    }
+  const getGoal = () => {
+    const frame = frames[frameName] ?? frames.body
+    const full = getFit(frame)
+    const near = Math.min(full,getFit({h:.2,w:.18}))
+    const distance = full*(near/full)**zoom
+    const height = zoom > .015 ? clamp(frame.y+pan,.08,1.8) : frame.y
+    return {distance,height,x:region.x,y:region.y}
+  }
+
+  const selectFrame = (name,options = {}) => {
+    if (name === frameName && !options.force) return
+    frameName = name
+    zoom = 0
+    pan = 0
+  }
+
+  // A detail view borrows the camera and gives it back on the way out.
+  const remember = () => {
+    saved ??= {frameName,zoom,pan}
+  }
+
+  const restore = () => {
+    if (!saved) return
+    ;({frameName,zoom,pan} = saved)
+    saved = null
+  }
+
+  const faceFront = () => {
+    turnTo = yaw-shortestTurn(yaw)
     velocity = 0
   }
 
-  const selectFrame = name => {
-    nextReset = null
-    frame(name)
+  const resetView = () => {
+    zoom = 0
+    pan = 0
+    faceFront()
   }
-
-  const center = () => {
-    const active = parts.getFrame()
-    const initial = nextReset ?? active
-    frame(initial)
-    const shouldStartAtFace = initial === 'body'
-    nextReset = shouldStartAtFace ? 'face' : 'body'
-  }
-
-  const getDistance = () => fullDistance*(macroDistance/fullDistance)**zoom
 
   const changeZoom = travel => {
-    const precision = 1-zoom*.57
-    zoom = clamp(zoom+travel*precision,0,1)
-    if (zoom === 0) targetHeight = frames.body.height
+    zoom = clamp(zoom+travel*(1-zoom*.57),0,1)
+    if (zoom === 0) pan = 0
   }
 
-  const pan = travel => {
+  const drag = travel => {
     if (zoom < .015) return
-    const worldHeight = 2*getDistance()*halfAngle*visibleHeight/stage.clientHeight
-    const heightChange = travel*worldHeight/visibleHeight
-    targetHeight = clamp(targetHeight+heightChange,.09,1.82)
+    const meters = 2*getGoal().distance*halfAngle/region.stageHeight
+    const base = (frames[frameName] ?? frames.body).y
+    pan = clamp(pan+travel*meters,.08-base,1.8-base)
   }
 
   const moveSingle = (point,deltaX,deltaY,stamp) => {
     const travelX = point.x-point.startX
     const travelY = point.y-point.startY
-    const travel = Math.hypot(travelX,travelY)
-    if (!point.axis && travel < 6) return
-    if (!point.axis) point.axis = Math.abs(travelX) > Math.abs(travelY) ? 'yaw' : 'pan'
-    if (point.axis === 'pan') {
-      pan(deltaY)
-      return
-    }
+    if (!point.axis && Math.hypot(travelX,travelY) < 6) return
+    point.axis ??= Math.abs(travelX) > Math.abs(travelY) ? 'yaw' : 'pan'
+    if (point.axis === 'pan') return drag(deltaY)
     const elapsed = Math.max(8,stamp-point.stamp)
     const radians = deltaX*.009
     yaw += radians
@@ -107,23 +133,21 @@ export const createFittingCamera = parts => {
   const movePair = (point,other,beforeX,beforeY) => {
     const before = Math.hypot(beforeX-other.x,beforeY-other.y)
     const after = Math.hypot(point.x-other.x,point.y-other.y)
-    const zoomChange = Math.log(Math.max(10,after)/Math.max(10,before))
-    changeZoom(zoomChange*1.55)
-    pan((point.y-beforeY)/2)
+    changeZoom(Math.log(Math.max(10,after)/Math.max(10,before))*1.55)
+    drag((point.y-beforeY)/2)
   }
 
   const handleStart = event => {
     const isSupported = event.button === 0 || event.button === 2
     if (!isSupported || pointers.size >= 2) return
-    animation = null
     velocity = 0
+    turnTo = null
+    clearTimeout(tapTimer)
     const axis = event.button === 2 ? 'pan' : null
-
-    const point = {
+    pointers.set(event.pointerId,{
       x:event.clientX,y:event.clientY,startX:event.clientX,startY:event.clientY,
       stamp:event.timeStamp,started:event.timeStamp,axis,used:axis !== null
-    }
-    pointers.set(event.pointerId,point)
+    })
     stage.setPointerCapture(event.pointerId)
   }
 
@@ -143,7 +167,6 @@ export const createFittingCamera = parts => {
     }
     if (!other) moveSingle(point,point.x-beforeX,point.y-beforeY,event.timeStamp)
     point.stamp = event.timeStamp
-    if (point.used || point.axis) nextReset = null
   }
 
   const handleEnd = event => {
@@ -151,61 +174,63 @@ export const createFittingCamera = parts => {
     if (!point) return
     pointers.delete(event.pointerId)
     const wasFlick = point.axis === 'yaw' && event.timeStamp-point.stamp < 65
-    if (!wasFlick) velocity = 0
+    if (!wasFlick || motion.matches) velocity = 0
     const isTap = event.type === 'pointerup' && !point.used && !point.axis && event.timeStamp-point.started < 320
     if (!isTap) {
       lastTap = null
       return
     }
-    const tapDistance = lastTap ? Math.hypot(point.x-lastTap.x,point.y-lastTap.y) : Infinity
-    const isDouble = lastTap && event.timeStamp-lastTap.stamp < 330 && tapDistance < 34
+    const isDouble = lastTap && event.timeStamp-lastTap.stamp < 330
+      && Math.hypot(point.x-lastTap.x,point.y-lastTap.y) < 34
     if (isDouble) {
       lastTap = null
-      center()
+      resetView()
       return
     }
     lastTap = {x:point.x,y:point.y,stamp:event.timeStamp}
+    // Wait out the double tap before treating this as picking a garment.
+    tapTimer = setTimeout(() => parts.onTap(point.x,point.y),340)
   }
 
   const handleWheel = event => {
     event.preventDefault()
-    animation = null
-    nextReset = null
-    velocity = 0
     const unit = event.deltaMode === 1 ? 16 : 1
-    const travel = clamp(-event.deltaY*unit,-150,150)
-    changeZoom(travel*.002)
-  }
-
-  const glide = dt => {
-    animation.elapsed += dt
-    const progress = clamp(animation.elapsed/frameTime,0,1)
-    const ease = 1-(1-progress)**3
-    yaw = animation.fromYaw+(animation.toYaw-animation.fromYaw)*ease
-    zoom = animation.fromZoom+(animation.toZoom-animation.fromZoom)*ease
-    targetHeight = animation.fromHeight+(animation.toHeight-animation.fromHeight)*ease
-    if (progress === 1) animation = null
+    changeZoom(clamp(-event.deltaY*unit,-150,150)*.002)
   }
 
   const update = dt => {
-    if (animation) glide(dt)
-    const isCoasting = !animation && pointers.size === 0
-    if (isCoasting) {
+    if (!measure()) return
+    const goal = getGoal()
+    // The first frame starts a little wide, so the studio opens with a dolly in.
+    if (!shot) shot = motion.matches ? goal : {...goal,distance:goal.distance*1.22}
+    const ease = motion.matches || pointers.size === 2 ? 1 : 1-Math.exp(-glideRate*dt)
+    for (const key of ['distance','height','x','y']) shot[key] += (goal[key]-shot[key])*ease
+    if (turnTo !== null) {
+      yaw += (turnTo-yaw)*ease
+      if (Math.abs(turnTo-yaw) < .002) turnTo = null
+    } else if (pointers.size === 0) {
       yaw = (yaw+velocity*dt)%cycle
       velocity *= .92**(dt*60)
     }
     parts.turntable.rotation.y = yaw
-    const distance = getDistance()
-    camera.position.set(0,targetHeight,distance)
+    const {stageWidth,stageHeight} = region
+    camera.aspect = stageWidth/stageHeight
+    camera.setViewOffset(stageWidth,stageHeight,stageWidth/2-shot.x,stageHeight/2-shot.y,stageWidth,stageHeight)
+    camera.position.set(0,shot.height,shot.distance)
     camera.rotation.set(0,0,0)
   }
 
   const reset = () => {
+    clearTimeout(tapTimer)
     pointers.clear()
     lastTap = null
-    nextReset = null
-    animation = null
     velocity = 0
+    turnTo = null
+    shot = null
+    saved = null
+    yaw = startYaw
+    zoom = 0
+    pan = 0
   }
 
   stage.onpointerdown = handleStart
@@ -214,8 +239,8 @@ export const createFittingCamera = parts => {
   stage.onpointercancel = handleEnd
   stage.onlostpointercapture = handleEnd
   stage.oncontextmenu = event => event.preventDefault()
-  stage.addEventListener('wheel',handleWheel,{passive:false})
+  stage.onwheel = handleWheel
 
   const getFrontAngle = () => shortestTurn(yaw)
-  return {resize,selectFrame,update,reset,getFrontAngle}
+  return {selectFrame,remember,restore,faceFront,update,reset,getFrontAngle}
 }

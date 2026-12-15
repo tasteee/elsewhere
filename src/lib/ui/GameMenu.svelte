@@ -19,12 +19,14 @@
     signOut
   } from '../state/session.svelte'
   import Icon from './Icon.svelte'
+  import FavoriteOutfits from './wardrobe/FavoriteOutfits.svelte'
 
   type PopoverT = HTMLElement & { isOpen?: boolean }
 
   let menuEl = $state<PopoverT | null>(null)
   let triggerEl = $state<HTMLElement | null>(null)
   let isConfirmingSignOut = $state(false)
+  let isMenuOpen = $state(false)
 
   let isCloudPlay = $derived(sessionState.playMode === 'cloud')
   let isEditing = $derived(editorState.mode !== 'play')
@@ -53,7 +55,8 @@
 
   const handleToggle = (event: Event) => {
     if (event.target !== event.currentTarget) return
-    if ((event as CustomEvent<{ open: boolean }>).detail.open) gameState.closeSceneTools()
+    isMenuOpen = (event as CustomEvent<{ open: boolean }>).detail.open
+    if (isMenuOpen) gameState.closeSceneTools()
   }
 
   // Only interrupt when the cloud save really has not caught up.
@@ -153,6 +156,8 @@
           {#if editorState.isGridEnabled}<span class="hint"><Icon name="Check" /></span>{/if}
         </span>
       </z-button>
+    {:else}
+      <FavoriteOutfits {isMenuOpen} onWorn={close} />
     {/if}
     <z-button
       class="item"
@@ -212,7 +217,7 @@
     gap: 1px;
     width: min(16.5rem, calc(100vw - 2rem));
     max-height: calc(100dvh - 6rem);
-    overflow-y: auto;
+    overflow: hidden auto;
     overscroll-behavior: contain;
     text-align: left;
   }

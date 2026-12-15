@@ -26,7 +26,10 @@ const sit = buildAction('sit','Sit','sit',2,context => context.startSeat('sit'),
 const lie = buildAction('lie','Lie down','lie',1,context => context.startSeat('lie'),{targetState:'lie'})
 const bedLie = {...lie,priority:3}
 export const lieFromSeat = {...lie,requiredState:'sit'}
-const wardrobe = buildAction('wardrobe','Change outfit','hanger',3,context => context.openWardrobe())
+// A tap on a dresser only offers the verb. Entering takes the button.
+const wardrobe = buildAction('wardrobe','Change outfit','hanger',3,context => context.openWardrobe(),{
+  canTriggerFromRange:false
+})
 const turnOn = buildAction('light-on','Turn on','light-on',2,context => context.setLight('always'))
 const turnOff = buildAction('light-off','Turn off','light-off',2,context => context.setLight('off'))
 const lightFire = {...turnOn,label:'Light'}

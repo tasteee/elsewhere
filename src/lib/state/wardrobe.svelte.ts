@@ -1,8 +1,17 @@
 export type WardrobeTab = 'looks' | 'face' | 'hair' | 'body' | 'clothes'
-export type DrawerLevel = 'peek' | 'normal' | 'expanded'
+export type SheetLevel = 'peek' | 'browse' | 'library'
+
+// What has replaced the browsing rows while one thing is being edited.
+export type WardrobeDetail =
+  | { kind: 'item'; slot: string; itemId: string; region: string | null }
+  | { kind: 'underwear'; part: 'color' | 'accent' | 'pattern' }
+  | { kind: 'adjust'; key: string }
+  | { kind: 'look'; lookId: string; view: 'actions' | 'rename' }
+  | null
 
 export interface DyeRole {
   role: string
+  label: string
   color: string
   original: string
 }
@@ -26,59 +35,83 @@ export interface WardrobeCatalog {
   presets: WardrobePreset[]
 }
 
-export const wardrobeTabs: { id: WardrobeTab; label: string }[] = [
-  { id: 'looks', label: 'Looks' },
-  { id: 'face', label: 'Face' },
-  { id: 'hair', label: 'Hair' },
-  { id: 'body', label: 'Body' },
-  { id: 'clothes', label: 'Clothes' }
+export interface SavedLook {
+  id: string
+  name: string
+  appearance: any
+  scope: 'outfit' | 'full'
+  includesHair: boolean
+  isFavorite: boolean
+}
+
+export interface ThumbRequest {
+  id: string
+  crop: string
+  appearance: any
+}
+
+export interface Thumb {
+  key: string
+  url: string
+}
+
+export const wardrobeTabs: { id: WardrobeTab; label: string; icon: string }[] = [
+  { id: 'looks', label: 'Looks', icon: 'Looks' },
+  { id: 'face', label: 'Face', icon: 'Face' },
+  { id: 'hair', label: 'Hair', icon: 'Hair' },
+  { id: 'body', label: 'Body', icon: 'Body' },
+  { id: 'clothes', label: 'Clothes', icon: 'Studio hanger' }
 ]
 
-export const lookSections = [
-  { id: 'presets', label: 'Presets' },
-  { id: 'saved', label: 'Saved' }
-] as const
+export const collections: Record<WardrobeTab, { id: string; label: string }[]> = {
+  looks: [
+    { id: 'starters', label: 'Starters' },
+    { id: 'saved', label: 'Saved' }
+  ],
+  face: [
+    { id: 'eyes', label: 'Eyes' },
+    { id: 'eyeColor', label: 'Eye color' },
+    { id: 'features', label: 'Features' },
+    { id: 'skin', label: 'Skin' }
+  ],
+  hair: [
+    { id: 'style', label: 'Styles' },
+    { id: 'fringe', label: 'Fringe' },
+    { id: 'hairColor', label: 'Color' }
+  ],
+  body: [{ id: 'shape', label: 'Shape' }],
+  clothes: [
+    { id: 'wearing', label: 'Wearing' },
+    { id: 'dress', label: 'Dresses' },
+    { id: 'top', label: 'Tops' },
+    { id: 'bottom', label: 'Bottoms' },
+    { id: 'feet', label: 'Shoes' },
+    { id: 'hosiery', label: 'Hosiery' },
+    { id: 'hands', label: 'Gloves' },
+    { id: 'hat', label: 'Hats' },
+    { id: 'accessory', label: 'Hair clips' },
+    { id: 'earrings', label: 'Earrings' },
+    { id: 'neck', label: 'Necklaces' },
+    { id: 'underwear', label: 'Underwear' }
+  ]
+}
 
-export const faceSections = [
-  { id: 'eyes', label: 'Eyes' },
-  { id: 'features', label: 'Features' },
-  { id: 'skin', label: 'Skin' }
-] as const
-
-export const hairSections = [
-  { id: 'style', label: 'Style' },
-  { id: 'fringe', label: 'Fringe' },
-  { id: 'color', label: 'Color' }
-] as const
-
-export const clothingCategories = [
-  { id: 'dress', label: 'Dresses' },
-  { id: 'hosiery', label: 'Hosiery' },
-  { id: 'hat', label: 'Hats' },
-  { id: 'top', label: 'Tops' },
-  { id: 'bottom', label: 'Bottoms' },
-  { id: 'feet', label: 'Shoes' },
-  { id: 'hands', label: 'Gloves' },
-  { id: 'accessory', label: 'Extras' },
-  { id: 'underwear', label: 'Underwear' }
-] as const
-
-export const hairThumbnails = [
-  'Hair_Bun',
-  'Hair_Bob',
-  'Hair_Waves',
-  'Hair_Straight',
-  'Hair_Ponytail',
-  'Hair_Low_Bun',
-  'Hair_Sweep',
-  'Hair_Bangs'
-]
-
+// Swatches always carry a readable name, so color is never the only cue.
 export const skinTones = ['#ffe0c8', '#ffd0b0', '#ffbe98', '#e9a77f', '#c88a62', '#a56a45', '#7d4a2e', '#55301f']
 export const hairColors = ['#2a2337', '#34263d', '#502932', '#7c4038', '#a8643c', '#d9a86a', '#f1dfa6', '#dbd7f1', '#efacce', '#b94c6b', '#6eaeef', '#5bbd8a']
 export const eyeColors = ['#304eb1', '#3288bd', '#197e7f', '#5aa469', '#9e4631', '#73549d', '#ab395e', '#3d3a3a']
 export const underwearColors = ['#f4b8cf', '#ffffff', '#2a2337', '#2f3b63', '#b8a4e3', '#9fd6c2', '#ffe08a', '#e05a7a']
 export const dyeColors = ['#151420', '#faf7f3', '#9496a3', '#3a3444', '#763147', '#ec75aa', '#b2a1e1', '#4d6387', '#83b5a3', '#d7ae65']
+
+export const colorNames: Record<string, string> = {
+  '#ffe0c8': 'Porcelain', '#ffd0b0': 'Cream', '#ffbe98': 'Peach', '#e9a77f': 'Honey', '#c88a62': 'Tan', '#a56a45': 'Bronze', '#7d4a2e': 'Umber', '#55301f': 'Espresso',
+  '#2a2337': 'Ink', '#34263d': 'Plum black', '#502932': 'Mahogany', '#7c4038': 'Auburn', '#a8643c': 'Copper', '#d9a86a': 'Honey blond', '#f1dfa6': 'Butter', '#dbd7f1': 'Lavender silver', '#efacce': 'Blossom', '#b94c6b': 'Raspberry', '#6eaeef': 'Sky', '#5bbd8a': 'Mint green',
+  '#304eb1': 'Cobalt', '#3288bd': 'Ocean', '#197e7f': 'Teal', '#5aa469': 'Fern', '#9e4631': 'Chestnut', '#73549d': 'Violet', '#ab395e': 'Rose', '#3d3a3a': 'Charcoal',
+  '#f4b8cf': 'Pink', '#ffffff': 'White', '#2f3b63': 'Navy', '#b8a4e3': 'Lilac', '#9fd6c2': 'Mint', '#ffe08a': 'Lemon', '#e05a7a': 'Coral',
+  '#151420': 'Black', '#faf7f3': 'Ivory', '#9496a3': 'Silver', '#3a3444': 'Graphite', '#763147': 'Wine', '#ec75aa': 'Bubblegum', '#b2a1e1': 'Iris', '#4d6387': 'Denim', '#83b5a3': 'Sage', '#d7ae65': 'Gold'
+}
+
+export const nameColor = (hex: string) => colorNames[hex?.toLowerCase()] ?? "Custom color"
 
 export const patternLabels: Record<string, string> = {
   solid: 'Solid',
@@ -87,15 +120,9 @@ export const patternLabels: Record<string, string> = {
   gingham: 'Gingham'
 }
 
-export const underwearParts = [
-  { key: 'color', label: 'Main' },
-  { key: 'accent', label: 'Trim' }
-] as const
-
 class WardrobeState {
   isOpen = $state(false)
   isLoading = $state(false)
-  isSwitchingHair = $state(false)
   isDirty = $state(false)
   statusText = $state('')
   showSessionFallback = $state(false)
@@ -103,26 +130,39 @@ class WardrobeState {
   canUndo = $state(false)
   canRedo = $state(false)
 
-  activeTab = $state<WardrobeTab>('looks')
-  looksSection = $state<'presets' | 'saved'>('presets')
-  faceSection = $state<'eyes' | 'features' | 'skin'>('eyes')
-  hairSection = $state<'style' | 'fringe' | 'color'>('style')
-  clothesCategory = $state<string>('dress')
-  dyeChannel = $state<string | null>(null)
-  includesPresetAppearance = $state(false)
+  activeTab = $state<WardrobeTab>('clothes')
+  collection = $state<Record<WardrobeTab, string>>({
+    looks: 'starters',
+    face: 'eyes',
+    hair: 'style',
+    body: 'shape',
+    clothes: 'wearing'
+  })
+  level = $state<SheetLevel>('browse')
+  isPicking = $state(false)
+  detail = $state<WardrobeDetail>(null)
+  query = $state('')
+  isSearching = $state(false)
+  isEyeLinked = $state(true)
+  eyeSide = $state<'left' | 'right'>('left')
+  recentColors = $state<string[]>([])
+
+  // A short line about something the choice changed beyond the tapped piece.
+  notice = $state('')
+  failedKey = $state('')
 
   isHeadwearHidden = $state(true)
   hasHeadwear = $state(false)
   lightingLabel = $state('Lighting: Studio Soft')
-  drawerLevel = $state<DrawerLevel>('normal')
 
   discardOpen = $state(false)
-  nameDialogOpen = $state(false)
+  isSaveDialogOpen = $state(false)
 
   catalog = $state.raw<WardrobeCatalog | null>(null)
   itemIndex = $state.raw<Record<string, WardrobeItem[]>>({})
   profile = $state.raw<any>(null)
   dyeRoles = $state.raw<DyeRole[]>([])
+  thumbs = $state.raw<Record<string, Thumb>>({})
   revision = $state(0)
 
   // Bound DOM elements for camera framing & turntable pointer capture
@@ -138,26 +178,36 @@ class WardrobeState {
   onUndo: () => void = () => {}
   onRedo: () => void = () => {}
   onSelectTab: (tab: WardrobeTab) => void = () => {}
-  onSelectClothesCategory: (category: string) => void = () => {}
+  onSelectCollection: (id: string) => void = () => {}
   onChooseLook: (preset: WardrobePreset) => void = () => {}
   onChooseItem: (slot: string, itemId: string | null) => void = () => {}
-  onLoadSavedLook: (appearance: any) => void = () => {}
-  onSaveNamedLook: (name: string) => void = () => {}
-  onRemoveNamedLook: (id: string) => void = () => {}
-  onPreviewAppearanceColor: (key: string, hex: string) => void = () => {}
-  onCommitEdit: () => void = () => {}
-  onSelectDyeChannel: (slot: string, role: string) => void = () => {}
+  onEditItem: (slot: string) => void = () => {}
+  onEditUnderwear: () => void = () => {}
+  onSelectRegion: (role: string) => void = () => {}
+  onAdjust: (key: string) => void = () => {}
+  onBack: () => void = () => {}
+  onWearLook: (look: SavedLook) => void = () => {}
+  onSaveLook: (name: string, scope: 'outfit' | 'full', includesHair: boolean) => void = () => {}
+  onUpdateLook: (id: string, change: Partial<SavedLook> | 'appearance') => void = () => {}
+  onDuplicateLook: (id: string) => void = () => {}
+  onRemoveLook: (id: string) => void = () => {}
+  onPreviewColor: (key: string, hex: string) => void = () => {}
   onPreviewDye: (slot: string, itemId: string, role: string, hex: string) => void = () => {}
-  onResetDye: (slot: string, itemId: string) => void = () => {}
+  onResetDye: (slot: string, itemId: string, role: string | null) => void = () => {}
   onPreviewUnderwear: (change: Record<string, string>) => void = () => {}
-  onSaveUnderwear: (change: Record<string, string>) => void = () => {}
-  onChooseEyeShape: (preset: { label: string; Almond: number; Upturn: number }) => void = () => {}
+  onResetUnderwear: () => void = () => {}
+  onChooseEyeShape: (preset: { Almond: number; Upturn: number }) => void = () => {}
   onPreviewShape: (key: string, value: number) => void = () => {}
-  onResetShapes: (keys: string[]) => void = () => {}
+  onCommitEdit: () => void = () => {}
+  onCancelEdit: () => void = () => {}
   onCycleLighting: () => void = () => {}
   onReactPose: () => void = () => {}
   onToggleHeadwear: () => void = () => {}
-  onResize: () => void = () => {}
+  onRequestThumbs: (list: ThumbRequest[]) => void = () => {}
+
+  // Favorites are offered from the game menu while the studio is closed.
+  onReadFavorites: () => Promise<SavedLook[]> = async () => []
+  onWearFavorite: (id: string) => Promise<(() => void) | null> = async () => null
 }
 
 export const wardrobeState = new WardrobeState()
