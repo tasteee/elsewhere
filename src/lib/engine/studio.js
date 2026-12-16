@@ -1,3 +1,4 @@
+import { wallFinishLabel } from './wall-finish-catalog.js'
 import { bindPinch } from './gestures.js'
 import * as T from 'three/webgpu'
 import { positionWorld, uniform, smoothstep } from 'three/tsl'
@@ -2241,7 +2242,7 @@ export const createStudio = game => {
       const wallCount = gesture.wallpaperPath.length
       setTelemetryAt(
         event,
-        wallCount > 1 ? `${wallCount} walls · ${activeWallFinish}` : activeWallFinish
+        wallCount > 1 ? `${wallCount} walls · ${wallFinishLabel(activeWallFinish)}` : wallFinishLabel(activeWallFinish)
       )
       return
     }

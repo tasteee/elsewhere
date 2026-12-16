@@ -622,6 +622,10 @@ export const createHouses = game => {
       mark.position.y = wallH * 0.5
       mark.visible = false
       mesh.add(mark)
+      mesh.userData.finishes = wall.finishes
+      mesh.userData.stubFinishes = wall.stubFinishes
+      for (const finish of [...wall.finishes, ...wall.stubFinishes]) mesh.add(finish)
+      for (const finish of wall.stubFinishes) finish.visible = false
       if (wall.glass) {
         wall.glass.userData.id = id
         wall.glass.userData.floor = f
@@ -1030,7 +1034,7 @@ export const createHouses = game => {
     for (const mesh of wallMeshes.values()) {
       const same = !inside || mesh.userData.owner === inside.owner
       if (!same) continue
-      const { openingId, isNew, fullGeometry, stubGeometry, glass } = mesh.userData
+      const { openingId, isNew, fullGeometry, stubGeometry, glass, finishes, stubFinishes } = mesh.userData
       const isCollapsed = lowWalls.has(mesh) || lowOpenings.has(openingId)
       const goal = isCollapsed ? stubFactor : 1
       const eased = isNew ? goal : T.MathUtils.damp(mesh.scale.y, goal, 14, dt)
@@ -1042,6 +1046,8 @@ export const createHouses = game => {
       const isStub = mesh.scale.y < openingSwapFactor
       mesh.geometry = isStub ? stubGeometry : fullGeometry
       if (glass) glass.visible = !isStub
+      for (const finish of finishes) finish.visible = !isStub
+      for (const finish of stubFinishes) finish.visible = isStub
     }
 
     for (const entry of entries) {

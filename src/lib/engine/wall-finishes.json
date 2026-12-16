@@ -1,0 +1,1244 @@
+{
+  "assets": [
+    {
+      "id": "paper-mulberry-palmette",
+      "name": "Mulberry Palmette",
+      "family": "damask",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-mulberry-palmette-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-champagne-acanthus",
+      "name": "Champagne Acanthus",
+      "family": "damask",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-champagne-acanthus-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-blue-delft-crest",
+      "name": "Blue Delft Crest",
+      "family": "damask",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-blue-delft-crest-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-forest-pomegranate",
+      "name": "Forest Pomegranate",
+      "family": "damask",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-forest-pomegranate-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-blackberry-crown",
+      "name": "Blackberry Crown",
+      "family": "damask",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-blackberry-crown-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-ivory-fleur",
+      "name": "Ivory Fleur",
+      "family": "damask",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-ivory-fleur-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-pewter-victorian",
+      "name": "Pewter Victorian",
+      "family": "damask",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-pewter-victorian-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-rust-medallion",
+      "name": "Rust Medallion",
+      "family": "damask",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-rust-medallion-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-rosewater-baroque",
+      "name": "Rosewater Baroque",
+      "family": "damask",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-rosewater-baroque-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-midnight-thistle",
+      "name": "Midnight Thistle",
+      "family": "damask",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-midnight-thistle-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-terracotta-zigzag",
+      "name": "Terracotta Zigzag",
+      "family": "chevron",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-terracotta-zigzag-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-teal-herringbone",
+      "name": "Teal Herringbone",
+      "family": "chevron",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-teal-herringbone-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-buttercream-arrow",
+      "name": "Buttercream Arrow",
+      "family": "chevron",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-buttercream-arrow-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-black-ink-vee",
+      "name": "Black Ink Vee",
+      "family": "chevron",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-black-ink-vee-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-apricot-double-vee",
+      "name": "Apricot Double Vee",
+      "family": "chevron",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-apricot-double-vee-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-aubergine-micro-chevron",
+      "name": "Aubergine Micro Chevron",
+      "family": "chevron",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-aubergine-micro-chevron-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-denim-broken-chevron",
+      "name": "Denim Broken Chevron",
+      "family": "chevron",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-denim-broken-chevron-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-moss-woodland-zig",
+      "name": "Moss Woodland Zig",
+      "family": "chevron",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-moss-woodland-zig-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-vanilla-broad-chevron",
+      "name": "Vanilla Broad Chevron",
+      "family": "chevron",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-vanilla-broad-chevron-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-ochre-deco-arrow",
+      "name": "Ochre Deco Arrow",
+      "family": "chevron",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-ochre-deco-arrow-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-pink-cafe-gingham",
+      "name": "Pink Cafe Gingham",
+      "family": "checks",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-pink-cafe-gingham-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-sage-kitchen-gingham",
+      "name": "Sage Kitchen Gingham",
+      "family": "checks",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-sage-kitchen-gingham-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-ink-harlequin-check",
+      "name": "Ink Harlequin Check",
+      "family": "checks",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-ink-harlequin-check-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-marigold-checkerboard",
+      "name": "Marigold Checkerboard",
+      "family": "checks",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-marigold-checkerboard-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-peach-mini-check",
+      "name": "Peach Mini Check",
+      "family": "checks",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-peach-mini-check-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-tobacco-tattersall",
+      "name": "Tobacco Tattersall",
+      "family": "checks",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-tobacco-tattersall-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-indigo-windowpane",
+      "name": "Indigo Windowpane",
+      "family": "checks",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-indigo-windowpane-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-rose-picnic-plaid",
+      "name": "Rose Picnic Plaid",
+      "family": "checks",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-rose-picnic-plaid-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-mint-diamond-check",
+      "name": "Mint Diamond Check",
+      "family": "checks",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-mint-diamond-check-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-plum-buffalo-check",
+      "name": "Plum Buffalo Check",
+      "family": "checks",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-plum-buffalo-check-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-fern-press",
+      "name": "Fern Press",
+      "family": "botanical",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-fern-press-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-lily-branch",
+      "name": "Lily Branch",
+      "family": "botanical",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-lily-branch-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-citrus-grove",
+      "name": "Citrus Grove",
+      "family": "botanical",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-citrus-grove-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-violet-sprig",
+      "name": "Violet Sprig",
+      "family": "botanical",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-violet-sprig-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-poppy-meadow",
+      "name": "Poppy Meadow",
+      "family": "botanical",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-poppy-meadow-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-juniper-berries",
+      "name": "Juniper Berries",
+      "family": "botanical",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-juniper-berries-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-magnolia-scroll",
+      "name": "Magnolia Scroll",
+      "family": "botanical",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-magnolia-scroll-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-olive-stem",
+      "name": "Olive Stem",
+      "family": "botanical",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-olive-stem-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-calico-daisy",
+      "name": "Calico Daisy",
+      "family": "botanical",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-calico-daisy-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-pink-dogwood",
+      "name": "Pink Dogwood",
+      "family": "botanical",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-pink-dogwood-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-atomic-starburst",
+      "name": "Atomic Starburst",
+      "family": "retro",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-atomic-starburst-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-boomerang-motel",
+      "name": "Boomerang Motel",
+      "family": "retro",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-boomerang-motel-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-mod-archway",
+      "name": "Mod Archway",
+      "family": "retro",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-mod-archway-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-sugar-dot",
+      "name": "Sugar Dot",
+      "family": "retro",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-sugar-dot-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-swedish-pebbles",
+      "name": "Swedish Pebbles",
+      "family": "retro",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-swedish-pebbles-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-memphis-confetti",
+      "name": "Memphis Confetti",
+      "family": "retro",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-memphis-confetti-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-satellite-orbits",
+      "name": "Satellite Orbits",
+      "family": "retro",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-satellite-orbits-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-scalloped-diner",
+      "name": "Scalloped Diner",
+      "family": "retro",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-scalloped-diner-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-art-deco-fan",
+      "name": "Art Deco Fan",
+      "family": "retro",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-art-deco-fan-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-sunburst-half-discs",
+      "name": "Sunburst Half Discs",
+      "family": "retro",
+      "tileMeters": [
+        0.58,
+        0.58
+      ],
+      "color": "tiles/paper-sunburst-half-discs-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-french-ticking",
+      "name": "French Ticking",
+      "family": "linen-and-classics",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-french-ticking-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-ivory-pinstripe",
+      "name": "Ivory Pinstripe",
+      "family": "linen-and-classics",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-ivory-pinstripe-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-cloud-trellis",
+      "name": "Cloud Trellis",
+      "family": "linen-and-classics",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-cloud-trellis-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-tonal-japanese-wave",
+      "name": "Tonal Japanese Wave",
+      "family": "linen-and-classics",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-tonal-japanese-wave-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-sage-basketweave",
+      "name": "Sage Basketweave",
+      "family": "linen-and-classics",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-sage-basketweave-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-sea-glass-lattice",
+      "name": "Sea Glass Lattice",
+      "family": "linen-and-classics",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-sea-glass-lattice-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-tea-stained-stripe",
+      "name": "Tea Stained Stripe",
+      "family": "linen-and-classics",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-tea-stained-stripe-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-slate-deco-grid",
+      "name": "Slate Deco Grid",
+      "family": "linen-and-classics",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-slate-deco-grid-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-dusty-rose-dots",
+      "name": "Dusty Rose Dots",
+      "family": "linen-and-classics",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-dusty-rose-dots-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "paper-ochre-crosshatch",
+      "name": "Ochre Crosshatch",
+      "family": "linen-and-classics",
+      "tileMeters": [
+        0.48,
+        0.48
+      ],
+      "color": "tiles/paper-ochre-crosshatch-color.webp",
+      "roughness": 0.84,
+      "kind": "wallpaper"
+    },
+    {
+      "id": "honey-oak-reeded",
+      "name": "Honey Oak Reeded",
+      "family": "wood-slats",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/honey-oak-reeded-color.webp",
+      "normal": "tiles/honey-oak-reeded-normal.webp",
+      "roughness": 0.68
+    },
+    {
+      "id": "soot-walnut-battens",
+      "name": "Soot Walnut Battens",
+      "family": "wood-slats",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/soot-walnut-battens-color.webp",
+      "normal": "tiles/soot-walnut-battens-normal.webp",
+      "roughness": 0.68
+    },
+    {
+      "id": "whitewashed-ash-rounds",
+      "name": "Whitewashed Ash Rounds",
+      "family": "wood-slats",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/whitewashed-ash-rounds-color.webp",
+      "normal": "tiles/whitewashed-ash-rounds-normal.webp",
+      "roughness": 0.68
+    },
+    {
+      "id": "smoked-cedar-rain-screen",
+      "name": "Smoked Cedar Rainscreen",
+      "family": "wood-slats",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/smoked-cedar-rain-screen-color.webp",
+      "normal": "tiles/smoked-cedar-rain-screen-normal.webp",
+      "roughness": 0.68
+    },
+    {
+      "id": "champagne-bamboo-splits",
+      "name": "Champagne Bamboo Splits",
+      "family": "wood-slats",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/champagne-bamboo-splits-color.webp",
+      "normal": "tiles/champagne-bamboo-splits-normal.webp",
+      "roughness": 0.68
+    },
+    {
+      "id": "scandi-birch-microflute",
+      "name": "Scandi Birch Microflute",
+      "family": "wood-slats",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/scandi-birch-microflute-color.webp",
+      "normal": "tiles/scandi-birch-microflute-normal.webp",
+      "roughness": 0.68
+    },
+    {
+      "id": "storm-oak-lap-boards",
+      "name": "Storm Oak Lap Boards",
+      "family": "wood-slats",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/storm-oak-lap-boards-color.webp",
+      "normal": "tiles/storm-oak-lap-boards-normal.webp",
+      "roughness": 0.68
+    },
+    {
+      "id": "amber-teak-chevron-timber",
+      "name": "Amber Teak Chevron Timber",
+      "family": "wood-slats",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/amber-teak-chevron-timber-color.webp",
+      "normal": "tiles/amber-teak-chevron-timber-normal.webp",
+      "roughness": 0.68
+    },
+    {
+      "id": "knotty-pine-cabin-tongue",
+      "name": "Knotty Pine Cabin Tongue & Groove",
+      "family": "wood-slats",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/knotty-pine-cabin-tongue-color.webp",
+      "normal": "tiles/knotty-pine-cabin-tongue-normal.webp",
+      "roughness": 0.68
+    },
+    {
+      "id": "reclaimed-mixed-slat",
+      "name": "Reclaimed Mixed-Width Slats",
+      "family": "wood-slats",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/reclaimed-mixed-slat-color.webp",
+      "normal": "tiles/reclaimed-mixed-slat-normal.webp",
+      "roughness": 0.68
+    },
+    {
+      "id": "cigarette-cedar-1974",
+      "name": "1974 Cigarette Cedar",
+      "family": "vintage-paneling",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/cigarette-cedar-1974-color.webp",
+      "normal": "tiles/cigarette-cedar-1974-normal.webp",
+      "roughness": 0.47
+    },
+    {
+      "id": "harvest-basement-walnut-1978",
+      "name": "1978 Harvest Basement Walnut",
+      "family": "vintage-paneling",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/harvest-basement-walnut-1978-color.webp",
+      "normal": "tiles/harvest-basement-walnut-1978-normal.webp",
+      "roughness": 0.47
+    },
+    {
+      "id": "avocado-trailer-panel-1972",
+      "name": "1972 Avocado Trailer Panel",
+      "family": "vintage-paneling",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/avocado-trailer-panel-1972-color.webp",
+      "normal": "tiles/avocado-trailer-panel-1972-normal.webp",
+      "roughness": 0.6
+    },
+    {
+      "id": "pecan-office-1982",
+      "name": "1982 Pecan Office Panel",
+      "family": "vintage-paneling",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/pecan-office-1982-color.webp",
+      "normal": "tiles/pecan-office-1982-normal.webp",
+      "roughness": 0.6
+    },
+    {
+      "id": "rosewood-cassette-1985",
+      "name": "1985 Rosewood Stereo Wall",
+      "family": "vintage-paneling",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/rosewood-cassette-1985-color.webp",
+      "normal": "tiles/rosewood-cassette-1985-normal.webp",
+      "roughness": 0.6
+    },
+    {
+      "id": "whitewashed-pickled-oak-1989",
+      "name": "1989 Pickled Oak",
+      "family": "vintage-paneling",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/whitewashed-pickled-oak-1989-color.webp",
+      "normal": "tiles/whitewashed-pickled-oak-1989-normal.webp",
+      "roughness": 0.6
+    },
+    {
+      "id": "golden-oak-raised-panel-1993",
+      "name": "1993 Golden Oak Raised Panel",
+      "family": "vintage-paneling",
+      "tileMeters": [
+        1.3,
+        2.0
+      ],
+      "kind": "relief",
+      "color": "tiles/golden-oak-raised-panel-1993-color.webp",
+      "normal": "tiles/golden-oak-raised-panel-1993-normal.webp",
+      "roughness": 0.47
+    },
+    {
+      "id": "mall-honey-mdf-1995",
+      "name": "1995 Mall Honey MDF",
+      "family": "vintage-paneling",
+      "tileMeters": [
+        1.3,
+        2.0
+      ],
+      "kind": "relief",
+      "color": "tiles/mall-honey-mdf-1995-color.webp",
+      "normal": "tiles/mall-honey-mdf-1995-normal.webp",
+      "roughness": 0.47
+    },
+    {
+      "id": "dusty-blue-beadboard-1997",
+      "name": "1997 Dusty Blue Beadboard",
+      "family": "vintage-paneling",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/dusty-blue-beadboard-1997-color.webp",
+      "normal": "tiles/dusty-blue-beadboard-1997-normal.webp",
+      "roughness": 0.6
+    },
+    {
+      "id": "espresso-diamond-parquet-1999",
+      "name": "1999 Espresso Diamond Parquet",
+      "family": "vintage-paneling",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/espresso-diamond-parquet-1999-color.webp",
+      "normal": "tiles/espresso-diamond-parquet-1999-normal.webp",
+      "roughness": 0.6
+    },
+    {
+      "id": "moon-gray-castle-ashlar",
+      "name": "Moon Gray Castle Ashlar",
+      "family": "castle-and-dungeon",
+      "tileMeters": [
+        1.8,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/moon-gray-castle-ashlar-color.webp",
+      "normal": "tiles/moon-gray-castle-ashlar-normal.webp",
+      "roughness": 0.83
+    },
+    {
+      "id": "watchtower-limestone",
+      "name": "Watchtower Limestone",
+      "family": "castle-and-dungeon",
+      "tileMeters": [
+        1.8,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/watchtower-limestone-color.webp",
+      "normal": "tiles/watchtower-limestone-normal.webp",
+      "roughness": 0.83
+    },
+    {
+      "id": "wet-dungeon-fieldstone",
+      "name": "Wet Dungeon Fieldstone",
+      "family": "castle-and-dungeon",
+      "tileMeters": [
+        2.0,
+        1.4
+      ],
+      "kind": "relief",
+      "color": "tiles/wet-dungeon-fieldstone-color.webp",
+      "normal": "tiles/wet-dungeon-fieldstone-normal.webp",
+      "roughness": 0.33
+    },
+    {
+      "id": "crypt-moss-rubble",
+      "name": "Crypt Moss Rubble",
+      "family": "castle-and-dungeon",
+      "tileMeters": [
+        1.8,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/crypt-moss-rubble-color.webp",
+      "normal": "tiles/crypt-moss-rubble-normal.webp",
+      "roughness": 0.83
+    },
+    {
+      "id": "granite-fortress-blocks",
+      "name": "Granite Fortress Blocks",
+      "family": "castle-and-dungeon",
+      "tileMeters": [
+        2.0,
+        1.4
+      ],
+      "kind": "relief",
+      "color": "tiles/granite-fortress-blocks-color.webp",
+      "normal": "tiles/granite-fortress-blocks-normal.webp",
+      "roughness": 0.83
+    },
+    {
+      "id": "stacked-slate-retaining",
+      "name": "Stacked Slate Wall",
+      "family": "castle-and-dungeon",
+      "tileMeters": [
+        1.8,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/stacked-slate-retaining-color.webp",
+      "normal": "tiles/stacked-slate-retaining-normal.webp",
+      "roughness": 0.83
+    },
+    {
+      "id": "basalt-hex-keep",
+      "name": "Basalt Hex Keep",
+      "family": "castle-and-dungeon",
+      "tileMeters": [
+        1.8,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/basalt-hex-keep-color.webp",
+      "normal": "tiles/basalt-hex-keep-normal.webp",
+      "roughness": 0.83
+    },
+    {
+      "id": "red-sandstone-ruin",
+      "name": "Red Sandstone Ruin",
+      "family": "castle-and-dungeon",
+      "tileMeters": [
+        2.0,
+        1.4
+      ],
+      "kind": "relief",
+      "color": "tiles/red-sandstone-ruin-color.webp",
+      "normal": "tiles/red-sandstone-ruin-normal.webp",
+      "roughness": 0.83
+    },
+    {
+      "id": "chalk-white-palace-blocks",
+      "name": "Chalk White Palace Blocks",
+      "family": "castle-and-dungeon",
+      "tileMeters": [
+        1.8,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/chalk-white-palace-blocks-color.webp",
+      "normal": "tiles/chalk-white-palace-blocks-normal.webp",
+      "roughness": 0.83
+    },
+    {
+      "id": "black-quarry-dungeon-brick",
+      "name": "Black Quarry Dungeon Brick",
+      "family": "castle-and-dungeon",
+      "tileMeters": [
+        1.8,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/black-quarry-dungeon-brick-color.webp",
+      "normal": "tiles/black-quarry-dungeon-brick-normal.webp",
+      "roughness": 0.83
+    },
+    {
+      "id": "oxblood-pub-brick",
+      "name": "Oxblood Pub Brick",
+      "family": "tile-brick-and-plaster",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/oxblood-pub-brick-color.webp",
+      "normal": "tiles/oxblood-pub-brick-normal.webp",
+      "roughness": 0.74
+    },
+    {
+      "id": "ivory-diner-subway",
+      "name": "Ivory Diner Subway Tile",
+      "family": "tile-brick-and-plaster",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/ivory-diner-subway-color.webp",
+      "normal": "tiles/ivory-diner-subway-normal.webp",
+      "roughness": 0.24
+    },
+    {
+      "id": "pool-turquoise-zellige",
+      "name": "Pool Turquoise Zellige",
+      "family": "tile-brick-and-plaster",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/pool-turquoise-zellige-color.webp",
+      "normal": "tiles/pool-turquoise-zellige-normal.webp",
+      "roughness": 0.35
+    },
+    {
+      "id": "terracotta-fluted-tile",
+      "name": "Terracotta Fluted Tile",
+      "family": "tile-brick-and-plaster",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/terracotta-fluted-tile-color.webp",
+      "normal": "tiles/terracotta-fluted-tile-normal.webp",
+      "roughness": 0.68
+    },
+    {
+      "id": "art-deco-fan-tile",
+      "name": "Art Deco Fan Tile",
+      "family": "tile-brick-and-plaster",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/art-deco-fan-tile-color.webp",
+      "normal": "tiles/art-deco-fan-tile-normal.webp",
+      "roughness": 0.38
+    },
+    {
+      "id": "beveled-cream-check-tile",
+      "name": "Beveled Cream and Brown Tile",
+      "family": "tile-brick-and-plaster",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/beveled-cream-check-tile-color.webp",
+      "normal": "tiles/beveled-cream-check-tile-normal.webp",
+      "roughness": 0.31
+    },
+    {
+      "id": "worn-dungeon-plaster",
+      "name": "Worn Dungeon Plaster",
+      "family": "tile-brick-and-plaster",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/worn-dungeon-plaster-color.webp",
+      "normal": "tiles/worn-dungeon-plaster-normal.webp",
+      "roughness": 0.88
+    },
+    {
+      "id": "soft-lime-stucco",
+      "name": "Soft Lime Stucco",
+      "family": "tile-brick-and-plaster",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/soft-lime-stucco-color.webp",
+      "normal": "tiles/soft-lime-stucco-normal.webp",
+      "roughness": 0.88
+    },
+    {
+      "id": "chalk-grooved-concrete",
+      "name": "Chalk Grooved Concrete",
+      "family": "tile-brick-and-plaster",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/chalk-grooved-concrete-color.webp",
+      "normal": "tiles/chalk-grooved-concrete-normal.webp",
+      "roughness": 0.86
+    },
+    {
+      "id": "glazed-rust-kiln-brick",
+      "name": "Glazed Rust Kiln Brick",
+      "family": "tile-brick-and-plaster",
+      "tileMeters": [
+        1.2,
+        1.2
+      ],
+      "kind": "relief",
+      "color": "tiles/glazed-rust-kiln-brick-color.webp",
+      "normal": "tiles/glazed-rust-kiln-brick-normal.webp",
+      "roughness": 0.43
+    }
+  ]
+}
