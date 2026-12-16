@@ -1,3 +1,4 @@
+import { wallFinishLabel } from './wall-finish-catalog.js'
 import { bindPinch } from './gestures.js'
 import * as T from 'three/webgpu'
 import { positionWorld, uniform, smoothstep } from 'three/tsl'
@@ -2245,6 +2246,35 @@ export const createStudio = game => {
     if (gesture.cameraDrag === 'orbit') return orbitDrag(gesture, event)
 
     // Tool active drag
+<<<<<<< HEAD
+=======
+    if (tool === 'Wallpaper') {
+      if (!gesture.wallpaperPath?.length) return
+      setRay(event)
+      const hit = houses.pickWallHit(ray, f)
+      if (hit) {
+        const nextPath = extendWallFacePath(
+          state.walls,
+          plan,
+          f,
+          gesture.wallpaperPath,
+          hit.id,
+          hit.side
+        )
+        if (nextPath !== gesture.wallpaperPath) {
+          gesture.wallpaperPath = nextPath
+          showWallFacePreview(nextPath)
+        }
+      }
+      const wallCount = gesture.wallpaperPath.length
+      setTelemetryAt(
+        event,
+        wallCount > 1 ? `${wallCount} walls · ${wallFinishLabel(activeWallFinish)}` : wallFinishLabel(activeWallFinish)
+      )
+      return
+    }
+
+>>>>>>> a1403c06cad0377bb26f40ba8caa8e0e44eebd0f
     if (tool === 'Ground') {
       if (groundKind === 'greenery') {
         const pt = groundPointAt(event)

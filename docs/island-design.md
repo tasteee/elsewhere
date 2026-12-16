@@ -453,6 +453,13 @@ Preview the full affected area and count before commit. If a room is open, mark 
 
 **Acceptance build.** Paint a striped bedroom beside a plain hall, hang a sconce on the hall side, add a window, lift the house onto columns, then split the bedroom. Check both sides of the wall, linked gable, stair hole, light, collision and rain cover. Undo the split and reload. Repeat with a wide garage opening in a warehouse.
 
+### Wall pattern library
+
+In **Build → Finishes → Wall → Wall patterns**, open the family menu to browse all 100 finishes. Pick a swatch, then tap or drag over the wall face to paint it. Back returns to the existing scope, tint, and eyedropper controls. The other wall face is unchanged unless the selected Room or Exterior scope includes it. Undo and island saves use the existing face finish IDs.
+
+Wallpaper uses a repeating color texture. Raised wood, paneling, masonry and tile add a normal map that reacts to light without changing the wall thickness or collision. The pattern keeps the same scale above and below an opening and across straight seams. Optional displaced source meshes are not placed by this brush.
+
+
 ## Mobile-first information architecture
 
 **Confirmed direction.** Design every feature around a player holding a phone. The player should see their island, know what is selected and reach the next action without hunting. Information architecture determines where a control belongs and what it is called. Interaction design determines how it responds to a tap, drag, interruption or mistake. Both follow [DESIGN.md](../DESIGN.md).

@@ -30,6 +30,8 @@ import {
   polygonAreaSigned
 } from './plan.js'
 import { height } from './landscape.js'
+import { WALL_FINISH_PATTERN_MAP } from './wall-finish-catalog.js'
+import { makePatternFace } from './wall-finish-render.js'
 import { patchMaterial, addOpenOcclusion } from './lighting/materials.js'
 
 // ---- Shared Node Materials -----------------------------------------------
@@ -508,9 +510,20 @@ export const makeWall = (edge, info, cornerCaps = { start: false, end: false }) 
 
   const { styleA, tintA, styleB, tintB, hasRoomA, hasRoomB } = resolveWallFaces(edge, info)
 
+  const patternA = WALL_FINISH_PATTERN_MAP.get(styleA)
+  const patternB = WALL_FINISH_PATTERN_MAP.get(styleB)
+  const finishPanels = []
+  const stubPanels = []
+  // Project each edge's midpoint onto its own wall direction. Collinear
+  // segments share the exact UV origin, including the header and sill.
+  const runOffset = info.x * Math.cos(info.axis) - info.z * Math.sin(info.axis)
   const panel = (x, y, w, h, targetBox = art.box) => {
     if (w <= 0.01 || h <= 0.01) return
     targetBox(x, y, 0, w, h, 0.2, trim)
+    if (patternA || patternB) {
+      const panels = targetBox === art.box ? finishPanels : stubPanels
+      panels.push({ x, y, width: w, height: h })
+    }
     decorateFace(targetBox, styleA, 1, x, y, w, h, tintA, hasRoomA)
     decorateFace(targetBox, styleB, -1, x, y, w, h, tintB, hasRoomB)
   }
@@ -614,13 +627,22 @@ export const makeWall = (edge, info, cornerCaps = { start: false, end: false }) 
       return low.finish().geometry
     }
     low.box(0, 0.2, 0, len, 0.4, 0.24, trim)
+    if (patternA || patternB) stubPanels.push({ x: 0, y: 0.2, width: len, height: 0.4 })
     if (port.index === 0) low.box(-len / 2 + 0.08, storeyH / 2, 0, 0.16, storeyH, 0.33, trim)
     if (port.index === (port.n || 1) - 1) low.box(len / 2 - 0.08, storeyH / 2, 0, 0.16, storeyH, 0.33, trim)
     return low.finish().geometry
   }
   const stub = port ? makeStub() : null
 
-  return { mesh, glass, stub, wallTop, glow: pane?.glow ?? null }
+  const patternMeshes = (panels, z) => [
+    patternA && makePatternFace(patternA, tintA, 1, panels, runOffset, z),
+    patternB && makePatternFace(patternB, tintB, -1, panels, runOffset, z)
+  ].filter(Boolean)
+  return {
+    mesh, glass, stub, wallTop, glow: pane?.glow ?? null,
+    finishes: patternMeshes(finishPanels),
+    stubFinishes: patternMeshes(stubPanels, isGlassOpening ? 0.114 : 0.121)
+  }
 }
 
 export const makeDoor = (port, runInfo) => {
