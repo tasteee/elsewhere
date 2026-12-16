@@ -2,7 +2,38 @@ import { groupColorways, searchCatalog } from '../engine/catalog.js'
 
 export type EditorMode = 'play' | 'build' | 'furnish'
 export type WallView = 'Cutaway' | 'Full' | 'Down'
-export type InspectorView = 'selection' | 'studio' | 'origin'
+export type InspectorView = 'selection' | 'studio' | 'origin' | 'style'
+
+export interface StyleSlotInfo {
+  id: string
+  label: string
+  color: string
+  originalColor: string
+  finish: string
+  originalFinish: string
+  pattern: string
+  patternScale: number
+  patternRotation: number
+  supportsPattern: boolean
+  isOverridden: boolean
+}
+
+export interface SavedPalette {
+  id: string
+  name: string
+  colors: string[]
+  style: any
+}
+
+export interface StyleState {
+  slots: StyleSlotInfo[]
+  activeSlotId: string
+  hasAnyOverride: boolean
+  canPaste: boolean
+  isNeutralPreview: boolean
+  recentColors: string[]
+  savedPalettes: SavedPalette[]
+}
 
 export interface BuildChoiceItem {
   label: string
@@ -77,12 +108,39 @@ class EditorState {
 
   // Build Tray
   buildTool = $state('Walls')
+  selectFilter = $state('')
+  isMultiSelect = $state(false)
+  selectionCount = $state(0)
+  deckTool = $state('Deck')
+  pathSurface = $state('Dirt')
+  pathWidth = $state('Standard')
+  hasSelectedPath = $state(false)
+  greeneryMix = $state('grove')
+  greeneryAssetId = $state('')
+  greeneryMode = $state<'place' | 'brush' | 'erase'>('place')
+  greenerySize = $state('M')
+  greeneryDensity = $state(0.6)
+  greeneryScaleVar = $state(0.25)
   isRoomTool = $state(false)
   buildCaption = $state('')
   buildCaptionHidden = $state(false)
   buildDetails = $state.raw<BuildChoiceItem[]>([])
 
   onSelectBuildTool: (tool: string) => void = () => {}
+  onToggleSelect: () => void = () => {}
+  onSetSelectFilter: (noun: string) => void = () => {}
+  onToggleMultiSelect: () => void = () => {}
+  onSetDeckTool: (tool: string) => void = () => {}
+  onSetPathSurface: (surface: string) => void = () => {}
+  onSetPathWidth: (width: string) => void = () => {}
+  onEraseSelectedPath: () => void = () => {}
+  onClearPathSelection: () => void = () => {}
+  onSetGreeneryMix: (mix: string) => void = () => {}
+  onSetGreeneryAsset: (asset: CatalogAsset) => void = () => {}
+  onSetGreeneryMode: (mode: 'place' | 'brush' | 'erase') => void = () => {}
+  onSetGreenerySize: (size: string) => void = () => {}
+  onSetGreeneryDensity: (density: number) => void = () => {}
+  onSetGreeneryScaleVar: (scaleVar: number) => void = () => {}
   onToggleRoomTool: () => void = () => {}
 
   // Furnish Dock & Catalog
@@ -105,9 +163,10 @@ class EditorState {
   canResetTransform = $state(false)
   telemetry = $state.raw<TelemetryState>({ visible: false, text: '', x: 0, y: 0 })
 
-  // Light Studio
+  // Light Studio & Style Studio
   inspectorView = $state<InspectorView>('selection')
   selectedLight = $state.raw<LightState | null>(null)
+  selectedStyle = $state.raw<StyleState | null>(null)
   isNightPreview = $state(false)
 
   // Builder action hooks
@@ -130,6 +189,20 @@ class EditorState {
   onCommitLightPreview: () => void = () => {}
   onToggleNightPreview: () => void = () => {}
   onResetAnchor: () => void = () => {}
+
+  // Style Studio hooks
+  onSelectStyleSlot: (slotId: string) => void = () => {}
+  onPreviewStyleSlot: (slotId: string, patch: Record<string, unknown>) => void = () => {}
+  onChangeStyleSlot: (slotId: string, patch: Record<string, unknown>) => void = () => {}
+  onCommitStylePreview: () => void = () => {}
+  onResetStyleSlot: (slotId: string) => void = () => {}
+  onResetAllStyle: () => void = () => {}
+  onCopyStyle: () => void = () => {}
+  onPasteStyle: () => void = () => {}
+  onSaveStylePalette: (name: string) => void = () => {}
+  onApplyStylePalette: (palette: SavedPalette) => void = () => {}
+  onRemoveStylePalette: (id: string) => void = () => {}
+  onToggleNeutralPreview: () => void = () => {}
 
   // Derived catalog filtering
   categories = $derived.by(() => {

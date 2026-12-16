@@ -1,7 +1,7 @@
-import { applyClothing, applyLook, clothingSlots, isSameAppearance, isWearingLook, optionalSlots, slotLabels } from '../../engine/avatars/outfits.js'
+import { applyClothing, applyLook, clothingSlots, extrasSlots, isSameAppearance, isWearingLook, optionalSlots, retiredShoes, slotLabels } from '../../engine/avatars/outfits.js'
 import { defaultUnderwear, getWornSlots, underwearPatterns } from '../../engine/avatars/wardrobe.js'
 import { getFrontChoices, getHairStyle } from '../../engine/avatars/hair.js'
-import { eyeShapes, eyeTilt, shapeControls } from '../../engine/avatars/shapes.js'
+import { eyeShapes, shapeControls } from '../../engine/avatars/shapes.js'
 import { maxSavedLooks } from '../../engine/avatars/profile.js'
 import { patternLabels, wardrobeState, type SavedLook, type ThumbRequest } from '../../state/wardrobe.svelte'
 
@@ -13,6 +13,9 @@ export interface Tile {
   selected?: boolean
   // A selected tile with an editor opens it on the next tap.
   canEdit?: boolean
+  canRemove?: boolean
+  onRemove?: () => void
+  look?: SavedLook
   isAction?: boolean
   isFavorite?: boolean
   icon?: string
@@ -23,9 +26,18 @@ export interface Tile {
 }
 
 const faceKeys = new Set(['FaceWidth', 'Chin'])
-export const faceControls = shapeControls.filter((control: any) => faceKeys.has(control.key))
-export const bodyControls = shapeControls.filter((control: any) => !faceKeys.has(control.key))
-export const allControls = [...shapeControls, eyeTilt] as { key: string; label: string; min?: number; max: number }[]
+export const faceControls = shapeControls.filter((control: any) => faceKeys.has(control.key)) as {
+  key: string
+  label: string
+  min?: number
+  max: number
+}[]
+export const bodyControls = shapeControls.filter((control: any) => !faceKeys.has(control.key)) as {
+  key: string
+  label: string
+  min?: number
+  max: number
+}[]
 
 // Proportions read as a share of their range, with the starting shape at zero.
 export const formatShape = (value: number, max: number) => {
@@ -72,20 +84,15 @@ const lookTiles = (active: any): Tile[] => {
     .map(look => {
       const next = applyLook(active, look)
       const selected = isWearingLook(active, look)
-      const openActions = () => (wardrobeState.detail = { kind: 'look', lookId: look.id, view: 'actions' })
       return {
         id: look.id,
         label: look.name,
         description: `${look.name}, ${look.scope === 'full' ? 'full look' : 'outfit'}`,
         selected,
-        canEdit: true,
         isFavorite: look.isFavorite,
+        look,
         thumb: { crop: 'look', appearance: next },
-        onPick: () => {
-          if (selected) return openActions()
-          wardrobeState.onWearLook(look)
-          openActions()
-        }
+        onPick: () => wardrobeState.onWearLook(look)
       }
     })
   if (looks.length >= maxSavedLooks) return saved
@@ -99,23 +106,9 @@ const lookTiles = (active: any): Tile[] => {
   return [save, ...saved]
 }
 
-const shapeTile = (active: any, control: { key: string; label: string; max: number }, crop: string): Tile => {
-  const value = active.shapes[control.key] ?? 0
-  return {
-    id: control.key,
-    label: control.label,
-    value: formatShape(value, control.max),
-    description: `Adjust ${control.label}, ${formatShape(value, control.max)}`,
-    thumb: { crop, appearance: headPortrait(active) },
-    onPick: () => wardrobeState.onAdjust(control.key)
-  }
-}
-
 const faceTiles = (active: any): Tile[] => {
-  if (wardrobeState.collection.face === 'features') {
-    return faceControls.map((control: any) => shapeTile(active, control, 'face'))
-  }
-  const shapes: Tile[] = eyeShapes.map(preset => ({
+  if (wardrobeState.collection.face !== 'eyes' || wardrobeState.eyesTool !== 'shape') return []
+  return eyeShapes.map(preset => ({
     id: preset.label,
     label: preset.label,
     selected:
@@ -126,15 +119,6 @@ const faceTiles = (active: any): Tile[] => {
     },
     onPick: () => wardrobeState.onChooseEyeShape(preset)
   }))
-  const tilt: Tile = {
-    id: eyeTilt.key,
-    label: 'Tilt',
-    value: formatShape(active.shapes[eyeTilt.key] ?? 0, eyeTilt.max),
-    icon: 'Edit',
-    isAction: true,
-    onPick: () => wardrobeState.onAdjust(eyeTilt.key)
-  }
-  return [...shapes, tilt]
 }
 
 const hairTiles = (active: any): Tile[] => {
@@ -178,29 +162,42 @@ const underwearTiles = (active: any): Tile[] => {
 
 const itemThumb = (active: any, slot: string, id: string) => {
   const dyes = active.dyes[slot]?.[id]
+  const patterns = active.patterns?.[slot]?.[id]
   return {
     crop: slot,
-    appearance: portrait(active, { [slot]: id }, { dyes: dyes ? { [slot]: { [id]: dyes } } : {} })
+    appearance: portrait(
+      active,
+      { [slot]: id },
+      {
+        dyes: dyes ? { [slot]: { [id]: dyes } } : {},
+        patterns: patterns ? { [slot]: { [id]: patterns } } : {}
+      }
+    )
   }
 }
 
-const wearingTiles = (active: any): Tile[] => {
+const wearingTiles = (active: any, scope: 'all' | 'extras'): Tile[] => {
   const worn = getWornSlots(active.slots)
-  const pieces: Tile[] = clothingSlots
+  const slotList = scope === 'extras' ? extrasSlots : clothingSlots
+  const pieces: Tile[] = slotList
     .filter(slot => worn[slot])
     .map(slot => {
       const id = worn[slot] as string
       const item = wardrobeState.itemIndex[slot]?.find(entry => entry.id === id)
       const category = slotLabels[slot as keyof typeof slotLabels]
+      const canRemove = optionalSlots.includes(slot)
       return {
         id: `wearing-${slot}`,
-        label: category,
+        label: item?.label ?? category,
         description: `Edit ${item?.label ?? ''} ${category}`,
         canEdit: true,
+        canRemove,
+        onRemove: canRemove ? () => wardrobeState.onChooseItem(slot, null) : undefined,
         thumb: itemThumb(active, slot, id),
         onPick: () => wardrobeState.onEditItem(slot)
       }
     })
+  if (scope === 'extras') return pieces
   // The fitted base is always worn, even under a dress.
   const base: Tile = {
     id: 'wearing-underwear',
@@ -213,12 +210,10 @@ const wearingTiles = (active: any): Tile[] => {
   return [...pieces, base]
 }
 
-const clothesTiles = (active: any): Tile[] => {
-  const slot = wardrobeState.collection.clothes
-  if (slot === 'wearing') return wearingTiles(active)
-  if (slot === 'underwear') return underwearTiles(active)
+const slotTiles = (active: any, slot: string): Tile[] => {
   const worn = getWornSlots(active.slots)[slot] ?? null
-  const items: Tile[] = (wardrobeState.itemIndex[slot] ?? []).map(item => {
+  const offered = (wardrobeState.itemIndex[slot] ?? []).filter(item => item.id === worn || !(slot === 'feet' && retiredShoes.has(item.id)))
+  const items: Tile[] = offered.map(item => {
     const selected = worn === item.id
     const failed = wardrobeState.failedKey === `${slot}:${item.id}`
     return {
@@ -244,6 +239,19 @@ const clothesTiles = (active: any): Tile[] => {
   return [none, ...items]
 }
 
+const clothesTiles = (active: any): Tile[] => {
+  const slot = wardrobeState.collection.clothes
+  if (slot === 'wearing') return wearingTiles(active, 'all')
+  if (slot === 'underwear') return underwearTiles(active)
+  return slotTiles(active, slot)
+}
+
+const extrasTiles = (active: any): Tile[] => {
+  const slot = wardrobeState.collection.extras
+  if (slot === 'wearing') return wearingTiles(active, 'extras')
+  return slotTiles(active, slot)
+}
+
 export const getTiles = (): Tile[] => {
   const active = wardrobeState.profile?.active
   if (!active || !wardrobeState.catalog) return []
@@ -251,6 +259,7 @@ export const getTiles = (): Tile[] => {
   if (tab === 'looks') return lookTiles(active)
   if (tab === 'face') return faceTiles(active)
   if (tab === 'hair') return hairTiles(active)
-  if (tab === 'body') return bodyControls.map((control: any) => shapeTile(active, control, control.key))
+  if (tab === 'body') return []
+  if (tab === 'extras') return extrasTiles(active)
   return clothesTiles(active)
 }

@@ -1,84 +1,109 @@
 <script lang="ts">
   import '@tasteee/zest/z-button'
   import '@tasteee/zest/z-color-picker'
+  import '@tasteee/zest/z-separator'
+  import type { Snippet } from 'svelte'
   import { nameColor, wardrobeState } from '../state/wardrobe.svelte'
   import { rail } from './rail'
   import Icon from './Icon.svelte'
 
-  interface Props {
+  interface PropsT {
     colors: string[]
     current: string
     original?: string
     label: string
+    isHeaderHidden?: boolean
+    headerPrefix?: Snippet
     onPreview: (hex: string) => void
     onCommit: () => void
   }
 
-  let { colors, current, original, label, onPreview, onCommit }: Props = $props()
+  const props: PropsT = $props()
 
   let pickerEl = $state<(HTMLElement & { formats?: string[] }) | null>(null)
-  let chosen = $derived(current?.toLowerCase())
-  // Custom picks stay one tap away for the rest of the session.
-  const nameOf = (hex: string) =>
-    original && hex?.toLowerCase() === original.toLowerCase() ? "Original" : nameColor(hex)
-  let shown = $derived([...new Set([...colors, ...wardrobeState.recentColors])])
+  let chosenHex = $derived(props.current?.toLowerCase() ?? '')
+  let shownColors = $derived([...new Set([...props.colors, ...wardrobeState.recentColors])])
+
+  const getColorLabel = (hex: string): string => {
+    const isOriginal = Boolean(props.original && hex?.toLowerCase() === props.original.toLowerCase())
+    if (isOriginal) return 'Original'
+    return nameColor(hex)
+  }
 
   $effect(() => {
     if (pickerEl) pickerEl.formats = ['hex']
   })
 
-  const pick = (hex: string) => {
-    onPreview(hex)
-    onCommit()
+  const pickSwatch = (hex: string) => {
+    props.onPreview(hex)
+    props.onCommit()
     navigator.vibrate?.(6)
   }
 
   const readColorValue = (event: Event): string => {
     const detail = (event as CustomEvent<{ value?: string }>).detail
     if (detail?.value) return detail.value
-    return String((event.currentTarget as HTMLElement & { value?: string }).value ?? current)
+    const target = event.currentTarget as HTMLElement & { value?: string }
+    return String(target.value ?? props.current)
   }
 
-  const finishCustom = (event: Event) => {
+  const finishCustomColor = (event: Event) => {
     const hex = readColorValue(event).toLowerCase()
-    pick(hex)
-    if (colors.includes(hex)) return
-    wardrobeState.recentColors = [hex, ...wardrobeState.recentColors.filter(item => item !== hex)].slice(0, 4)
+    pickSwatch(hex)
+    if (props.colors.includes(hex)) return
+    const nextRecent = [hex, ...wardrobeState.recentColors.filter(item => item !== hex)].slice(0, 4)
+    wardrobeState.recentColors = nextRecent
   }
 </script>
 
-<div class="wardrobe-colors" role="group" aria-label={label}>
-  <span class="color-name" aria-live="polite">{nameOf(chosen)}</span>
+<div class="wardrobe-colors" role="group" aria-label={props.label}>
+  {#if !props.isHeaderHidden}
+    <div class="color-head">
+      {#if props.headerPrefix}{@render props.headerPrefix()}{/if}
+      <span class="color-name" aria-live="polite">{getColorLabel(chosenHex)}</span>
+    </div>
+  {/if}
   <div class="color-row">
-    <div use:rail class="wardrobe-rail">
-      {#each shown as hex (hex)}
-        {@const selected = chosen === hex.toLowerCase()}
+    <div use:rail class="wardrobe-rail swatch-track">
+      {#each shownColors as hex (hex)}
+        {@const isSwatchSelected = chosenHex === hex.toLowerCase()}
         <z-button
           class="wardrobe-swatch"
           kind="solid"
           size="sm"
           is-icon
           style:--swatch={hex}
-          aria-label={nameOf(hex)}
-          title={nameOf(hex)}
-          aria-pressed={selected}
-          onclick={() => pick(hex)}
+          aria-label={getColorLabel(hex)}
+          title={getColorLabel(hex)}
+          aria-pressed={isSwatchSelected}
+          onclick={() => pickSwatch(hex)}
         >
-          {#if selected}<span class="swatch-check"><Icon name="Check" /></span>{/if}
+          {#if isSwatchSelected}
+            <span class="swatch-check" aria-hidden="true"><Icon name="Check" /></span>
+          {/if}
         </z-button>
       {/each}
     </div>
+    <z-separator is-vertical class="swatch-divider"></z-separator>
     <z-color-picker
       class="wardrobe-custom"
       bind:this={pickerEl}
       format="hex"
       placement="top"
       aria-label="Custom color"
-      value={current}
-      oninput={(e: Event) => onPreview(readColorValue(e))}
-      onchange={finishCustom}
+      value={props.current}
+      oninput={(event: Event) => props.onPreview(readColorValue(event))}
+      onchange={finishCustomColor}
     >
-      <z-button slot="trigger" class="custom-trigger" kind="soft" size="sm" is-icon aria-label="Custom color" title="Custom color">
+      <z-button
+        slot="trigger"
+        class="custom-trigger"
+        kind="soft"
+        size="sm"
+        is-icon
+        aria-label="Custom color"
+        title="Custom color"
+      >
         <Icon name="Plus" />
       </z-button>
     </z-color-picker>

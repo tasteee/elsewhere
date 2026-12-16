@@ -41,6 +41,19 @@
 
   <div class="selection-actions">
     <z-button
+      id="styleMode"
+      kind="soft"
+      size="sm"
+      aria-controls="styleStudio"
+      aria-expanded={editorState.inspectorView === 'style'}
+      hidden={!editorState.selectedStyle?.slots?.length}
+      onclick={() => editorState.onSetInspectorView('style')}
+    >
+      Style
+      <span slot="end" aria-hidden="true">›</span>
+    </z-button>
+
+    <z-button
       id="lightMode"
       kind="soft"
       size="sm"

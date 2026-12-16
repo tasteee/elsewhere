@@ -28,9 +28,12 @@
   import {
     editorState,
     type CatalogFinish,
+    type InspectorView,
     type LightState,
+    type StyleState,
     type TelemetryState
   } from '../state/editor.svelte'
+  import { applyItemStyle } from '../engine/itemStyle.js'
 
   import TerrainLayer from './TerrainLayer.svelte'
   import MapLocator from './MapLocator.svelte'
@@ -266,6 +269,7 @@
       g.rotation.y = record.r || 0
       g.scale.setScalar(record.scale || 1)
       g.userData.record = record
+      if (record.style) applyItemStyle(g, record.style, graphics.settings.usesEnvironment)
       softCorners.prepareObject(g)
       scenery.register(g)
       objects.set(record.uid, g)
@@ -527,7 +531,9 @@
       starter: starterAssets,
       getModel,
       getBase: getAssetBase,
+      usesEnvironment: graphics.settings.usesEnvironment,
       previewNight: (enabled: boolean) => daylight.setPreviewTime(enabled ? 0 : null),
+      previewNeutral: (enabled: boolean) => daylight.setPreviewTime(enabled ? 12 : null),
       surface: renderer.domElement,
       cancelCamera: () => cameraDrag?.cancel(),
       inspect: (record: any) => studio.inspect(record),
@@ -551,10 +557,13 @@
           editorState.canResetTransform = canReset
         },
         setTelemetry: (telemetry: TelemetryState) => (editorState.telemetry = telemetry),
-        setInspectorView: (view: 'selection' | 'studio' | 'origin') => (editorState.inspectorView = view),
+        setInspectorView: (view: InspectorView) => (editorState.inspectorView = view),
         setLight: (light: LightState | null, nightPreview: boolean) => {
           editorState.selectedLight = light
           editorState.isNightPreview = nightPreview
+        },
+        setStyle: (style: StyleState | null) => {
+          editorState.selectedStyle = style
         },
         closeSearch: () => editorState.closeSearch()
       }
@@ -576,6 +585,18 @@
     editorState.onCommitLightPreview = builder.commitLightPreview
     editorState.onToggleNightPreview = builder.toggleNightPreview
     editorState.onResetAnchor = builder.resetAnchor
+    editorState.onSelectStyleSlot = builder.selectStyleSlot
+    editorState.onPreviewStyleSlot = builder.previewStyleSlot
+    editorState.onChangeStyleSlot = builder.changeStyleSlot
+    editorState.onCommitStylePreview = builder.commitStylePreview
+    editorState.onResetStyleSlot = builder.resetStyleSlot
+    editorState.onResetAllStyle = builder.resetAllStyle
+    editorState.onCopyStyle = builder.copyStyle
+    editorState.onPasteStyle = builder.pasteStyle
+    editorState.onSaveStylePalette = builder.saveStylePalette
+    editorState.onApplyStylePalette = builder.applyStylePalette
+    editorState.onRemoveStylePalette = builder.removeStylePalette
+    editorState.onToggleNeutralPreview = builder.toggleNeutralPreview
 
     const fittingRoom = createFittingStage({
       renderer,
@@ -830,6 +851,14 @@
       vfx,
       camera,
       scene,
+      ground,
+      scenery,
+      add,
+      appendRecord: (record: any) => records.push(record),
+      removeRecord: (record: any) => {
+        records = records.filter(item => item.uid !== record.uid)
+      },
+      save,
       surface: renderer.domElement,
       avatar,
       objects,
@@ -869,6 +898,7 @@
         needsShadows = true
       },
       ui: {
+        setTelemetry: (telemetry: TelemetryState) => (editorState.telemetry = telemetry),
         sync: (next: any) => {
           editorState.mode = next.mode
           editorState.storey = next.storey
@@ -876,6 +906,19 @@
           editorState.wallView = next.wallView
           editorState.isGridEnabled = next.isGridEnabled
           editorState.buildTool = next.buildTool
+          editorState.selectFilter = next.selectFilter ?? ''
+          editorState.isMultiSelect = Boolean(next.isMultiSelect)
+          editorState.selectionCount = Number(next.selectionCount ?? 0)
+          editorState.deckTool = next.deckTool ?? 'Deck'
+          editorState.pathSurface = next.pathSurface ?? 'Dirt'
+          editorState.pathWidth = next.pathWidth ?? 'Standard'
+          editorState.hasSelectedPath = Boolean(next.hasSelectedPath)
+          editorState.greeneryMix = next.greeneryMix ?? 'grove'
+          editorState.greeneryAssetId = next.greeneryAssetId ?? ''
+          editorState.greeneryMode = next.greeneryMode ?? 'place'
+          editorState.greenerySize = next.greenerySize ?? 'M'
+          editorState.greeneryDensity = next.greeneryDensity ?? 0.6
+          editorState.greeneryScaleVar = next.greeneryScaleVar ?? 0.25
           editorState.isRoomTool = next.isRoomTool
           editorState.buildCaption = next.buildCaption
           editorState.buildCaptionHidden = next.buildCaptionHidden
@@ -891,6 +934,20 @@
     editorState.onToggleGrid = studio.toggleGrid
     editorState.onOrbitStep = studio.orbitStep
     editorState.onSelectBuildTool = studio.selectTool
+    editorState.onToggleSelect = studio.toggleSelect
+    editorState.onSetSelectFilter = studio.setSelectFilter
+    editorState.onToggleMultiSelect = studio.toggleMultiSelect
+    editorState.onSetDeckTool = studio.setDeckTool
+    editorState.onSetPathSurface = studio.setPathSurface
+    editorState.onSetPathWidth = studio.setPathWidth
+    editorState.onEraseSelectedPath = studio.eraseSelectedPath
+    editorState.onClearPathSelection = studio.clearPathSelection
+    editorState.onSetGreeneryMix = studio.setGreeneryMix
+    editorState.onSetGreeneryAsset = studio.setGreeneryAsset
+    editorState.onSetGreeneryMode = studio.setGreeneryMode
+    editorState.onSetGreenerySize = studio.setGreenerySize
+    editorState.onSetGreeneryDensity = studio.setGreeneryDensity
+    editorState.onSetGreeneryScaleVar = studio.setGreeneryScaleVar
     editorState.onToggleRoomTool = studio.toggleRoomTool
 
     let elapsed = 0
@@ -1081,7 +1138,7 @@
         share: Math.max(0, sunShare) * (1 - weatherState.cloud * 0.8),
         color: daylight.getSunColor()
       })
-      if (needsShadows && !building) motion.refresh(objects, studio.houses.solids)
+      if (needsShadows && !building) motion.refresh(objects, studio.getSolids())
       cameraDrag.update(dt)
 
       if (baselineSession) {

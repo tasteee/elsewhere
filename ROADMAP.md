@@ -314,7 +314,7 @@ Follow the [terrain and water design](docs/island-design.md#terraforming-and-und
 
   Update affected terrain, shoreline, pond edges, collision, camera clearance and object heights together. Preview conflicts under buildings and allow cancel before committing. Try raising land under one stair. Cancel must restore the old route and all attached pieces together.
 
-- [ ] **Draw a path from the shore to the front door**
+- [x] **Draw a path from the shore to the front door**
 
   Draw paths with endpoints, width, curves and surface choices such as dirt, stone and planks. Fit slopes, join intersections and keep thresholds walkable. Walk across a bend, a junction and a sloped step. Drag both endpoints on a phone and undo the last bend.
 
@@ -328,7 +328,7 @@ Follow the [terrain and water design](docs/island-design.md#terraforming-and-und
 
   Adopt the [Build touch rules](DESIGN.md). One finger orbits, two pan, pinch zooms. With Walls active, hold about 400 ms to draw or use Two taps. Test a quick drag, interrupted hold, pinch during preview, lost capture and a valid wall with exactly one Undo. A second finger cancels a pending hold. Lifting after a camera gesture must never place a wall.
 
-- [ ] **Paint a grove and still move one tree**
+- [x] **Paint a grove and still move one tree**
 
   Build a [vegetation brush](docs/island-design.md#paint-ground-or-brush-in-a-grove) with stable preview, selective erase, density, uniform size variation and single-stroke undo. Protect paths, water, houses, planted beds and manual placements. Keep individual trees editable in Furnish. Keep the preview seed fixed through release. Erase only brushed plants and confirm a hand-placed tree survives.
 
@@ -336,7 +336,7 @@ Follow the [terrain and water design](docs/island-design.md#terraforming-and-und
 
   Add [straight diagonal walls](docs/island-design.md#walls-and-corners), adjustable heights, half walls and partitions. Try short angled segments for softer corners. Exclude circular walls and room duplication. Close a small bay with two diagonals. Verify room detection, paint boundaries and the join where a half wall meets a full wall.
 
-- [ ] **Build lofts, sunken rooms and porches**
+- [x] **Build lofts, sunken rooms and porches**
 
   Add [split levels and lofts](docs/island-design.md#floors-lofts-and-outdoor-spaces), balconies, porches, decks, railings and fences. Keep existing levels intact when adding stairs. Walk from the lower floor up to the loft. Check stair openings, clearance below the loft and guardrails at exposed edges.
 
@@ -344,11 +344,11 @@ Follow the [terrain and water design](docs/island-design.md#terraforming-and-und
 
   Test a finite storey cap with 2, 6, 12 and 24 furnished levels. Treat 24 as a proposal until device checks and basement counting are settled. Record load time, memory, floor changes and the slowest edit for each height. Stop before risking a player save.
 
-- [ ] **Bring daylight in through the roof**
+- [x] **Bring daylight in through the roof**
 
   Support [glass roofs and skylights](docs/island-design.md#roofs-and-daylight) on automatic roof shapes. Check light and rain shelter in cutaway view. Stand below a skylight during rain. Moving the camera to hide the roof must leave its shelter intact.
 
-- [ ] **Move a whole house with everything inside**
+- [x] **Move a whole house with everything inside**
 
   Offer [free placement and whole-building movement](docs/island-design.md#creative-freedom-and-moving-a-building). Preserve furniture, IDs, attachments and lighting groups in a single undoable move. Preview the footprint at the new site. Cancel on a bad slope, then try level ground and verify the stairs, bulbs and wall mounts.
 
@@ -484,15 +484,15 @@ Follow the [water design](docs/island-design.md#swimming-and-underwater-homes). 
 
   Consume the [3.3 catalog manifests](#33-automated-catalog-analysis-tool) for [editable parts](docs/island-design.md#customizing-parts-without-reauthoring-every-glb). Support per-placement overrides and shared-material isolation. Test custom textures and separate per-part glow from room illumination. Measure actual coverage before prioritizing asset fixes. Load two copies sharing a material. Change one, undo and reload. Compare both with an untouched catalog preview.
 
-- [ ] **Give each part its own color and finish**
+- [x] **Give each part its own color and finish**
 
   Expose named material slots such as upholstery, frame, hardware and trim. Add swatches, custom colors, recent colors, finish selectors and reset per slot. Reset just the handle and confirm the drawer color stays put. Hide controls that the model cannot support.
 
-- [ ] **Turn patterns and swap optional pieces**
+- [x] **Turn patterns and swap optional pieces**
 
   Add repeatable patterns with scale and rotation controls where UVs allow. Support optional model parts and safe variants from asset metadata. Store only overrides on each placement. Try a repeating stripe across a seam and on a model with no texture coordinates. Only offer a pattern where it can wrap cleanly.
 
-- [ ] **Copy colors between pieces and save favorite combinations**
+- [x] **Copy colors between pieces and save favorite combinations**
 
   Add copy/paste style and saved palettes. Show a live preview with cancel, undo and a neutral lighting preview for matching colors. Preview on an item with fewer parts. Show unmatched parts and keep the original colors on Cancel.
 

@@ -14,7 +14,7 @@ import {
   readProfile,
   writeProfile
 } from './profile.js'
-import { applyClothing, applyLook, clothingSlots, slotLabels, wearItem } from './outfits.js'
+import { applyClothing, applyLook, clothingSlots, extrasSlots, slotLabels, wearItem } from './outfits.js'
 import { hasHeadwear, withoutHeadwear } from './hair.js'
 import { createFittingCamera } from './fitting-camera.js'
 import { createFittingEffects } from './fitting-effects.js'
@@ -97,7 +97,12 @@ export const createFittingStage = (game: FittingStageOptions) => {
 
   const getFrame = () => {
     const tab = wardrobeState.activeTab
-    if (tab === 'face' || tab === 'hair') return tab
+    if (tab === 'face') return wardrobeState.collection.face === 'eyes' ? 'eyes' : 'face'
+    if (tab === 'hair') return 'hair'
+    if (tab === 'extras') {
+      const collection = wardrobeState.collection.extras
+      return collection === 'wearing' ? 'body' : collection
+    }
     if (tab !== 'clothes') return 'body'
     const collection = wardrobeState.collection.clothes
     if (collection === 'wearing') return 'body'
@@ -215,7 +220,7 @@ export const createFittingStage = (game: FittingStageOptions) => {
       const hideHeadwear = isHair && wardrobeState.isHeadwearHidden
       const showBase = isBaseView()
       const visible = hideHeadwear ? withoutHeadwear(slots) : slots
-      const covered = showBase ? { dress: null, top: null, bottom: null, hosiery: null } : {}
+      const covered = showBase ? { dress: null, top: null, bottom: null, hosiery: null, tights: null, legLeft: null, legRight: null } : {}
       const appearance = { ...next.active, slots: { ...visible, ...covered } }
       const wasShown = await avatar.setLook(appearance)
       if (!isOpen || ticket !== requestCount || !wasShown) return false
@@ -303,12 +308,13 @@ export const createFittingStage = (game: FittingStageOptions) => {
   const selectTab = async (tabId: WardrobeTab) => {
     if (wardrobeState.activeTab === tabId) {
       wardrobeState.level = wardrobeState.level === 'peek' ? 'browse' : 'peek'
-      wardrobeState.isPicking = false
       return
     }
     const wasHair = wardrobeState.activeTab === 'hair'
     wardrobeState.detail = null
-    wardrobeState.isPicking = false
+    wardrobeState.renameLookId = null
+    wardrobeState.eyesTool = 'shape'
+    wardrobeState.hairTool = 'browse'
     wardrobeState.isSearching = false
     wardrobeState.query = ''
     wardrobeState.notice = ''
@@ -319,6 +325,7 @@ export const createFittingStage = (game: FittingStageOptions) => {
     preview?.restore()
     preview?.selectFrame(getFrame())
     if (tabId === 'face') preview?.faceFront()
+    if (tabId === 'extras' && wardrobeState.collection.extras === 'earrings') preview?.faceAngle(0.48)
     syncBaseView()
     if (!profile || (!isHair && !wasHair)) return
     wardrobeState.hasHeadwear = false
@@ -326,16 +333,19 @@ export const createFittingStage = (game: FittingStageOptions) => {
   }
 
   const selectCollection = (id: string) => {
-    wardrobeState.collection[wardrobeState.activeTab] = id
-    wardrobeState.isPicking = false
+    const tab = wardrobeState.activeTab
+    wardrobeState.collection[tab] = id
+    wardrobeState.eyesTool = 'shape'
+    wardrobeState.hairTool = 'browse'
     wardrobeState.query = ''
     preview?.selectFrame(getFrame())
+    if (tab === 'face') preview?.faceFront()
+    if (tab === 'extras' && id === 'earrings') preview?.faceAngle(0.48)
     syncBaseView()
   }
 
   const openDetail = (detail: typeof wardrobeState.detail, frame: string | null) => {
     wardrobeState.detail = detail
-    wardrobeState.isPicking = false
     wardrobeState.notice = ''
     if (wardrobeState.level === 'peek') wardrobeState.level = 'browse'
     syncBaseView()
@@ -347,22 +357,33 @@ export const createFittingStage = (game: FittingStageOptions) => {
   const editItem = (slot: string) => {
     const itemId = profile && getWornSlots(profile.active.slots)[slot]
     if (!itemId) return
-    openDetail({ kind: 'item', slot, itemId, region: null }, getEditFrame(slot))
+    openDetail({ kind: 'item', slot, itemId, region: null, channel: 'color1' }, getEditFrame(slot))
+    if (slot === 'earrings') preview?.faceAngle(0.48)
     syncDyeRoles()
     const main = wardrobeState.dyeRoles[0]
     if (!main || wardrobeState.detail?.kind !== 'item') return
-    wardrobeState.detail = { ...wardrobeState.detail, region: main.role }
+    wardrobeState.detail = {
+      ...wardrobeState.detail,
+      region: main.role,
+      channel: main.pattern !== 'solid' ? 'pattern' : 'color1'
+    }
     effects.flashDye(avatar, slot, main.role)
   }
 
   const selectRegion = (role: string) => {
     const detail = wardrobeState.detail
     if (detail?.kind !== 'item') return
-    wardrobeState.detail = { ...detail, region: role }
+    const nextRole = wardrobeState.dyeRoles.find(entry => entry.role === role)
+    const nextChannel = nextRole && nextRole.pattern !== 'solid' ? detail.channel : 'color1'
+    wardrobeState.detail = { ...detail, region: role, channel: nextChannel }
     effects.flashDye(avatar, detail.slot, role)
   }
 
   const goBack = () => {
+    if (wardrobeState.renameLookId) {
+      wardrobeState.renameLookId = null
+      return
+    }
     if (wardrobeState.isSearching) {
       wardrobeState.isSearching = false
       wardrobeState.query = ''
@@ -372,10 +393,6 @@ export const createFittingStage = (game: FittingStageOptions) => {
       wardrobeState.detail = null
       preview?.restore()
       syncBaseView()
-      return
-    }
-    if (wardrobeState.isPicking) {
-      wardrobeState.isPicking = false
       return
     }
     if (wardrobeState.level === 'library') {
@@ -399,7 +416,8 @@ export const createFittingStage = (game: FittingStageOptions) => {
     const hit = raycaster.intersectObjects(meshes, false)[0]
     const slot = hit?.object.userData.slot
     if (!clothingSlots.includes(slot)) return
-    if (wardrobeState.activeTab !== 'clothes') selectTab('clothes')
+    const targetTab: WardrobeTab = extrasSlots.includes(slot) ? 'extras' : 'clothes'
+    if (wardrobeState.activeTab !== targetTab) selectTab(targetTab)
     editItem(slot)
   }
 
@@ -487,10 +505,12 @@ export const createFittingStage = (game: FittingStageOptions) => {
       isOpen: true,
       activeTab: 'clothes',
       level: 'browse',
-      isPicking: false,
+      eyesTool: 'shape',
+      hairTool: 'browse',
       isSearching: false,
       query: '',
       detail: null,
+      renameLookId: null,
       notice: '',
       failedKey: '',
       showSessionFallback: false
@@ -598,13 +618,11 @@ export const createFittingStage = (game: FittingStageOptions) => {
     onChooseLook: chooseLook,
     onChooseItem: chooseItem,
     onEditItem: editItem,
-    onEditUnderwear: () => openDetail({ kind: 'underwear', part: 'color' }, 'underwear'),
-    onSelectRegion: selectRegion,
-    onAdjust: (shapeKey: string) => {
-      const frame = shapeKey === 'FaceWidth' || shapeKey === 'Chin' || shapeKey === 'Upturn' ? 'face' : 'body'
-      openDetail({ kind: 'adjust', key: shapeKey }, frame)
-      if (frame === 'face') preview?.faceFront()
+    onEditUnderwear: () => {
+      const pat = profile?.active?.underwear?.pattern ?? defaultUnderwear.pattern
+      openDetail({ kind: 'underwear', zone: 'fabric', channel: pat !== 'solid' ? 'pattern' : 'color1' }, 'underwear')
     },
+    onSelectRegion: selectRegion,
     onBack: goBack,
     onWearLook: (look: SavedLook) =>
       requestLook(draft => {
@@ -641,13 +659,42 @@ export const createFittingStage = (game: FittingStageOptions) => {
       avatar.setDyes(dyes, slot)
       syncProfileToState()
     },
+    onPreviewPattern: (slot: string, itemId: string, role: string, pattern: string, tint?: string) => {
+      if (!profile || !avatar) return
+      profile.active.patterns = profile.active.patterns ?? {}
+      const patterns = profile.active.patterns
+      if (pattern === 'solid') {
+        if (patterns[slot]?.[itemId]) {
+          delete patterns[slot][itemId][role]
+          if (!Object.keys(patterns[slot][itemId]).length) delete patterns[slot][itemId]
+          if (!Object.keys(patterns[slot]).length) delete patterns[slot]
+        }
+        if (!Object.keys(patterns).length) delete profile.active.patterns
+      } else {
+        patterns[slot] = patterns[slot] ?? {}
+        patterns[slot][itemId] = patterns[slot][itemId] ?? {}
+        const prevTint = patterns[slot][itemId][role]?.tint ?? '#ffffff'
+        patterns[slot][itemId][role] = { pattern, tint: tint ?? prevTint }
+      }
+      avatar.setPatterns(profile.active.patterns ?? {}, slot)
+      syncProfileToState()
+    },
     onResetDye: (slot: string, itemId: string, role: string | null) => {
       if (!profile || !avatar) return
       const roles = profile.active.dyes[slot]?.[itemId]
-      if (!roles) return
-      if (role) delete roles[role]
-      if (!role || !Object.keys(roles).length) delete profile.active.dyes[slot][itemId]
+      if (roles) {
+        if (role) delete roles[role]
+        if (!role || !Object.keys(roles).length) delete profile.active.dyes[slot][itemId]
+      }
+      const patRoles = profile.active.patterns?.[slot]?.[itemId]
+      if (patRoles) {
+        if (role) delete patRoles[role]
+        if (!role || !Object.keys(patRoles).length) delete profile.active.patterns[slot][itemId]
+        if (!Object.keys(profile.active.patterns[slot] ?? {}).length) delete profile.active.patterns[slot]
+        if (!Object.keys(profile.active.patterns ?? {}).length) delete profile.active.patterns
+      }
       avatar.setDyes(profile.active.dyes, slot)
+      avatar.setPatterns(profile.active.patterns ?? {}, slot)
       recordEdit()
     },
     onPreviewUnderwear: (change: Record<string, string>) => {
@@ -675,6 +722,12 @@ export const createFittingStage = (game: FittingStageOptions) => {
       profile.active.shapes[shapeKey] = value
       avatar.setShapes(profile.active.shapes)
       syncProfileToState()
+    },
+    onResetShapes: (keys: string[]) => {
+      if (!profile || !avatar) return
+      for (const key of keys) delete profile.active.shapes[key]
+      avatar.setShapes(profile.active.shapes)
+      recordEdit()
     },
     onCommitEdit: () => {
       if (profile) recordEdit()

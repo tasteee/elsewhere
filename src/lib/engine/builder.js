@@ -1,6 +1,18 @@
 import { createGizmo } from './gizmo.js'
 import { groupColorways } from './catalog.js'
 import { createAnchorEditor } from './lighting/anchor-editor.js'
+import {
+  applyItemStyle,
+  clearSlotHighlight,
+  deletePaletteEntry,
+  getObjectStyleSlots,
+  getSlotIdFromMesh,
+  highlightStyleSlot,
+  pushRecentColor,
+  readRecentColors,
+  readSavedPalettes,
+  savePaletteEntry
+} from './itemStyle.js'
 import * as T from 'three/webgpu'
 import { height, land } from './landscape.js'
 
@@ -55,12 +67,55 @@ export const createBuilder = game => {
   let isBusy = false
   let preview = null
 
-  // Light Studio state
+  // Light Studio & Style Studio state
   let inspectorView = 'selection'
   let isNightPreview = false
+  let isNeutralPreview = false
   let pendingLight = null
+  let pendingStyle = null
+  let activeStyleSlot = ''
+  let styleClipboard = null
+  let recentColors = readRecentColors()
+  let savedPalettes = readSavedPalettes()
 
   const getLight = () => (current ? game.lights.getLight(current) : null)
+
+  const syncStyleUi = () => {
+    const object = current ? objects.get(current.uid) : null
+    if (!current || !object) {
+      ui.setStyle?.(null)
+      return
+    }
+    const slots = getObjectStyleSlots(object)
+    if (!activeStyleSlot || !slots.some(s => s.id === activeStyleSlot)) {
+      activeStyleSlot = slots[0]?.id ?? ''
+    }
+    const style = current.style ?? {}
+    ui.setStyle?.({
+      slots: slots.map(s => {
+        const ov = style.slots?.[s.id]
+        return {
+          id: s.id,
+          label: s.label,
+          color: ov?.color ?? s.originalColor,
+          originalColor: s.originalColor,
+          finish: ov?.finish ?? s.originalFinish,
+          originalFinish: s.originalFinish,
+          pattern: ov?.pattern ?? 'none',
+          patternScale: ov?.patternScale ?? 1,
+          patternRotation: ov?.patternRotation ?? 0,
+          supportsPattern: s.supportsPattern,
+          isOverridden: Boolean(ov && Object.keys(ov).length > 0)
+        }
+      }),
+      activeSlotId: activeStyleSlot,
+      hasAnyOverride: Boolean(style.slots && Object.keys(style.slots).length > 0),
+      canPaste: Boolean(styleClipboard),
+      isNeutralPreview,
+      recentColors,
+      savedPalettes
+    })
+  }
 
   const syncLightUi = () => {
     const light = getLight()
@@ -188,6 +243,169 @@ export const createBuilder = game => {
     syncLightUi()
   }
 
+  const setNeutralPreview = enabled => {
+    if (isNeutralPreview === enabled) return
+    isNeutralPreview = enabled
+    game.previewNeutral?.(enabled)
+    syncStyleUi()
+  }
+
+  const restoreStyle = (record, style) => {
+    if (style && style.slots && Object.keys(style.slots).length > 0) {
+      record.style = structuredClone(style)
+    } else {
+      delete record.style
+    }
+    const obj = objects.get(record.uid)
+    if (obj) applyItemStyle(obj, record.style, game.usesEnvironment !== false)
+    if (record === current) syncStyleUi()
+    game.save()
+  }
+
+  const rememberStyle = (record, before) => {
+    const after = record.style ? structuredClone(record.style) : null
+    if (JSON.stringify(before) === JSON.stringify(after)) return
+    remember(
+      () => restoreStyle(record, before),
+      () => restoreStyle(record, after)
+    )
+  }
+
+  const commitStylePreview = () => {
+    if (!pendingStyle) return
+    const edit = pendingStyle
+    pendingStyle = null
+    rememberStyle(edit.record, edit.before)
+    syncStyleUi()
+  }
+
+  const applySlotPatch = (record, slotId, patch) => {
+    if (!record.style) record.style = { slots: {} }
+    if (!record.style.slots) record.style.slots = {}
+    const nextSlot = { ...(record.style.slots[slotId] ?? {}), ...patch }
+    for (const k of Object.keys(nextSlot)) {
+      if (nextSlot[k] === undefined || nextSlot[k] === null) delete nextSlot[k]
+    }
+    if (Object.keys(nextSlot).length === 0) delete record.style.slots[slotId]
+    else record.style.slots[slotId] = nextSlot
+    if (Object.keys(record.style.slots).length === 0) delete record.style
+    const obj = objects.get(record.uid)
+    if (obj) applyItemStyle(obj, record.style, game.usesEnvironment !== false)
+  }
+
+  const previewStyleSlot = (slotId, patch) => {
+    if (!current || isUnavailable()) return
+    const targetId = slotId || activeStyleSlot
+    if (!targetId) return
+    if (!pendingStyle || pendingStyle.record !== current || pendingStyle.slotId !== targetId) {
+      commitStylePreview()
+      pendingStyle = {
+        record: current,
+        slotId: targetId,
+        before: current.style ? structuredClone(current.style) : null
+      }
+    }
+    applySlotPatch(current, targetId, patch)
+    syncStyleUi()
+  }
+
+  const changeStyleSlot = (slotId, patch) => {
+    commitStylePreview()
+    if (!current || isUnavailable()) return
+    const targetId = slotId || activeStyleSlot
+    if (!targetId) return
+    const before = current.style ? structuredClone(current.style) : null
+    applySlotPatch(current, targetId, patch)
+    if (patch.color) recentColors = pushRecentColor(patch.color)
+    rememberStyle(current, before)
+    syncStyleUi()
+  }
+
+  const resetStyleSlot = slotId => {
+    commitStylePreview()
+    if (!current || isUnavailable()) return
+    const targetId = slotId || activeStyleSlot
+    if (!targetId || !current.style?.slots?.[targetId]) return
+    const before = structuredClone(current.style)
+    delete current.style.slots[targetId]
+    if (Object.keys(current.style.slots).length === 0) delete current.style
+    const obj = objects.get(current.uid)
+    if (obj) applyItemStyle(obj, current.style, game.usesEnvironment !== false)
+    rememberStyle(current, before)
+    syncStyleUi()
+  }
+
+  const resetAllStyle = () => {
+    commitStylePreview()
+    if (!current || isUnavailable() || !current.style) return
+    const before = structuredClone(current.style)
+    delete current.style
+    const obj = objects.get(current.uid)
+    if (obj) applyItemStyle(obj, null, game.usesEnvironment !== false)
+    rememberStyle(current, before)
+    syncStyleUi()
+  }
+
+  const selectStyleSlot = slotId => {
+    commitStylePreview()
+    activeStyleSlot = slotId
+    const obj = current ? objects.get(current.uid) : null
+    if (obj && inspectorView === 'style') {
+      highlightStyleSlot(obj, slotId)
+      setTimeout(() => {
+        if (inspectorView === 'style') clearSlotHighlight()
+      }, 420)
+    }
+    syncStyleUi()
+  }
+
+  const copyStyle = () => {
+    if (!current) return
+    styleClipboard = current.style ? structuredClone(current.style) : { slots: {} }
+    game.toast('Copied style')
+    syncStyleUi()
+  }
+
+  const pasteStyle = () => {
+    if (!current || !styleClipboard || isUnavailable()) return
+    commitStylePreview()
+    const before = current.style ? structuredClone(current.style) : null
+    const obj = objects.get(current.uid)
+    const slots = getObjectStyleSlots(obj)
+    const pasted = { slots: {} }
+    const clipValues = Object.values(styleClipboard.slots ?? {})
+    for (let i = 0; i < slots.length; i++) {
+      const s = slots[i]
+      const src = styleClipboard.slots?.[s.id] ?? clipValues[i % Math.max(1, clipValues.length)]
+      if (src) pasted.slots[s.id] = structuredClone(src)
+    }
+    if (Object.keys(pasted.slots).length > 0) current.style = pasted
+    else delete current.style
+    if (obj) applyItemStyle(obj, current.style, game.usesEnvironment !== false)
+    rememberStyle(current, before)
+    syncStyleUi()
+    game.toast('Pasted style')
+  }
+
+  const saveStylePalette = name => {
+    if (!current) return
+    const style = current.style ?? { slots: {} }
+    savedPalettes = savePaletteEntry(name, style)
+    syncStyleUi()
+    game.toast('Saved palette')
+  }
+
+  const applyStylePalette = palette => {
+    if (!current || !palette?.style || isUnavailable()) return
+    styleClipboard = structuredClone(palette.style)
+    pasteStyle()
+  }
+
+  const removeStylePalette = id => {
+    savedPalettes = deletePaletteEntry(id)
+    syncStyleUi()
+  }
+
   const anchorEditor = createAnchorEditor({
     camera,
     marker: get('lightAnchorHandle'),
@@ -203,9 +421,16 @@ export const createBuilder = game => {
     if (next === 'studio' && !getLight()) return
     if (inspectorView === 'origin') anchorEditor.cancel()
     commitLightPreview()
+    commitStylePreview()
+    clearSlotHighlight()
     inspectorView = next
-    if (next === 'selection') setNightPreview(false)
+    if (next === 'selection') {
+      setNightPreview(false)
+      setNeutralPreview(false)
+    }
+    if (next !== 'style') setNeutralPreview(false)
     ui.setInspectorView(next)
+    syncStyleUi()
     anchorEditor.update()
   }
 
@@ -235,12 +460,13 @@ export const createBuilder = game => {
     const canReset = Boolean(record.lift) || (record.scale ?? 1) !== 1
     ui.setSelection(record, name, group?.finishes ?? [], canReset)
     syncLightUi()
+    syncStyleUi()
     gizmo.update()
   }
 
   const update = () => {
     const isShowing = !game.isPaused?.() && isOpen && Boolean(current) && !drag?.started
-    gizmo.setVisible(isShowing && inspectorView !== 'origin')
+    gizmo.setVisible(isShowing && inspectorView === 'selection')
     placementGrid.visible = Boolean(drag?.spot) && isGridEnabled && !game.isPaused?.()
     anchorEditor.update()
     if (!isShowing || drag) return
@@ -411,7 +637,7 @@ export const createBuilder = game => {
       if (owner) record = owner
     })
     if (!record) return null
-    return { record, distance: result.distance, point: result.point }
+    return { record, distance: result.distance, point: result.point, mesh: result.object }
   }
 
   const getObject = hit => getObjectHit(hit)?.record ?? null
@@ -420,9 +646,16 @@ export const createBuilder = game => {
 
   const tap = event => {
     if (isUnavailable()) return
-    const record = pickObject(event)
+    const objHit = pickObjectHit(event)
+    const record = objHit?.record ?? null
     if (!isOpen && record) return game.inspect(record)
     if (!isOpen) return
+    if (inspectorView === 'style' && record === current && objHit?.mesh) {
+      const obj = objects.get(current.uid)
+      const slotId = getSlotIdFromMesh(obj, objHit.mesh)
+      if (slotId) selectStyleSlot(slotId)
+      return
+    }
     if (inspectorView !== 'origin') showSelection(record)
   }
 
@@ -609,7 +842,7 @@ export const createBuilder = game => {
       isOpen &&
       !drag &&
       !gesture &&
-      inspectorView !== 'origin' &&
+      inspectorView === 'selection' &&
       !isUnavailable()
     if (!canEdit) return
     const id = event.currentTarget.id
@@ -767,7 +1000,22 @@ export const createBuilder = game => {
     commitLightPreview,
     setInspectorView,
     toggleNightPreview: () => setNightPreview(!isNightPreview),
+    toggleNeutralPreview: () => setNeutralPreview(!isNeutralPreview),
     resetAnchor,
+    selectStyleSlot,
+    previewStyleSlot,
+    changeStyleSlot,
+    commitStylePreview,
+    resetStyleSlot,
+    resetAllStyle,
+    copyStyle,
+    pasteStyle,
+    saveStylePalette,
+    applyStylePalette,
+    removeStylePalette,
+    ensureCatalog: () => {
+      if (!requested) loadCatalog()
+    },
     isOpen: () => isOpen
   }
 }

@@ -1,12 +1,12 @@
-export type WardrobeTab = 'looks' | 'face' | 'hair' | 'body' | 'clothes'
+export type WardrobeTab = 'looks' | 'face' | 'hair' | 'body' | 'clothes' | 'extras'
 export type SheetLevel = 'peek' | 'browse' | 'library'
+
+export type PatternChannel = 'pattern' | 'color1' | 'color2'
 
 // What has replaced the browsing rows while one thing is being edited.
 export type WardrobeDetail =
-  | { kind: 'item'; slot: string; itemId: string; region: string | null }
-  | { kind: 'underwear'; part: 'color' | 'accent' | 'pattern' }
-  | { kind: 'adjust'; key: string }
-  | { kind: 'look'; lookId: string; view: 'actions' | 'rename' }
+  | { kind: 'item'; slot: string; itemId: string; region: string | null; channel: PatternChannel }
+  | { kind: 'underwear'; zone: 'fabric' | 'trim'; channel: PatternChannel }
   | null
 
 export interface DyeRole {
@@ -14,6 +14,8 @@ export interface DyeRole {
   label: string
   color: string
   original: string
+  pattern: string
+  tint: string
 }
 
 export interface WardrobeItem {
@@ -60,7 +62,8 @@ export const wardrobeTabs: { id: WardrobeTab; label: string; icon: string }[] = 
   { id: 'face', label: 'Face', icon: 'Face' },
   { id: 'hair', label: 'Hair', icon: 'Hair' },
   { id: 'body', label: 'Body', icon: 'Body' },
-  { id: 'clothes', label: 'Clothes', icon: 'Studio hanger' }
+  { id: 'clothes', label: 'Clothes', icon: 'Studio hanger' },
+  { id: 'extras', label: 'Extras', icon: 'Extras' }
 ]
 
 export const collections: Record<WardrobeTab, { id: string; label: string }[]> = {
@@ -70,29 +73,36 @@ export const collections: Record<WardrobeTab, { id: string; label: string }[]> =
   ],
   face: [
     { id: 'eyes', label: 'Eyes' },
-    { id: 'eyeColor', label: 'Eye color' },
     { id: 'features', label: 'Features' },
     { id: 'skin', label: 'Skin' }
   ],
   hair: [
     { id: 'style', label: 'Styles' },
-    { id: 'fringe', label: 'Fringe' },
-    { id: 'hairColor', label: 'Color' }
+    { id: 'fringe', label: 'Fringe' }
   ],
-  body: [{ id: 'shape', label: 'Shape' }],
+  body: [
+    { id: 'shape', label: 'Shape' },
+    { id: 'skin', label: 'Skin' }
+  ],
   clothes: [
     { id: 'wearing', label: 'Wearing' },
     { id: 'dress', label: 'Dresses' },
     { id: 'top', label: 'Tops' },
     { id: 'bottom', label: 'Bottoms' },
     { id: 'feet', label: 'Shoes' },
-    { id: 'hosiery', label: 'Hosiery' },
-    { id: 'hands', label: 'Gloves' },
+    { id: 'hosiery', label: 'Socks' },
+    { id: 'tights', label: 'Tights' },
+    { id: 'legLeft', label: 'Left leg' },
+    { id: 'legRight', label: 'Right leg' },
+    { id: 'underwear', label: 'Underwear' }
+  ],
+  extras: [
+    { id: 'wearing', label: 'Wearing' },
     { id: 'hat', label: 'Hats' },
     { id: 'accessory', label: 'Hair clips' },
     { id: 'earrings', label: 'Earrings' },
     { id: 'neck', label: 'Necklaces' },
-    { id: 'underwear', label: 'Underwear' }
+    { id: 'hands', label: 'Gloves' }
   ]
 }
 
@@ -116,8 +126,11 @@ export const nameColor = (hex: string) => colorNames[hex?.toLowerCase()] ?? "Cus
 export const patternLabels: Record<string, string> = {
   solid: 'Solid',
   stripes: 'Stripes',
-  dots: 'Dots',
-  gingham: 'Gingham'
+  plaid: 'Plaid',
+  dots: 'Polka',
+  gingham: 'Gingham',
+  diagonal: 'Twill',
+  knit: 'Knit'
 }
 
 class WardrobeState {
@@ -136,11 +149,13 @@ class WardrobeState {
     face: 'eyes',
     hair: 'style',
     body: 'shape',
-    clothes: 'wearing'
+    clothes: 'wearing',
+    extras: 'wearing'
   })
   level = $state<SheetLevel>('browse')
-  isPicking = $state(false)
   detail = $state<WardrobeDetail>(null)
+  eyesTool = $state<'shape' | 'color' | 'tune'>('shape')
+  hairTool = $state<'browse' | 'color'>('browse')
   query = $state('')
   isSearching = $state(false)
   isEyeLinked = $state(true)
@@ -157,6 +172,7 @@ class WardrobeState {
 
   discardOpen = $state(false)
   isSaveDialogOpen = $state(false)
+  renameLookId = $state<string | null>(null)
 
   catalog = $state.raw<WardrobeCatalog | null>(null)
   itemIndex = $state.raw<Record<string, WardrobeItem[]>>({})
@@ -184,7 +200,6 @@ class WardrobeState {
   onEditItem: (slot: string) => void = () => {}
   onEditUnderwear: () => void = () => {}
   onSelectRegion: (role: string) => void = () => {}
-  onAdjust: (key: string) => void = () => {}
   onBack: () => void = () => {}
   onWearLook: (look: SavedLook) => void = () => {}
   onSaveLook: (name: string, scope: 'outfit' | 'full', includesHair: boolean) => void = () => {}
@@ -193,11 +208,13 @@ class WardrobeState {
   onRemoveLook: (id: string) => void = () => {}
   onPreviewColor: (key: string, hex: string) => void = () => {}
   onPreviewDye: (slot: string, itemId: string, role: string, hex: string) => void = () => {}
+  onPreviewPattern: (slot: string, itemId: string, role: string, pattern: string, tint?: string) => void = () => {}
   onResetDye: (slot: string, itemId: string, role: string | null) => void = () => {}
   onPreviewUnderwear: (change: Record<string, string>) => void = () => {}
   onResetUnderwear: () => void = () => {}
   onChooseEyeShape: (preset: { Almond: number; Upturn: number }) => void = () => {}
   onPreviewShape: (key: string, value: number) => void = () => {}
+  onResetShapes: (keys: string[]) => void = () => {}
   onCommitEdit: () => void = () => {}
   onCancelEdit: () => void = () => {}
   onCycleLighting: () => void = () => {}

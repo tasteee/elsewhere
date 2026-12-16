@@ -4,7 +4,8 @@
  * coast for mouse users, and the wheel scrolling sideways. Touch scrolling
  * stays native.
  *
- * Works on a scrolling element, or on a z-scroll-area (its viewport scrolls).
+ * Works on a scrolling element, a z-scroll-area (its viewport scrolls),
+ * or a z-tabs bar (its shadow tablist scrolls, with arrow buttons hidden).
  */
 
 const fadeWidth = 16
@@ -14,8 +15,15 @@ const frameMs = 1000 / 60
 const decayPerFrame = 0.92
 const stopSpeed = 0.2
 
+const shadowScrollers: Record<string, string> = {
+  'z-scroll-area': '[part~="viewport"]',
+  'z-tabs': '[part~="header"]'
+}
+
 export const rail = (node: HTMLElement) => {
   let scroller = node
+  let maskTarget = node
+  let injectedStyle: HTMLStyleElement | null = null
   let press: { id: number; x: number; y: number; scroll: number; isDragging: boolean } | null = null
   let samples: { x: number; time: number }[] = []
   let coast = 0
@@ -37,7 +45,7 @@ export const rail = (node: HTMLElement) => {
     const left = hasLeft ? `transparent, black ${fadeWidth}px` : 'black, black'
     const right = hasRight ? `black calc(100% - ${fadeWidth}px), transparent` : 'black, black'
     const mask = hasLeft || hasRight ? `linear-gradient(to right, ${left}, ${right})` : ''
-    if (node.style.maskImage !== mask) node.style.maskImage = mask
+    if (maskTarget.style.maskImage !== mask) maskTarget.style.maskImage = mask
     mark(press?.isDragging ? 'dragging' : limit() > 1 ? 'scrollable' : '')
   }
 
@@ -148,14 +156,25 @@ export const rail = (node: HTMLElement) => {
   const preventGhost = (event: Event) => event.preventDefault()
 
   const attach = async () => {
-    if (node.localName === 'z-scroll-area') {
-      await customElements.whenDefined('z-scroll-area')
-      for (let tries = 0; tries < 20 && !node.shadowRoot?.querySelector('[part~="viewport"]'); tries += 1) {
+    const partSelector = shadowScrollers[node.localName]
+    if (partSelector) {
+      await customElements.whenDefined(node.localName)
+      for (let tries = 0; tries < 20 && !node.shadowRoot?.querySelector(partSelector); tries += 1) {
         await new Promise(requestAnimationFrame)
       }
-      scroller = node.shadowRoot?.querySelector<HTMLElement>('[part~="viewport"]') ?? node
+      scroller = node.shadowRoot?.querySelector<HTMLElement>(partSelector) ?? node
+      if (node.localName === 'z-tabs' && node.shadowRoot) {
+        maskTarget = scroller
+        injectedStyle = document.createElement('style')
+        injectedStyle.dataset.rail = ''
+        injectedStyle.textContent = '.scroll-btn{display:none!important}.list{touch-action:pan-x;overscroll-behavior:contain}'
+        node.shadowRoot.append(injectedStyle)
+      }
     }
-    if (isDestroyed) return
+    if (isDestroyed) {
+      injectedStyle?.remove()
+      return
+    }
     scroller.addEventListener('scroll', paint, { passive: true })
     node.addEventListener('pointerdown', handleDown)
     node.addEventListener('pointermove', handleMove)
@@ -166,12 +185,21 @@ export const rail = (node: HTMLElement) => {
     window.addEventListener('pointerup', handleEnd)
     resizeObserver = new ResizeObserver(paint)
     resizeObserver.observe(scroller)
-    for (const child of node.children) resizeObserver.observe(child)
-    mutationObserver = new MutationObserver(() => {
+    const observeChildren = () => {
       for (const child of node.children) resizeObserver?.observe(child)
+      if (scroller !== node) {
+        for (const child of scroller.children) resizeObserver?.observe(child)
+      }
+    }
+    observeChildren()
+    mutationObserver = new MutationObserver(() => {
+      observeChildren()
       paint()
     })
     mutationObserver.observe(node, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] })
+    if (scroller !== node) {
+      mutationObserver.observe(scroller, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] })
+    }
     paint()
   }
 
@@ -183,6 +211,8 @@ export const rail = (node: HTMLElement) => {
       stopCoast()
       resizeObserver?.disconnect()
       mutationObserver?.disconnect()
+      injectedStyle?.remove()
+      maskTarget.style.maskImage = ''
       scroller.removeEventListener('scroll', paint)
       node.removeEventListener('pointerdown', handleDown)
       node.removeEventListener('pointermove', handleMove)

@@ -2,9 +2,17 @@ import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 
+const isServe = process.env.npm_lifecycle_event === 'serve'
+
 export default defineConfig({
   base: './',
   plugins: [svelte()],
+  server: isServe
+    ? {
+        hmr: false,
+        strictPort: false
+      }
+    : undefined,
   worker: {
     format: 'es'
   },

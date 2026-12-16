@@ -1,5 +1,5 @@
-import {buildItemIndex,defaultUnderwear,underwearPatterns} from './wardrobe.js'
-import {clothingSlots,normalizeDyes,normalizeSlots,optionalSlots,slotNames} from './outfits.js'
+import {buildItemIndex,defaultUnderwear,garmentPatterns,underwearPatterns} from './wardrobe.js'
+import {clothingSlots,migrateLegwearStyle,normalizeDyes,normalizePatterns,normalizeSlots,optionalSlots,slotNames} from './outfits.js'
 import {cleanShapes} from './shapes.js'
 
 const storageKey = 'elsewhere-avatar-v1'
@@ -96,6 +96,38 @@ const cleanRoles = rawRoles => {
   return roles
 }
 
+const cleanPatternRoles = rawRoles => {
+  const roles = {}
+  const entries = Object.entries(rawRoles ?? {}).slice(0,maxDyedRoles)
+  for (const [role,entry] of entries) {
+    if (!namePattern.test(role) || !entry || typeof entry !== 'object') continue
+    const pattern = garmentPatterns.includes(entry.pattern) ? entry.pattern : 'solid'
+    if (pattern === 'solid') continue
+    roles[role] = {
+      pattern,
+      tint:cleanHex(entry.tint,'#ffffff')
+    }
+  }
+  return roles
+}
+
+const cleanPatterns = (rawPatterns,itemIndex) => {
+  const patterns = {}
+  for (const slot of clothingSlots) {
+    const rawItems = rawPatterns?.[slot]
+    if (!rawItems || typeof rawItems !== 'object') continue
+    const items = {}
+    for (const [itemId,rawRoles] of Object.entries(rawItems)) {
+      const isKnown = itemIndex[slot].some(item => item.id === itemId)
+      if (!isKnown) continue
+      const cleaned = cleanPatternRoles(rawRoles)
+      if (Object.keys(cleaned).length) items[itemId] = cleaned
+    }
+    if (Object.keys(items).length) patterns[slot] = items
+  }
+  return patterns
+}
+
 const cleanDyes = (rawDyes,itemIndex) => {
   const dyes = {}
   for (const slot of clothingSlots) {
@@ -141,13 +173,17 @@ export const readProfile = catalog => {
 
 const cleanAppearance = (raw,defaults,itemIndex) => {
   const missing = cleanMissing(raw.missing)
+  const isPreLegwear = raw.slots?.tights === undefined
+  const upgrade = styles => isPreLegwear ? migrateLegwearStyle(styles) : styles
+  const patterns = cleanPatterns(upgrade(normalizePatterns(raw.patterns)),itemIndex)
   const appearance = {
     slots:cleanSlots(raw.slots,defaults.slots,itemIndex,missing),
     colors:cleanColors(raw.colors,defaults.colors),
-    dyes:cleanDyes(normalizeDyes(raw.dyes),itemIndex),
+    dyes:cleanDyes(upgrade(normalizeDyes(raw.dyes)),itemIndex),
     shapes:cleanShapes(raw.shapes),
     underwear:cleanUnderwear(raw.underwear)
   }
+  if (Object.keys(patterns).length) appearance.patterns = patterns
   if (Object.keys(missing).length) appearance.missing = missing
   return appearance
 }

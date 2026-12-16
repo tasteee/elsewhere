@@ -268,11 +268,11 @@ Follow the [wardrobe dock specification](docs/wardrobe-design.md#the-bottom-dock
 | Camera mode / tab glide | `320–380ms` ease-out-cubic | Smoothly interpolates rig; cancels immediately on user pointer-down |
 | Live scrubbing (sliders/swatches) | `0ms` (real-time frame update) | Coalesce continuous drags into **one** Undo history entry on pointer-up |
 
-### Horizontal rails (mood cards, catalog tiles, chips, swatches, garment strips)
-Attach `use:rail` (`src/lib/ui/rail.ts`) to every horizontal strip; do not hand-roll masks or drag code.
+### Horizontal rails (scrollable tabs, mood cards, catalog tiles, chips, swatches, garment strips)
+Attach `use:rail` (`src/lib/ui/rail.ts`) to **every** horizontally scrollable strip—including scrollable `z-tabs` bars, chip rails, swatch strips, and tile rows. Do not hand-roll masks, drag code, or rely on chevron scroll arrows (`‹`/`›`).
 * **Flush and full-bleed:** The track reaches the panel edge (negative inline margin equal to the panel padding, mirrored as padding inside), so the first item lines up with the content around it.
-* **Conditional fade:** `16px`, only on an edge with hidden content. No native scrollbar.
-* **Mouse:** Click-and-drag past a `5px` threshold with a short coast, never selecting the item under a drag release. The wheel scrolls sideways. Touch scrolling stays native.
+* **Conditional edge fade:** `16px` fade on the left and/or right edge whenever options extend beyond that side—hidden when flush at an end. No native scrollbar and no `‹`/`›` arrow scroll buttons.
+* **Mouse:** Normal vertical mouse wheel scrolls sideways (stopping propagation so the 3D camera behind the panel never zooms). Click-and-drag past a `5px` threshold scrolls 1:1 with a short coast and never activates the tab or item under the drag release. Touch scrolling stays native.
 
 ---
 

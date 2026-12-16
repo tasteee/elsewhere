@@ -2,7 +2,7 @@ import * as T from 'three/webgpu'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js'
 import {atan,float,fract,length,mix,positionGeometry,smoothstep,step,uniform,vec2,vec4} from 'three/tsl'
-import {clothingSlots,getAccessorySlot,normalizeSlots,slotNames} from './outfits.js'
+import {clothingSlots,getAccessorySlot,normalizeSlots,setLegacyLegwear,slotNames} from './outfits.js'
 import {createShapePlayer} from './shapes.js'
 import {getHairFront,getHairStyle,getHairStyles,loadHairManifest,matchesHairRig,resolveStudioHair} from './hair.js'
 
@@ -25,10 +25,16 @@ export const getWornSlots = slots => {
 // Underwear is part of the body, not a slot. Its pattern and two
 // colors are chosen once and kept through every look.
 export const underwearPatterns = ['solid','stripes','dots','gingham']
+export const garmentPatterns = ['solid','stripes','plaid','dots','gingham','diagonal','knit']
 export const defaultUnderwear = {pattern:'solid',color:'#f4b8cf',accent:'#ffffff'}
 
 
 const catalogUrl = new URL('./avatars/v1/catalog.json',document.baseURI)
+const legwearUrl = new URL('./avatars/v1/legwear/manifest.json',document.baseURI)
+// Shoes, socks, tights and each leg's accessory are separate GLBs.
+const legwearSlots = {feet:'feet',hosiery:'hosiery',tights:'tights',legLeft:'legLeft',legRight:'legRight'}
+const bareFeetId = 'Fit_Bare_Feet'
+const coverSlots = ['hosiery','tights','legLeft','legRight']
 const loader = new GLTFLoader()
 
 const skinRoles = {Skin:0,Ear:.35,Blush:.3}
@@ -67,19 +73,48 @@ const getGinghamShare = () => {
   return across.add(down).mul(.5)
 }
 
-const patternShares = {stripes:getStripeShare,dots:getDotShare,gingham:getGinghamShare}
+const getPlaidShare = () => {
+  const majorX = step(.72,fract(getTurn().mul(18)))
+  const majorY = step(.72,fract(positionGeometry.y.mul(22)))
+  const minorX = step(.86,fract(getTurn().mul(18).add(.42)))
+  const minorY = step(.86,fract(positionGeometry.y.mul(22).add(.42)))
+  return majorX.add(majorY).mul(.35).add(minorX.add(minorY).mul(.15))
+}
+
+const getDiagonalShare = () =>
+  step(.5,fract(getTurn().mul(26).add(positionGeometry.y.mul(36))))
+
+const getKnitShare = () => {
+  const rib = step(.5,fract(getTurn().mul(96)))
+  const stitch = step(.5,fract(positionGeometry.y.mul(88)))
+  return rib.mul(.35).add(stitch.mul(.2))
+}
+
+const patternShares = {
+  stripes:getStripeShare,
+  dots:getDotShare,
+  gingham:getGinghamShare,
+  plaid:getPlaidShare,
+  diagonal:getDiagonalShare,
+  knit:getKnitShare
+}
 
 const physicalKeys = ['clearcoat','clearcoatRoughness','sheen','sheenRoughness','ior','specularIntensity']
 
 // A node material, so a pattern can be drawn on the fabric. It
 // keeps the finish of the material that came with the model.
-const createUnderwearMaterial = source => {
+const createPatternableMaterial = source => {
   const isPhysical = source.isMeshPhysicalMaterial === true
   const material = isPhysical ? new T.MeshPhysicalNodeMaterial() : new T.MeshStandardNodeMaterial()
   material.name = source.name
   material.color.copy(source.color)
   material.roughness = source.roughness
   material.metalness = source.metalness
+  material.emissive.copy(source.emissive ?? black)
+  material.transparent = source.transparent
+  material.opacity = source.opacity
+  material.alphaTest = source.alphaTest
+  material.side = source.side
   if (!isPhysical) return material
   for (const key of physicalKeys) material[key] = source[key]
   material.sheenColor.copy(source.sheenColor)
@@ -90,9 +125,11 @@ let catalogPromise = null
 const sourcePromises = new Map()
 
 const fetchCatalog = async () => {
-  const [response] = await Promise.all([fetch(catalogUrl),loadHairManifest()])
+  const [response,legwearResponse] = await Promise.all([fetch(catalogUrl),fetch(legwearUrl),loadHairManifest()])
   if (!response.ok) throw new Error('Avatar catalog is missing')
   const catalog = await response.json()
+  catalog.legwear = legwearResponse.ok ? await legwearResponse.json() : {items:{},legacyBundles:{},bootCoverHeight:{}}
+  setLegacyLegwear(catalog.legwear.legacyBundles)
   for (const preset of catalog.presets) preset.slots = normalizeSlots(preset.slots)
   return catalog
 }
@@ -135,6 +172,23 @@ export const getSource = preset => {
 
 const getItemLabel = nodeName => nodeName.split('_').slice(1).join(' ')
 
+// Standalone pieces replace the old shoe models that held socks and
+// leg accessories, and fill the Socks, Tights and Leg menus.
+const addLegwear = (index,legwear) => {
+  for (const item of Object.values(legwear?.items ?? {})) {
+    const slot = legwearSlots[item.slot]
+    if (!slot) continue
+    const entry = {id:item.id,label:item.label,file:item.file,node:item.node}
+    const at = index[slot].findIndex(known => known.id === item.id)
+    if (at >= 0) index[slot][at] = entry
+    else index[slot].push(entry)
+  }
+  // An old id nothing replaced would point at a model that no longer holds it.
+  for (const slot of ['hosiery','legLeft','legRight']) {
+    index[slot] = index[slot].filter(item => item.file)
+  }
+}
+
 // The first preset that owns a node is its default source.
 export const buildItemIndex = catalog => {
   const index = {}
@@ -149,6 +203,7 @@ export const buildItemIndex = catalog => {
       index[slot].push({id:itemId,label:getItemLabel(itemId),presetId:preset.id})
     }
   }
+  addLegwear(index,catalog.legwear)
   for (const style of getHairStyles()) index.hair.push({id:style.id,label:style.label})
   return index
 }
@@ -244,6 +299,7 @@ export const createAvatar = (catalog,baseScene) => {
   let sway = 0
   let revision = 0
   let currentDyes = {}
+  let currentPatterns = {}
   const underwearColor = uniform(new T.Color(defaultUnderwear.color))
   const underwearAccent = uniform(new T.Color(defaultUnderwear.accent))
   const irisLeft = uniform(new T.Color('#304eb1'))
@@ -267,12 +323,18 @@ export const createAvatar = (catalog,baseScene) => {
     const source = mesh.material
     const isUnderwear = source.name === 'Undies'
     const isIris = Object.hasOwn(irisRoles,source.name)
-    const make = isUnderwear ? createUnderwearMaterial : isIris ? createIrisMaterial : null
+    const isGarment = clothingSlots.includes(slot)
+    const make = isUnderwear || isGarment ? createPatternableMaterial : isIris ? createIrisMaterial : null
     mesh.material = make ? make(source) : source.clone()
     mesh.userData.role = source.name
     mesh.userData.slot = slot
     mesh.userData.item = itemId
     mesh.userData.baseColor = source.color.clone()
+    if (isGarment) {
+      mesh.userData.zoneBase = uniform(source.color.clone())
+      mesh.userData.zoneTint = uniform(new T.Color('#ffffff'))
+      mesh.userData.pattern = 'solid'
+    }
   }
 
   const getMeshes = () => {
@@ -301,7 +363,7 @@ export const createAvatar = (catalog,baseScene) => {
 
   const getColorMeshes = () => {
     const meshes = getMeshes().filter(mesh => mesh.userData.slot === 'core')
-    return [...meshes,...getSlotMeshes('fringe'),...getSlotMeshes('hair')]
+    return [...meshes,...getSlotMeshes('fringe'),...getSlotMeshes('hair'),...getSlotMeshes('bareFeet')]
   }
 
   const paintRoles = (meshes,roles,base,toward) => {
@@ -340,10 +402,10 @@ export const createAvatar = (catalog,baseScene) => {
     }
   }
 
-  const buildPatternNode = pattern => {
+  const buildPatternNode = (pattern,baseUniform = underwearColor,accentUniform = underwearAccent) => {
     const getShare = patternShares[pattern]
     if (!getShare) return null
-    const fabric = mix(underwearColor,underwearAccent,getShare())
+    const fabric = mix(baseUniform,accentUniform,getShare())
     return vec4(fabric,1)
   }
 
@@ -374,16 +436,45 @@ export const createAvatar = (catalog,baseScene) => {
       const dye = itemDyes[mesh.userData.role]
       if (dye) mesh.material.color.set(dye)
       if (!dye) mesh.material.color.copy(mesh.userData.baseColor)
+      if (mesh.userData.zoneBase) mesh.userData.zoneBase.value.copy(mesh.material.color)
     }
   }
 
   const setDyes = (dyes,editedSlot = null) => {
-    currentDyes = dyes
+    currentDyes = dyes ?? {}
     if (editedSlot) {
       paintDyes(editedSlot)
       return
     }
     for (const slot of clothingSlots) paintDyes(slot)
+  }
+
+  const paintPatterns = slot => {
+    const node = slotNodes.get(slot)
+    if (!node) return
+    const itemId = node.name
+    const itemPatterns = currentPatterns[slot]?.[itemId] ?? {}
+    for (const mesh of getSlotMeshes(slot)) {
+      if (!mesh.userData.zoneBase || !mesh.userData.zoneTint) continue
+      const entry = itemPatterns[mesh.userData.role]
+      const pattern = entry?.pattern && patternShares[entry.pattern] ? entry.pattern : 'solid'
+      const tint = entry?.tint ?? '#ffffff'
+      mesh.userData.zoneBase.value.copy(mesh.material.color)
+      mesh.userData.zoneTint.value.set(tint)
+      if (mesh.userData.pattern === pattern) continue
+      mesh.material.colorNode = buildPatternNode(pattern,mesh.userData.zoneBase,mesh.userData.zoneTint)
+      mesh.material.needsUpdate = true
+      mesh.userData.pattern = pattern
+    }
+  }
+
+  const setPatterns = (patterns,editedSlot = null) => {
+    currentPatterns = patterns ?? {}
+    if (editedSlot) {
+      paintPatterns(editedSlot)
+      return
+    }
+    for (const slot of clothingSlots) paintPatterns(slot)
   }
 
   const getRoles = slot => {
@@ -392,7 +483,13 @@ export const createAvatar = (catalog,baseScene) => {
       const role = mesh.userData.role
       const isKnown = roles.has(role)
       if (isKnown) continue
-      roles.set(role,{role,color:toHex(mesh.material.color),original:toHex(mesh.userData.baseColor)})
+      roles.set(role,{
+        role,
+        color:toHex(mesh.material.color),
+        original:toHex(mesh.userData.baseColor),
+        pattern:mesh.userData.pattern ?? 'solid',
+        tint:mesh.userData.zoneTint ? toHex(mesh.userData.zoneTint.value) : '#ffffff'
+      })
     }
     return [...roles.values()]
   }
@@ -425,15 +522,19 @@ export const createAvatar = (catalog,baseScene) => {
   const prepareItem = async (slot,itemId) => {
     const studio = slot === 'hair' ? getHairStyle(itemId) : slot === 'fringe' ? getHairFront(itemId) : null
     if (studio) return prepareStudioHair(slot,studio)
-    const entry = itemIndex[slot].find(item => item.id === itemId)
+    const entry = slot === 'bareFeet'
+      ? {id:bareFeetId,file:catalog.legwear?.items?.[bareFeetId]?.file}
+      : itemIndex[slot].find(item => item.id === itemId)
     if (!entry) throw new Error(`Unknown ${slot} ${itemId}`)
-    const preset = catalog.presets.find(item => item.id === entry.presetId)
+    const preset = entry.file
+      ? {id:entry.file,label:entry.id,file:entry.file}
+      : catalog.presets.find(item => item.id === entry.presetId)
     const source = await getSource(preset)
     const donor = cloneSkinned(source)
     const donorRig = readRig(donor)
     const isCompatible = isSameRig(skeleton,donorRig)
     if (!isCompatible) throw new Error(`${itemId} does not match the rig`)
-    const node = donor.getObjectByName(itemId)
+    const node = donor.getObjectByName(entry.node ?? itemId)
     if (!node) throw new Error(`${itemId} is missing from ${preset.file}`)
     node.removeFromParent()
     node.traverse(part => {
@@ -449,9 +550,34 @@ export const createAvatar = (catalog,baseScene) => {
     if (!node) return
     node.removeFromParent()
     node.traverse(part => {
-      if (part.isSkinnedMesh) part.material.dispose()
+      if (!part.isSkinnedMesh) return
+      part.material.dispose()
+      if (part.userData.ownGeometry) part.geometry.dispose()
     })
     slotNodes.delete(slot)
+  }
+
+  // Closed boot shafts hide the leg pieces beneath them. The originals
+  // stay in the source, so removing the boots brings the pieces back.
+  const coverLegwear = (node,height) => {
+    if (!node || (node.userData.cover ?? 0) === height) return
+    node.userData.cover = height
+    node.traverse(part => {
+      if (!part.isSkinnedMesh || !part.geometry.index) return
+      if (!part.userData.ownGeometry) {
+        part.geometry = part.geometry.clone()
+        part.userData.ownGeometry = true
+        part.userData.fullIndex = part.geometry.index.array.slice()
+      }
+      const full = part.userData.fullIndex
+      const y = part.geometry.attributes.position
+      const kept = []
+      for (let at = 0; at < full.length; at += 3) {
+        const top = Math.max(y.getY(full[at]),y.getY(full[at+1]),y.getY(full[at+2]))
+        if (!height || top >= height) kept.push(full[at],full[at+1],full[at+2])
+      }
+      part.geometry.setIndex(kept)
+    })
   }
 
   const discardNodes = nodes => {
@@ -463,7 +589,7 @@ export const createAvatar = (catalog,baseScene) => {
   }
 
   const getChangedSlots = slots => {
-    return slotNames.filter(slot => {
+    return [...slotNames,'bareFeet'].filter(slot => {
       const wanted = slots[slot] ?? null
       const shown = slotNodes.get(slot)?.name ?? null
       return wanted !== shown
@@ -477,7 +603,8 @@ export const createAvatar = (catalog,baseScene) => {
     const worn = getWornSlots(profile.slots)
     const style = getHairStyle(worn.hair)
     const studio = style ? resolveStudioHair(catalog,worn,style) : null
-    const slots = studio?.slots ?? worn
+    const slots = {...(studio?.slots ?? worn)}
+    slots.bareFeet = slots.feet ? null : bareFeetId
     const changed = getChangedSlots(slots)
     const staged = new Map()
     try {
@@ -504,10 +631,13 @@ export const createAvatar = (catalog,baseScene) => {
       body.add(node)
       slotNodes.set(slot,node)
     }
+    const cover = catalog.legwear?.bootCoverHeight?.[slots.feet] ?? 0
+    for (const slot of coverSlots) coverLegwear(slotNodes.get(slot),cover)
     if (crown) crown.visible = !studio?.hideCrown
     shapePlayer.setShapes(profile.shapes ?? {})
     setColors(profile.colors)
     setDyes(profile.dyes)
+    setPatterns(profile.patterns ?? {})
     setUnderwear(profile.underwear ?? defaultUnderwear)
     return true
   }
@@ -687,13 +817,13 @@ export const createAvatar = (catalog,baseScene) => {
   }
 
   const dispose = () => {
-    for (const slot of slotNames) removeSlot(slot)
+    for (const slot of [...slotNames,'bareFeet']) removeSlot(slot)
     for (const mesh of getMeshes()) mesh.material.dispose()
   }
 
   pose(0,0)
   return {
-    root,setLook,setColors,setDyes,setUnderwear,getRoles,getSlotMeshes,pose,setStance,setGaze,dispose,
+    root,setLook,setColors,setDyes,setPatterns,setUnderwear,getRoles,getSlotMeshes,pose,setStance,setGaze,dispose,
     setHeadwearHidden,poseStudio,
     setShapes:shapePlayer.setShapes,blinkNow:shapePlayer.blinkNow,
     getItemIndex:() => itemIndex

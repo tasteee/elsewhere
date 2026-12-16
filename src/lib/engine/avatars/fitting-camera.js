@@ -8,6 +8,7 @@ const startYaw = .24
 const frames = {
   body:{y:.88,h:.94,w:.42},
   face:{y:1.45,h:.25,w:.23},
+  eyes:{y:1.43,h:.16,w:.18},
   hair:{y:1.36,h:.46,w:.35},
   top:{y:1.19,h:.48,w:.34},
   dress:{y:.88,h:.94,w:.42},
@@ -15,10 +16,13 @@ const frames = {
   underwear:{y:.95,h:.5,w:.34},
   feet:{y:.2,h:.27,w:.28},
   hosiery:{y:.38,h:.44,w:.28},
+  tights:{y:.5,h:.5,w:.28},
+  legLeft:{y:.38,h:.44,w:.28},
+  legRight:{y:.38,h:.44,w:.28},
   hands:{y:.92,h:.4,w:.48},
   hat:{y:1.52,h:.36,w:.34},
   accessory:{y:1.48,h:.32,w:.3},
-  earrings:{y:1.37,h:.22,w:.25},
+  earrings:{y:1.38,h:.21,w:.22},
   neck:{y:1.19,h:.25,w:.27}
 }
 
@@ -97,6 +101,11 @@ export const createFittingCamera = parts => {
 
   const faceFront = () => {
     turnTo = yaw-shortestTurn(yaw)
+    velocity = 0
+  }
+
+  const faceAngle = target => {
+    turnTo = yaw+(target-shortestTurn(yaw))
     velocity = 0
   }
 
@@ -242,5 +251,5 @@ export const createFittingCamera = parts => {
   stage.onwheel = handleWheel
 
   const getFrontAngle = () => shortestTurn(yaw)
-  return {selectFrame,remember,restore,faceFront,update,reset,getFrontAngle}
+  return {selectFrame,remember,restore,faceFront,faceAngle,update,reset,getFrontAngle}
 }

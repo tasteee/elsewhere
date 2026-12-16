@@ -2,19 +2,26 @@
   import { rail } from './rail'
   import '@tasteee/zest/z-button'
   import '@tasteee/zest/z-input'
+  import '@tasteee/zest/z-tabs'
   import { onMount } from 'svelte'
   import { CATALOG_CHIPS, editorState, type CatalogAsset } from '../state/editor.svelte'
+  import EditorDock from './EditorDock.svelte'
   import Icon from './Icon.svelte'
   import ItemInspector from './ItemInspector.svelte'
   import LightStudio from './LightStudio.svelte'
+  import StyleStudio from './StyleStudio.svelte'
 
   let viewportEl = $state<HTMLDivElement | null>(null)
   let itemsEl = $state<HTMLDivElement | null>(null)
   let searchInputEl = $state<(HTMLElement & { value?: string }) | null>(null)
-  let searchToggleEl = $state<HTMLButtonElement | null>(null)
+  let searchToggleEl = $state<HTMLElement | null>(null)
   let brokenThumbs = $state<Record<string, boolean>>({})
+  let isExpanded = $state(false)
+  let grabPoint: { id: number; y: number } | null = null
+  let dragOffset = $state(0)
 
   let isSelected = $derived(Boolean(editorState.selectedRecord))
+  let activeChip = $derived(editorState.categoryChip || 'All')
   let visibleItems = $derived(editorState.filteredItems.slice(0, editorState.itemLimit))
   let hasMore = $derived(editorState.filteredItems.length > editorState.itemLimit)
   let searchPlaceholder = $derived(
@@ -84,6 +91,33 @@
     if (itemsEl) itemsEl.scrollLeft = 0
   }
 
+  const handleCategoryTab = (event: Event) => {
+    if (event.target !== event.currentTarget) return
+    const next = (event as CustomEvent<{ value: string }>).detail?.value
+    if (next) selectCategoryChip(next)
+  }
+
+  const startGrip = (event: PointerEvent) => {
+    if (grabPoint || event.button !== 0) return
+    grabPoint = { id: event.pointerId, y: event.clientY }
+    ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+  }
+
+  const moveGrip = (event: PointerEvent) => {
+    if (event.pointerId !== grabPoint?.id) return
+    dragOffset = Math.max(-40, Math.min(40, event.clientY - grabPoint.y))
+  }
+
+  const finishGrip = (event: PointerEvent) => {
+    if (event.pointerId !== grabPoint?.id) return
+    const travel = event.clientY - grabPoint.y
+    grabPoint = null
+    dragOffset = 0
+    if (event.type !== 'pointerup') return
+    if (Math.abs(travel) < 20) isExpanded = !isExpanded
+    else isExpanded = travel < 0
+  }
+
   const getThumbSrc = (asset: CatalogAsset): string => {
     if (!asset.thumbnail) return ''
     return new URL(asset.thumbnail, editorState.getAssetBase(asset)).href
@@ -113,44 +147,85 @@
 </script>
 
 <div id="furnishViewport" bind:this={viewportEl}>
-  <div
+  <EditorDock
     id="panel"
-    class="glass panel"
-    class:isSelected
-    class:isKeyboardOpen={editorState.isKeyboardOpen}
-    data-inspector={isSelected ? editorState.inspectorView : ''}
+    class="furnish-dock {isSelected ? 'isSelected' : ''} {editorState.isKeyboardOpen ? 'isKeyboardOpen' : ''}"
+    level={isExpanded && !isSelected && !editorState.isKeyboardOpen ? 'library' : 'browse'}
+    dataInspector={isSelected ? editorState.inspectorView : ''}
     hidden={!editorState.furnishOpen}
+    {dragOffset}
   >
+    {#snippet grip()}
+      {#if editorState.furnishOpen && !isSelected && !editorState.isKeyboardOpen}
+        <button
+          type="button"
+          class="dock-grip"
+          aria-label={isExpanded ? 'Collapse catalog' : 'Expand catalog'}
+          aria-expanded={isExpanded}
+          onpointerdown={startGrip}
+          onpointermove={moveGrip}
+          onpointerup={finishGrip}
+          onpointercancel={finishGrip}
+          onclick={(event: MouseEvent) => {
+            if (event.detail === 0) isExpanded = !isExpanded
+          }}
+        >
+          <span class="grip-mark"></span>
+        </button>
+      {/if}
+    {/snippet}
+
     {#if editorState.furnishOpen}
       <ItemInspector />
-      {#if editorState.inspectorView !== 'selection'}
+      {#if editorState.inspectorView === 'studio' || editorState.inspectorView === 'origin'}
         <LightStudio />
+      {/if}
+      {#if editorState.inspectorView === 'style'}
+        <StyleStudio />
       {/if}
 
       <div id="catalogTools">
-        <div use:rail id="categoryChips" aria-label="Catalog categories">
-          {#each CATALOG_CHIPS as label}
-            {@const active = (label === 'All' && !editorState.categoryChip) || editorState.categoryChip === label}
-            <button
-              type="button"
-              aria-pressed={active}
-              onclick={() => selectCategoryChip(label)}
+        <z-tabs
+          use:rail
+          id="categoryChips"
+          class="wardrobe-subtabs"
+          kind="underline"
+          value={activeChip}
+          tabs={CATALOG_CHIPS.map(label => ({ value: label, label }))}
+          onchange={handleCategoryTab}
+        ></z-tabs>
+        <div class="catalog-tool-actions">
+          {#if !editorState.searchOpen}
+            <z-button
+              id="searchToggle"
+              class="layer-icon-btn"
+              kind="soft"
+              size="sm"
+              is-icon
+              bind:this={searchToggleEl}
+              aria-label="Search catalog"
+              title="Search"
+              aria-expanded={editorState.searchOpen}
+              onclick={openSearch}
             >
-              {label}
-            </button>
-          {/each}
+              <Icon name="Search" />
+            </z-button>
+          {/if}
+          {#if !editorState.isKeyboardOpen}
+            <z-button
+              class="layer-icon-btn"
+              kind="soft"
+              size="sm"
+              is-icon
+              aria-label={isExpanded ? 'Collapse catalog' : 'Expand catalog'}
+              title={isExpanded ? 'Collapse' : 'Expand'}
+              aria-expanded={isExpanded}
+              onclick={() => (isExpanded = !isExpanded)}
+            >
+              <Icon name={isExpanded ? 'Collapse' : 'ChevronUp'} />
+            </z-button>
+          {/if}
         </div>
-        <button
-          id="searchToggle"
-          type="button"
-          bind:this={searchToggleEl}
-          aria-label="Search catalog"
-          aria-expanded={editorState.searchOpen}
-          hidden={editorState.searchOpen}
-          onclick={openSearch}
-        >
-          <Icon name="Search" />
-        </button>
       </div>
 
       <div id="facets" hidden={!editorState.filtersOpen || !editorState.searchOpen}>
@@ -318,7 +393,7 @@
         </z-button>
       </div>
     {/if}
-  </div>
+  </EditorDock>
 </div>
 
 <style>

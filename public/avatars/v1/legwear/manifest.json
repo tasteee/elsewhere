@@ -1,0 +1,603 @@
+{
+  "version": 1,
+  "items": {
+    "Feet_Track": {
+      "id": "Feet_Track",
+      "node": "Feet_Track",
+      "label": "Track",
+      "slot": "feet",
+      "file": "legwear/Feet_Track.glb",
+      "triangles": 1168,
+      "thumbnail": "legwear/thumbs/Feet_Track.webp",
+      "bootCoverHeight": 0,
+      "source": "Track.glb#Feet_Track",
+      "retainedTriangles": 1168
+    },
+    "Socks_Track": {
+      "id": "Socks_Track",
+      "node": "Socks_Track",
+      "label": "Mint Ankle Socks",
+      "slot": "hosiery",
+      "file": "legwear/Socks_Track.glb",
+      "triangles": 840,
+      "thumbnail": "legwear/thumbs/Socks_Track.webp",
+      "source": "Track.glb#Feet_Track",
+      "retainedTriangles": 272
+    },
+    "Feet_Sundae": {
+      "id": "Feet_Sundae",
+      "node": "Feet_Sundae",
+      "label": "Sundae",
+      "slot": "feet",
+      "file": "legwear/Feet_Sundae.glb",
+      "triangles": 2560,
+      "thumbnail": "legwear/thumbs/Feet_Sundae.webp",
+      "bootCoverHeight": 0,
+      "source": "Sundae.glb#Feet_Sundae",
+      "retainedTriangles": 2560
+    },
+    "Socks_Sundae": {
+      "id": "Socks_Sundae",
+      "node": "Socks_Sundae",
+      "label": "Sundae Striped Thigh-Highs",
+      "slot": "hosiery",
+      "file": "legwear/Socks_Sundae.glb",
+      "triangles": 2672,
+      "thumbnail": "legwear/thumbs/Socks_Sundae.webp",
+      "source": "Sundae.glb#Feet_Sundae",
+      "retainedTriangles": 2104
+    },
+    "Feet_Nocturne": {
+      "id": "Feet_Nocturne",
+      "node": "Feet_Nocturne",
+      "label": "Nocturne",
+      "slot": "feet",
+      "file": "legwear/Feet_Nocturne.glb",
+      "triangles": 1416,
+      "thumbnail": "legwear/thumbs/Feet_Nocturne.webp",
+      "bootCoverHeight": 0,
+      "source": "Nocturne.glb#Feet_Nocturne",
+      "retainedTriangles": 1416
+    },
+    "Socks_Nocturne": {
+      "id": "Socks_Nocturne",
+      "node": "Socks_Nocturne",
+      "label": "Nocturne Thigh-Highs",
+      "slot": "hosiery",
+      "file": "legwear/Socks_Nocturne.glb",
+      "triangles": 1344,
+      "thumbnail": "legwear/thumbs/Socks_Nocturne.webp",
+      "source": "Nocturne.glb#Feet_Nocturne",
+      "retainedTriangles": 776
+    },
+    "Feet_Muse": {
+      "id": "Feet_Muse",
+      "node": "Feet_Muse",
+      "label": "Muse",
+      "slot": "feet",
+      "file": "legwear/Feet_Muse.glb",
+      "triangles": 768,
+      "thumbnail": "legwear/thumbs/Feet_Muse.webp",
+      "bootCoverHeight": 0,
+      "source": "Muse.glb#Feet_Muse",
+      "retainedTriangles": 768
+    },
+    "Socks_Muse": {
+      "id": "Socks_Muse",
+      "node": "Socks_Muse",
+      "label": "Muse Thigh-Highs",
+      "slot": "hosiery",
+      "file": "legwear/Socks_Muse.glb",
+      "triangles": 1344,
+      "thumbnail": "legwear/thumbs/Socks_Muse.webp",
+      "source": "Muse.glb#Feet_Muse",
+      "retainedTriangles": 776
+    },
+    "Feet_Rebel": {
+      "id": "Feet_Rebel",
+      "node": "Feet_Rebel",
+      "label": "Rebel",
+      "slot": "feet",
+      "file": "legwear/Feet_Rebel.glb",
+      "triangles": 2560,
+      "thumbnail": "legwear/thumbs/Feet_Rebel.webp",
+      "bootCoverHeight": 0,
+      "source": "Rebel.glb#Feet_Rebel",
+      "retainedTriangles": 2560
+    },
+    "Socks_Rebel": {
+      "id": "Socks_Rebel",
+      "node": "Socks_Rebel",
+      "label": "Rebel Thigh-Highs",
+      "slot": "hosiery",
+      "file": "legwear/Socks_Rebel.glb",
+      "triangles": 1344,
+      "thumbnail": "legwear/thumbs/Socks_Rebel.webp",
+      "source": "Rebel.glb#Feet_Rebel",
+      "retainedTriangles": 776
+    },
+    "Leg_Hexheart_L": {
+      "id": "Leg_Hexheart_L",
+      "node": "Leg_Hexheart_L",
+      "label": "Heart Bow \u00b7 Left",
+      "slot": "legLeft",
+      "file": "legwear/Leg_Hexheart_L.glb",
+      "triangles": 212,
+      "thumbnail": "legwear/thumbs/Leg_Hexheart_L.webp",
+      "source": "Hexheart.glb#Feet_Hexheart",
+      "retainedTriangles": 212
+    },
+    "Leg_Hexheart_R": {
+      "id": "Leg_Hexheart_R",
+      "node": "Leg_Hexheart_R",
+      "label": "Heart Bow \u00b7 Right",
+      "slot": "legRight",
+      "file": "legwear/Leg_Hexheart_R.glb",
+      "triangles": 212,
+      "thumbnail": "legwear/thumbs/Leg_Hexheart_R.webp",
+      "source": "Hexheart.glb#Feet_Hexheart",
+      "retainedTriangles": 212
+    },
+    "Feet_Hexheart": {
+      "id": "Feet_Hexheart",
+      "node": "Feet_Hexheart",
+      "label": "Hexheart",
+      "slot": "feet",
+      "file": "legwear/Feet_Hexheart.glb",
+      "triangles": 1328,
+      "thumbnail": "legwear/thumbs/Feet_Hexheart.webp",
+      "bootCoverHeight": 0,
+      "source": "Hexheart.glb#Feet_Hexheart",
+      "retainedTriangles": 1328
+    },
+    "Socks_Hexheart": {
+      "id": "Socks_Hexheart",
+      "node": "Socks_Hexheart",
+      "label": "Hexheart Sheer Thigh-Highs",
+      "slot": "hosiery",
+      "file": "legwear/Socks_Hexheart.glb",
+      "triangles": 1432,
+      "thumbnail": "legwear/thumbs/Socks_Hexheart.webp",
+      "source": "Hexheart.glb#Feet_Hexheart",
+      "retainedTriangles": 864
+    },
+    "Feet_Kitty": {
+      "id": "Feet_Kitty",
+      "node": "Feet_Kitty",
+      "label": "Kitty",
+      "slot": "feet",
+      "file": "legwear/Feet_Kitty.glb",
+      "triangles": 1520,
+      "thumbnail": "legwear/thumbs/Feet_Kitty.webp",
+      "bootCoverHeight": 0.235,
+      "source": "Kitty.glb#Feet_Kitty",
+      "retainedTriangles": 1520
+    },
+    "Socks_Kitty": {
+      "id": "Socks_Kitty",
+      "node": "Socks_Kitty",
+      "label": "Kitty Fishnets",
+      "slot": "hosiery",
+      "file": "legwear/Socks_Kitty.glb",
+      "triangles": 13960,
+      "thumbnail": "legwear/thumbs/Socks_Kitty.webp",
+      "source": "Kitty.glb#Feet_Kitty",
+      "retainedTriangles": 13640
+    },
+    "Feet_Petal": {
+      "id": "Feet_Petal",
+      "node": "Feet_Petal",
+      "label": "Petal",
+      "slot": "feet",
+      "file": "legwear/Feet_Petal.glb",
+      "triangles": 864,
+      "thumbnail": "legwear/thumbs/Feet_Petal.webp",
+      "bootCoverHeight": 0,
+      "source": "Petal.glb#Feet_Petal",
+      "retainedTriangles": 864
+    },
+    "Socks_Petal": {
+      "id": "Socks_Petal",
+      "node": "Socks_Petal",
+      "label": "Petal Lace Ankle Socks",
+      "slot": "hosiery",
+      "file": "legwear/Socks_Petal.glb",
+      "triangles": 856,
+      "thumbnail": "legwear/thumbs/Socks_Petal.webp",
+      "source": "Petal.glb#Feet_Petal",
+      "retainedTriangles": 288
+    },
+    "Leg_Pixie_L": {
+      "id": "Leg_Pixie_L",
+      "node": "Leg_Pixie_L",
+      "label": "Ribbon Wrap \u00b7 Left",
+      "slot": "legLeft",
+      "file": "legwear/Leg_Pixie_L.glb",
+      "triangles": 596,
+      "thumbnail": "legwear/thumbs/Leg_Pixie_L.webp",
+      "source": "Pixie.glb#Feet_Pixie",
+      "retainedTriangles": 596
+    },
+    "Leg_Pixie_R": {
+      "id": "Leg_Pixie_R",
+      "node": "Leg_Pixie_R",
+      "label": "Ribbon Wrap \u00b7 Right",
+      "slot": "legRight",
+      "file": "legwear/Leg_Pixie_R.glb",
+      "triangles": 596,
+      "thumbnail": "legwear/thumbs/Leg_Pixie_R.webp",
+      "source": "Pixie.glb#Feet_Pixie",
+      "retainedTriangles": 596
+    },
+    "Feet_Pixie": {
+      "id": "Feet_Pixie",
+      "node": "Feet_Pixie",
+      "label": "Pixie",
+      "slot": "feet",
+      "file": "legwear/Feet_Pixie.glb",
+      "triangles": 768,
+      "thumbnail": "legwear/thumbs/Feet_Pixie.webp",
+      "bootCoverHeight": 0,
+      "source": "Pixie.glb#Feet_Pixie",
+      "retainedTriangles": 768
+    },
+    "Leg_Candy_L": {
+      "id": "Leg_Candy_L",
+      "node": "Leg_Candy_L",
+      "label": "Candy Bow \u00b7 Left",
+      "slot": "legLeft",
+      "file": "legwear/Leg_Candy_L.glb",
+      "triangles": 212,
+      "thumbnail": "legwear/thumbs/Leg_Candy_L.webp",
+      "source": "Candy.glb#Feet_Candy",
+      "retainedTriangles": 212
+    },
+    "Leg_Candy_R": {
+      "id": "Leg_Candy_R",
+      "node": "Leg_Candy_R",
+      "label": "Candy Bow \u00b7 Right",
+      "slot": "legRight",
+      "file": "legwear/Leg_Candy_R.glb",
+      "triangles": 212,
+      "thumbnail": "legwear/thumbs/Leg_Candy_R.webp",
+      "source": "Candy.glb#Feet_Candy",
+      "retainedTriangles": 212
+    },
+    "Feet_Candy": {
+      "id": "Feet_Candy",
+      "node": "Feet_Candy",
+      "label": "Candy",
+      "slot": "feet",
+      "file": "legwear/Feet_Candy.glb",
+      "triangles": 768,
+      "thumbnail": "legwear/thumbs/Feet_Candy.webp",
+      "bootCoverHeight": 0,
+      "source": "Candy.glb#Feet_Candy",
+      "retainedTriangles": 768
+    },
+    "Socks_Candy": {
+      "id": "Socks_Candy",
+      "node": "Socks_Candy",
+      "label": "Candy Over-the-Knee Socks",
+      "slot": "hosiery",
+      "file": "legwear/Socks_Candy.glb",
+      "triangles": 1432,
+      "thumbnail": "legwear/thumbs/Socks_Candy.webp",
+      "source": "Candy.glb#Feet_Candy",
+      "retainedTriangles": 864
+    },
+    "Feet_Lilac": {
+      "id": "Feet_Lilac",
+      "node": "Feet_Lilac",
+      "label": "Lilac",
+      "slot": "feet",
+      "file": "legwear/Feet_Lilac.glb",
+      "triangles": 1328,
+      "thumbnail": "legwear/thumbs/Feet_Lilac.webp",
+      "bootCoverHeight": 0,
+      "source": "Lilac.glb#Feet_Lilac",
+      "retainedTriangles": 1328
+    },
+    "Socks_Lilac": {
+      "id": "Socks_Lilac",
+      "node": "Socks_Lilac",
+      "label": "Lilac Knee Socks",
+      "slot": "hosiery",
+      "file": "legwear/Socks_Lilac.glb",
+      "triangles": 1216,
+      "thumbnail": "legwear/thumbs/Socks_Lilac.webp",
+      "source": "Lilac.glb#Feet_Lilac",
+      "retainedTriangles": 648
+    },
+    "Leg_Ribbon_L": {
+      "id": "Leg_Ribbon_L",
+      "node": "Leg_Ribbon_L",
+      "label": "Ribbon Bow \u00b7 Left",
+      "slot": "legLeft",
+      "file": "legwear/Leg_Ribbon_L.glb",
+      "triangles": 212,
+      "thumbnail": "legwear/thumbs/Leg_Ribbon_L.webp",
+      "source": "Ribbon.glb#Feet_Ribbon",
+      "retainedTriangles": 212
+    },
+    "Leg_Ribbon_R": {
+      "id": "Leg_Ribbon_R",
+      "node": "Leg_Ribbon_R",
+      "label": "Ribbon Bow \u00b7 Right",
+      "slot": "legRight",
+      "file": "legwear/Leg_Ribbon_R.glb",
+      "triangles": 212,
+      "thumbnail": "legwear/thumbs/Leg_Ribbon_R.webp",
+      "source": "Ribbon.glb#Feet_Ribbon",
+      "retainedTriangles": 212
+    },
+    "Feet_Ribbon": {
+      "id": "Feet_Ribbon",
+      "node": "Feet_Ribbon",
+      "label": "Ribbon",
+      "slot": "feet",
+      "file": "legwear/Feet_Ribbon.glb",
+      "triangles": 768,
+      "thumbnail": "legwear/thumbs/Feet_Ribbon.webp",
+      "bootCoverHeight": 0,
+      "source": "Ribbon.glb#Feet_Ribbon",
+      "retainedTriangles": 768
+    },
+    "Socks_Ribbon": {
+      "id": "Socks_Ribbon",
+      "node": "Socks_Ribbon",
+      "label": "Ribbon Sheer Thigh-Highs",
+      "slot": "hosiery",
+      "file": "legwear/Socks_Ribbon.glb",
+      "triangles": 1432,
+      "thumbnail": "legwear/thumbs/Socks_Ribbon.webp",
+      "source": "Ribbon.glb#Feet_Ribbon",
+      "retainedTriangles": 864
+    },
+    "Leg_Heart_Highs_L": {
+      "id": "Leg_Heart_Highs_L",
+      "node": "Leg_Heart_Highs_L",
+      "label": "Heartbreak Bow \u00b7 Left",
+      "slot": "legLeft",
+      "file": "legwear/Leg_Heart_Highs_L.glb",
+      "triangles": 408,
+      "thumbnail": "legwear/thumbs/Leg_Heart_Highs_L.webp",
+      "source": "Heartbreak.glb#Feet_Heart_Highs",
+      "retainedTriangles": 408
+    },
+    "Leg_Heart_Highs_R": {
+      "id": "Leg_Heart_Highs_R",
+      "node": "Leg_Heart_Highs_R",
+      "label": "Heartbreak Bow \u00b7 Right",
+      "slot": "legRight",
+      "file": "legwear/Leg_Heart_Highs_R.glb",
+      "triangles": 408,
+      "thumbnail": "legwear/thumbs/Leg_Heart_Highs_R.webp",
+      "source": "Heartbreak.glb#Feet_Heart_Highs",
+      "retainedTriangles": 408
+    },
+    "Feet_Heart_Highs": {
+      "id": "Feet_Heart_Highs",
+      "node": "Feet_Heart_Highs",
+      "label": "Heart Highs",
+      "slot": "feet",
+      "file": "legwear/Feet_Heart_Highs.glb",
+      "triangles": 2864,
+      "thumbnail": "legwear/thumbs/Feet_Heart_Highs.webp",
+      "bootCoverHeight": 0.151,
+      "source": "Heartbreak.glb#Feet_Heart_Highs",
+      "retainedTriangles": 2864
+    },
+    "Socks_Heart_Highs": {
+      "id": "Socks_Heart_Highs",
+      "node": "Socks_Heart_Highs",
+      "label": "Heartbreak Thigh-Highs",
+      "slot": "hosiery",
+      "file": "legwear/Socks_Heart_Highs.glb",
+      "triangles": 1592,
+      "thumbnail": "legwear/thumbs/Socks_Heart_Highs.webp",
+      "source": "Heartbreak.glb#Feet_Heart_Highs",
+      "retainedTriangles": 1024
+    },
+    "Feet_Punk_Lace": {
+      "id": "Feet_Punk_Lace",
+      "node": "Feet_Punk_Lace",
+      "label": "Punk Lace",
+      "slot": "feet",
+      "file": "legwear/Feet_Punk_Lace.glb",
+      "triangles": 2864,
+      "thumbnail": "legwear/thumbs/Feet_Punk_Lace.webp",
+      "bootCoverHeight": 0.151,
+      "source": "Encore.glb#Feet_Punk_Lace",
+      "retainedTriangles": 2864
+    },
+    "Socks_Punk_Lace": {
+      "id": "Socks_Punk_Lace",
+      "node": "Socks_Punk_Lace",
+      "label": "Encore Thigh-Highs",
+      "slot": "hosiery",
+      "file": "legwear/Socks_Punk_Lace.glb",
+      "triangles": 1592,
+      "thumbnail": "legwear/thumbs/Socks_Punk_Lace.webp",
+      "source": "Encore.glb#Feet_Punk_Lace",
+      "retainedTriangles": 1024
+    },
+    "Socks_Snow_Thighs": {
+      "id": "Socks_Snow_Thighs",
+      "node": "Socks_Snow_Thighs",
+      "label": "Snow Thigh-Highs",
+      "slot": "hosiery",
+      "file": "legwear/Socks_Snow_Thighs.glb",
+      "triangles": 1976,
+      "thumbnail": "legwear/thumbs/Socks_Snow_Thighs.webp",
+      "source": "Holly.glb#Hosiery_Snow_Thighs",
+      "retainedTriangles": 1408
+    },
+    "Leg_Wine_Garters_L": {
+      "id": "Leg_Wine_Garters_L",
+      "node": "Leg_Wine_Garters_L",
+      "label": "Wine Garter \u00b7 Left",
+      "slot": "legLeft",
+      "file": "legwear/Leg_Wine_Garters_L.glb",
+      "triangles": 2804,
+      "thumbnail": "legwear/thumbs/Leg_Wine_Garters_L.webp",
+      "source": "Merlot.glb#Hosiery_Wine_Garters",
+      "retainedTriangles": 2804
+    },
+    "Leg_Wine_Garters_R": {
+      "id": "Leg_Wine_Garters_R",
+      "node": "Leg_Wine_Garters_R",
+      "label": "Wine Garter \u00b7 Right",
+      "slot": "legRight",
+      "file": "legwear/Leg_Wine_Garters_R.glb",
+      "triangles": 2804,
+      "thumbnail": "legwear/thumbs/Leg_Wine_Garters_R.webp",
+      "source": "Merlot.glb#Hosiery_Wine_Garters",
+      "retainedTriangles": 2804
+    },
+    "Socks_Wine_Garters": {
+      "id": "Socks_Wine_Garters",
+      "node": "Socks_Wine_Garters",
+      "label": "Wine Thigh-Highs",
+      "slot": "hosiery",
+      "file": "legwear/Socks_Wine_Garters.glb",
+      "triangles": 1592,
+      "thumbnail": "legwear/thumbs/Socks_Wine_Garters.webp",
+      "source": "Merlot.glb#Hosiery_Wine_Garters",
+      "retainedTriangles": 1024
+    },
+    "Leg_Noir_Garters_L": {
+      "id": "Leg_Noir_Garters_L",
+      "node": "Leg_Noir_Garters_L",
+      "label": "Noir Garter \u00b7 Left",
+      "slot": "legLeft",
+      "file": "legwear/Leg_Noir_Garters_L.glb",
+      "triangles": 2804,
+      "thumbnail": "legwear/thumbs/Leg_Noir_Garters_L.webp",
+      "source": "Vixen.glb#Hosiery_Noir_Garters",
+      "retainedTriangles": 2804
+    },
+    "Leg_Noir_Garters_R": {
+      "id": "Leg_Noir_Garters_R",
+      "node": "Leg_Noir_Garters_R",
+      "label": "Noir Garter \u00b7 Right",
+      "slot": "legRight",
+      "file": "legwear/Leg_Noir_Garters_R.glb",
+      "triangles": 2804,
+      "thumbnail": "legwear/thumbs/Leg_Noir_Garters_R.webp",
+      "source": "Vixen.glb#Hosiery_Noir_Garters",
+      "retainedTriangles": 2804
+    },
+    "Socks_Noir_Garters": {
+      "id": "Socks_Noir_Garters",
+      "node": "Socks_Noir_Garters",
+      "label": "Noir Thigh-Highs",
+      "slot": "hosiery",
+      "file": "legwear/Socks_Noir_Garters.glb",
+      "triangles": 1592,
+      "thumbnail": "legwear/thumbs/Socks_Noir_Garters.webp",
+      "source": "Vixen.glb#Hosiery_Noir_Garters",
+      "retainedTriangles": 1024
+    },
+    "Tights_Sheer": {
+      "id": "Tights_Sheer",
+      "node": "Tights_Sheer",
+      "label": "Sheer Pantyhose",
+      "slot": "tights",
+      "file": "legwear/Tights_Sheer.glb",
+      "triangles": 1506,
+      "thumbnail": "legwear/thumbs/Tights_Sheer.webp"
+    },
+    "Tights_Opaque": {
+      "id": "Tights_Opaque",
+      "node": "Tights_Opaque",
+      "label": "Opaque Tights",
+      "slot": "tights",
+      "file": "legwear/Tights_Opaque.glb",
+      "triangles": 1506,
+      "thumbnail": "legwear/thumbs/Tights_Opaque.webp"
+    },
+    "Fit_Bare_Feet": {
+      "id": "Fit_Bare_Feet",
+      "node": "Fit_Bare_Feet",
+      "label": "Bare Feet",
+      "slot": "bareFeet",
+      "file": "legwear/Fit_Bare_Feet.glb",
+      "triangles": 568
+    }
+  },
+  "legacyBundles": {
+    "Feet_Track": {
+      "hosiery": "Socks_Track"
+    },
+    "Feet_Sundae": {
+      "hosiery": "Socks_Sundae"
+    },
+    "Feet_Nocturne": {
+      "hosiery": "Socks_Nocturne"
+    },
+    "Feet_Muse": {
+      "hosiery": "Socks_Muse"
+    },
+    "Feet_Rebel": {
+      "hosiery": "Socks_Rebel"
+    },
+    "Feet_Hexheart": {
+      "legLeft": "Leg_Hexheart_L",
+      "legRight": "Leg_Hexheart_R",
+      "hosiery": "Socks_Hexheart"
+    },
+    "Feet_Kitty": {
+      "hosiery": "Socks_Kitty"
+    },
+    "Feet_Petal": {
+      "hosiery": "Socks_Petal"
+    },
+    "Feet_Pixie": {
+      "legLeft": "Leg_Pixie_L",
+      "legRight": "Leg_Pixie_R"
+    },
+    "Feet_Candy": {
+      "legLeft": "Leg_Candy_L",
+      "legRight": "Leg_Candy_R",
+      "hosiery": "Socks_Candy"
+    },
+    "Feet_Lilac": {
+      "hosiery": "Socks_Lilac"
+    },
+    "Feet_Ribbon": {
+      "legLeft": "Leg_Ribbon_L",
+      "legRight": "Leg_Ribbon_R",
+      "hosiery": "Socks_Ribbon"
+    },
+    "Feet_Heart_Highs": {
+      "legLeft": "Leg_Heart_Highs_L",
+      "legRight": "Leg_Heart_Highs_R",
+      "hosiery": "Socks_Heart_Highs"
+    },
+    "Feet_Punk_Lace": {
+      "hosiery": "Socks_Punk_Lace"
+    },
+    "Hosiery_Snow_Thighs": {
+      "hosiery": "Socks_Snow_Thighs"
+    },
+    "Hosiery_Wine_Garters": {
+      "legLeft": "Leg_Wine_Garters_L",
+      "legRight": "Leg_Wine_Garters_R",
+      "hosiery": "Socks_Wine_Garters"
+    },
+    "Hosiery_Noir_Garters": {
+      "legLeft": "Leg_Noir_Garters_L",
+      "legRight": "Leg_Noir_Garters_R",
+      "hosiery": "Socks_Noir_Garters"
+    }
+  },
+  "bootCoverHeight": {
+    "Feet_Frosting": 0.404,
+    "Feet_Raven": 0.356,
+    "Feet_Prism": 0.588,
+    "Feet_Kitty": 0.235,
+    "Feet_Heart_Highs": 0.151,
+    "Feet_Punk_Lace": 0.151
+  }
+}

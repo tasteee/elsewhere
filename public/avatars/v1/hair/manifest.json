@@ -41,6 +41,265 @@
         "Hair_Front_Sweep"
       ],
       "defaultFront": "Hair_Front_Bangs"
+    },
+    {
+      "id": "Hair_Studio_Temple_Fade",
+      "label": "Temple Fade",
+      "node": "Hair_Studio_Temple_Fade",
+      "file": "styles/Hair_Studio_Temple_Fade.glb",
+      "thumbnail": "portraits/Hair_Studio_Temple_Fade.png"
+    },
+    {
+      "id": "Hair_Studio_Silk_Veil",
+      "label": "Silk Veil",
+      "node": "Hair_Studio_Silk_Veil",
+      "file": "styles/Hair_Studio_Silk_Veil.glb",
+      "thumbnail": "portraits/Hair_Studio_Silk_Veil.png",
+      "fronts": [
+        "Hair_Front_Sweep",
+        "Hair_Front_Bangs"
+      ],
+      "defaultFront": "Hair_Front_Sweep"
+    },
+    {
+      "id": "Hair_Studio_Moon_Waves",
+      "label": "Moon Waves",
+      "node": "Hair_Studio_Moon_Waves",
+      "file": "styles/Hair_Studio_Moon_Waves.glb",
+      "thumbnail": "portraits/Hair_Studio_Moon_Waves.png",
+      "fronts": [
+        "Hair_Front_Bangs",
+        "Hair_Front_Sweep"
+      ],
+      "defaultFront": "Hair_Front_Bangs"
+    },
+    {
+      "id": "Hair_Studio_Corkscrew_Bob",
+      "label": "Corkscrew Bob",
+      "node": "Hair_Studio_Corkscrew_Bob",
+      "file": "styles/Hair_Studio_Corkscrew_Bob.glb",
+      "thumbnail": "portraits/Hair_Studio_Corkscrew_Bob.png"
+    },
+    {
+      "id": "Hair_Studio_River_Rows",
+      "label": "River Rows",
+      "node": "Hair_Studio_River_Rows",
+      "file": "styles/Hair_Studio_River_Rows.glb",
+      "thumbnail": "portraits/Hair_Studio_River_Rows.png"
+    },
+    {
+      "id": "Hair_Studio_Loc_Fan",
+      "label": "Loc Fan",
+      "node": "Hair_Studio_Loc_Fan",
+      "file": "styles/Hair_Studio_Loc_Fan.glb",
+      "thumbnail": "portraits/Hair_Studio_Loc_Fan.png"
+    },
+    {
+      "id": "Hair_Studio_Ribbon_Bun",
+      "label": "Ribbon Bun",
+      "node": "Hair_Studio_Ribbon_Bun",
+      "file": "styles/Hair_Studio_Ribbon_Bun.glb",
+      "thumbnail": "portraits/Hair_Studio_Ribbon_Bun.png",
+      "fronts": [
+        "Hair_Front_Sweep",
+        "Hair_Front_Bangs"
+      ],
+      "defaultFront": "Hair_Front_Sweep"
+    },
+    {
+      "id": "Hair_Studio_Twin_Puffs",
+      "label": "Twin Puffs",
+      "node": "Hair_Studio_Twin_Puffs",
+      "file": "styles/Hair_Studio_Twin_Puffs.glb",
+      "thumbnail": "portraits/Hair_Studio_Twin_Puffs.png"
+    },
+    {
+      "id": "Hair_Studio_Velvet_Crop",
+      "label": "Velvet Crop",
+      "node": "Hair_Studio_Velvet_Crop",
+      "file": "styles/Hair_Studio_Velvet_Crop.glb",
+      "thumbnail": "portraits/Hair_Studio_Velvet_Crop.png"
+    },
+    {
+      "id": "Hair_Studio_Cloud_Quiff",
+      "label": "Cloud Quiff",
+      "node": "Hair_Studio_Cloud_Quiff",
+      "file": "styles/Hair_Studio_Cloud_Quiff.glb",
+      "thumbnail": "portraits/Hair_Studio_Cloud_Quiff.png"
+    },
+    {
+      "id": "Hair_Studio_Beach_Crop",
+      "label": "Beach Crop",
+      "node": "Hair_Studio_Beach_Crop",
+      "file": "styles/Hair_Studio_Beach_Crop.glb",
+      "thumbnail": "portraits/Hair_Studio_Beach_Crop.png"
+    },
+    {
+      "id": "Hair_Studio_Split_Pixie",
+      "label": "Split Pixie",
+      "node": "Hair_Studio_Split_Pixie",
+      "file": "styles/Hair_Studio_Split_Pixie.glb",
+      "thumbnail": "portraits/Hair_Studio_Split_Pixie.png"
+    },
+    {
+      "id": "Hair_Studio_Glass_Bob",
+      "label": "Glass Bob",
+      "node": "Hair_Studio_Glass_Bob",
+      "file": "styles/Hair_Studio_Glass_Bob.glb",
+      "thumbnail": "portraits/Hair_Studio_Glass_Bob.png",
+      "fronts": [
+        "Hair_Front_Sweep",
+        "Hair_Front_Bangs"
+      ],
+      "defaultFront": "Hair_Front_Sweep"
+    },
+    {
+      "id": "Hair_Studio_Dandelion_Shag",
+      "label": "Dandelion Shag",
+      "node": "Hair_Studio_Dandelion_Shag",
+      "file": "styles/Hair_Studio_Dandelion_Shag.glb",
+      "thumbnail": "portraits/Hair_Studio_Dandelion_Shag.png"
+    },
+    {
+      "id": "Hair_Studio_Flip_Lob",
+      "label": "Flip Lob",
+      "node": "Hair_Studio_Flip_Lob",
+      "file": "styles/Hair_Studio_Flip_Lob.glb",
+      "thumbnail": "portraits/Hair_Studio_Flip_Lob.png",
+      "fronts": [
+        "Hair_Front_Sweep",
+        "Hair_Front_Bangs"
+      ],
+      "defaultFront": "Hair_Front_Sweep"
+    },
+    {
+      "id": "Hair_Studio_Ripple_Bob",
+      "label": "Ripple Bob",
+      "node": "Hair_Studio_Ripple_Bob",
+      "file": "styles/Hair_Studio_Ripple_Bob.glb",
+      "thumbnail": "portraits/Hair_Studio_Ripple_Bob.png"
+    },
+    {
+      "id": "Hair_Studio_Hime_Steps",
+      "label": "Hime Steps",
+      "node": "Hair_Studio_Hime_Steps",
+      "file": "styles/Hair_Studio_Hime_Steps.glb",
+      "thumbnail": "portraits/Hair_Studio_Hime_Steps.png"
+    },
+    {
+      "id": "Hair_Studio_Wind_Layers",
+      "label": "Wind Layers",
+      "node": "Hair_Studio_Wind_Layers",
+      "file": "styles/Hair_Studio_Wind_Layers.glb",
+      "thumbnail": "portraits/Hair_Studio_Wind_Layers.png"
+    },
+    {
+      "id": "Hair_Studio_Side_Cascade",
+      "label": "Side Cascade",
+      "node": "Hair_Studio_Side_Cascade",
+      "file": "styles/Hair_Studio_Side_Cascade.glb",
+      "thumbnail": "portraits/Hair_Studio_Side_Cascade.png"
+    },
+    {
+      "id": "Hair_Studio_Coil_Taper",
+      "label": "Coil Taper",
+      "node": "Hair_Studio_Coil_Taper",
+      "file": "styles/Hair_Studio_Coil_Taper.glb",
+      "thumbnail": "portraits/Hair_Studio_Coil_Taper.png"
+    },
+    {
+      "id": "Hair_Studio_Orchard_Curls",
+      "label": "Orchard Curls",
+      "node": "Hair_Studio_Orchard_Curls",
+      "file": "styles/Hair_Studio_Orchard_Curls.glb",
+      "thumbnail": "portraits/Hair_Studio_Orchard_Curls.png"
+    },
+    {
+      "id": "Hair_Studio_Waterfall_Coils",
+      "label": "Waterfall Coils",
+      "node": "Hair_Studio_Waterfall_Coils",
+      "file": "styles/Hair_Studio_Waterfall_Coils.glb",
+      "thumbnail": "portraits/Hair_Studio_Waterfall_Coils.png"
+    },
+    {
+      "id": "Hair_Studio_Pineapple_Puff",
+      "label": "Pineapple Puff",
+      "node": "Hair_Studio_Pineapple_Puff",
+      "file": "styles/Hair_Studio_Pineapple_Puff.glb",
+      "thumbnail": "portraits/Hair_Studio_Pineapple_Puff.png"
+    },
+    {
+      "id": "Hair_Studio_Twin_Plaits",
+      "label": "Twin Plaits",
+      "node": "Hair_Studio_Twin_Plaits",
+      "file": "styles/Hair_Studio_Twin_Plaits.glb",
+      "thumbnail": "portraits/Hair_Studio_Twin_Plaits.png"
+    },
+    {
+      "id": "Hair_Studio_Crown_Braid",
+      "label": "Crown Braid",
+      "node": "Hair_Studio_Crown_Braid",
+      "file": "styles/Hair_Studio_Crown_Braid.glb",
+      "thumbnail": "portraits/Hair_Studio_Crown_Braid.png"
+    },
+    {
+      "id": "Hair_Studio_Twist_Out",
+      "label": "Twist Out",
+      "node": "Hair_Studio_Twist_Out",
+      "file": "styles/Hair_Studio_Twist_Out.glb",
+      "thumbnail": "portraits/Hair_Studio_Twist_Out.png"
+    },
+    {
+      "id": "Hair_Studio_Knot_Bun",
+      "label": "Knot Bun",
+      "node": "Hair_Studio_Knot_Bun",
+      "file": "styles/Hair_Studio_Knot_Bun.glb",
+      "thumbnail": "portraits/Hair_Studio_Knot_Bun.png",
+      "fronts": [
+        "Hair_Front_Sweep",
+        "Hair_Front_Bangs"
+      ],
+      "defaultFront": "Hair_Front_Sweep"
+    },
+    {
+      "id": "Hair_Studio_Comet_Tail",
+      "label": "Comet Tail",
+      "node": "Hair_Studio_Comet_Tail",
+      "file": "styles/Hair_Studio_Comet_Tail.glb",
+      "thumbnail": "portraits/Hair_Studio_Comet_Tail.png",
+      "fronts": [
+        "Hair_Front_Bangs",
+        "Hair_Front_Sweep"
+      ],
+      "defaultFront": "Hair_Front_Bangs"
+    },
+    {
+      "id": "Hair_Studio_Bubble_Tails",
+      "label": "Bubble Tails",
+      "node": "Hair_Studio_Bubble_Tails",
+      "file": "styles/Hair_Studio_Bubble_Tails.glb",
+      "thumbnail": "portraits/Hair_Studio_Bubble_Tails.png"
+    },
+    {
+      "id": "Hair_Studio_Crescent_Cut",
+      "label": "Crescent Cut",
+      "node": "Hair_Studio_Crescent_Cut",
+      "file": "styles/Hair_Studio_Crescent_Cut.glb",
+      "thumbnail": "portraits/Hair_Studio_Crescent_Cut.png"
+    },
+    {
+      "id": "Hair_Studio_Orbit_Knots",
+      "label": "Orbit Knots",
+      "node": "Hair_Studio_Orbit_Knots",
+      "file": "styles/Hair_Studio_Orbit_Knots.glb",
+      "thumbnail": "portraits/Hair_Studio_Orbit_Knots.png"
+    },
+    {
+      "id": "Hair_Studio_Petal_Crown",
+      "label": "Petal Crown",
+      "node": "Hair_Studio_Petal_Crown",
+      "file": "styles/Hair_Studio_Petal_Crown.glb",
+      "thumbnail": "portraits/Hair_Studio_Petal_Crown.png"
     }
   ],
   "fronts": [

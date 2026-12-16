@@ -13,6 +13,10 @@ export type UserT = {
 export type IslandHomesT = {
   walls: any[]
   stairs: any[]
+  decks?: any[]
+  railings?: any[]
+  paths?: any[]
+  holes?: string[]
 }
 
 export type IslandSaveT = {

@@ -115,8 +115,8 @@ export const createFittingEffects = parts => {
   const updateFlash = dt => {
     if (!flash) return
     flash.elapsed += dt
-    const progress = Math.min(1,flash.elapsed/.18)
-    const strength = Math.sin(Math.PI*progress)*.22
+    const progress = Math.min(1,flash.elapsed/.3)
+    const strength = Math.sin(Math.PI*progress)*.26
     for (const entry of flash.materials) entry.material.emissive.copy(entry.original).lerp(white,strength)
     if (progress === 1) restoreFlash()
   }

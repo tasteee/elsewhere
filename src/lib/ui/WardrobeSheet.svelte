@@ -3,9 +3,9 @@
   import '@tasteee/zest/z-input'
   import '@tasteee/zest/z-dialog'
   import '@tasteee/zest/z-alert-dialog'
-  import { slotLabels } from '../engine/avatars/outfits.js'
   import { maxLookNameLength } from '../engine/avatars/profile.js'
-  import { wardrobeState, wardrobeTabs } from '../state/wardrobe.svelte'
+  import { wardrobeState, wardrobeTabs, type SavedLook } from '../state/wardrobe.svelte'
+  import EditorDock from './EditorDock.svelte'
   import Icon from './Icon.svelte'
   import WardrobeDetail from './wardrobe/WardrobeDetail.svelte'
   import WardrobeShelf from './wardrobe/WardrobeShelf.svelte'
@@ -16,17 +16,19 @@
   let lookName = $state('')
   let lookScope = $state<'outfit' | 'full'>('outfit')
   let includesHair = $state(false)
+  let renameDraft = $state('')
 
   let isPeek = $derived(wardrobeState.level === 'peek')
   let view = $derived(wardrobeState.detail ? `detail-${wardrobeState.detail.kind}` : wardrobeState.level)
 
-  // The sheet edge names what is being edited, without costing a row.
-  let subject = $derived.by(() => {
-    const detail = wardrobeState.detail
-    if (detail?.kind === 'underwear') return 'Underwear'
-    if (detail?.kind !== 'item') return ''
-    const item = wardrobeState.itemIndex[detail.slot]?.find(entry => entry.id === detail.itemId)
-    return `${item?.label ?? ''} · ${slotLabels[detail.slot as keyof typeof slotLabels]}`
+  let renameTarget = $derived.by(() => {
+    const id = wardrobeState.renameLookId
+    if (!id) return undefined
+    return (wardrobeState.profile?.looks as SavedLook[] | undefined)?.find(look => look.id === id)
+  })
+
+  $effect(() => {
+    if (renameTarget) renameDraft = renameTarget.name
   })
 
   $effect(() => {
@@ -68,14 +70,13 @@
     if (event.type !== 'pointerup') return
     const levels = ['peek', 'browse', 'library'] as const
     const index = levels.indexOf(wardrobeState.level)
-    wardrobeState.isPicking = false
     if (Math.abs(travel) < 22) wardrobeState.level = index === 1 ? 'peek' : 'browse'
     else wardrobeState.level = levels[Math.min(2, Math.max(0, index + (travel < 0 ? 1 : -1)))]
     if (wardrobeState.level !== 'browse') wardrobeState.detail = null
   }
 
   const handleWindowKeyDown = (event: KeyboardEvent) => {
-    if (!wardrobeState.isOpen || wardrobeState.isSaveDialogOpen || wardrobeState.discardOpen || event.defaultPrevented) {
+    if (!wardrobeState.isOpen || wardrobeState.isSaveDialogOpen || wardrobeState.renameLookId || wardrobeState.discardOpen || event.defaultPrevented) {
       return
     }
     if (rootEl?.querySelector('z-color-picker[is-open]')) return
@@ -123,6 +124,18 @@
     if (!lookName.trim()) return
     wardrobeState.onSaveLook(lookName, lookScope, includesHair)
     closeSaveDialog()
+  }
+
+  const closeRenameDialog = () => {
+    wardrobeState.renameLookId = null
+    renameDraft = ''
+  }
+
+  const submitRename = (event: SubmitEvent) => {
+    event.preventDefault()
+    const trimmed = renameDraft.trim().slice(0, maxLookNameLength)
+    if (renameTarget && trimmed) wardrobeState.onUpdateLook(renameTarget.id, { name: trimmed })
+    closeRenameDialog()
   }
 </script>
 
@@ -195,63 +208,64 @@
     </z-button>
   </div>
 
-  <!-- Studio sheet: Peek, Browse, Library -->
-  <div
+  <!-- Studio sheet: Peek, Browse, Library (shared EditorDock shell) -->
+  <EditorDock
     class="fitting-tray"
-    bind:this={wardrobeState.trayEl}
-    data-level={wardrobeState.level}
-    style:--grip-drag="{dragOffset}px"
+    bind:el={wardrobeState.trayEl}
+    level={wardrobeState.level}
+    {dragOffset}
   >
-    <div class="fitting-toasts" aria-live="polite">
-      {#if wardrobeState.notice}
-        <div class="fitting-toast">
-          <span>{wardrobeState.notice}</span>
-          {#if wardrobeState.canUndo}
-            <z-button
-              class="toast-action"
-              kind="ghost"
-              size="sm"
-              onclick={() => {
-                wardrobeState.notice = ''
-                wardrobeState.onUndo()
-              }}>Undo</z-button
-            >
-          {/if}
-        </div>
-      {/if}
-      {#if wardrobeState.statusText}
-        <div class="fitting-toast">{wardrobeState.statusText}</div>
-      {/if}
-      {#if wardrobeState.showSessionFallback}
-        <z-button class="fitting-session" kind="soft" size="sm" isDisabled={!wardrobeState.isDirty} onclick={() => wardrobeState.onApplySession()}>
-          Wear for this session
-        </z-button>
-      {/if}
-    </div>
+    {#snippet toasts()}
+      <div class="fitting-toasts" aria-live="polite">
+        {#if wardrobeState.notice}
+          <div class="fitting-toast">
+            <span>{wardrobeState.notice}</span>
+            {#if wardrobeState.canUndo}
+              <z-button
+                class="toast-action"
+                kind="ghost"
+                size="sm"
+                onclick={() => {
+                  wardrobeState.notice = ''
+                  wardrobeState.onUndo()
+                }}>Undo</z-button
+              >
+            {/if}
+          </div>
+        {/if}
+        {#if wardrobeState.statusText}
+          <div class="fitting-toast">{wardrobeState.statusText}</div>
+        {/if}
+        {#if wardrobeState.showSessionFallback}
+          <z-button class="fitting-session" kind="soft" size="sm" isDisabled={!wardrobeState.isDirty} onclick={() => wardrobeState.onApplySession()}>
+            Wear for this session
+          </z-button>
+        {/if}
+      </div>
+    {/snippet}
 
-    <z-button
-      class="fitting-grip"
-      kind="ghost"
-      size="sm"
-      aria-label={isPeek ? 'Show the wardrobe' : 'Hide the wardrobe'}
-      aria-expanded={!isPeek}
-      onpointerdown={startGrip}
-      onpointermove={moveGrip}
-      onpointerup={finishGrip}
-      onpointercancel={finishGrip}
-      onclick={(event: MouseEvent) => {
-        if (event.detail === 0) wardrobeState.level = isPeek ? 'browse' : 'peek'
-      }}
-      onkeydown={(event: KeyboardEvent) => {
-        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
-        event.preventDefault()
-        wardrobeState.level = event.key === 'ArrowUp' ? 'library' : 'peek'
-      }}
-    >
-      <span class="grip-body">
-        {#if subject}<span class="grip-subject">{subject}</span>{:else}<span class="grip-mark"></span>{/if}
-      </span>
-    </z-button>
+    {#snippet grip()}
+      <button
+        type="button"
+        class="dock-grip fitting-grip"
+        aria-label={isPeek ? 'Show the wardrobe' : 'Hide the wardrobe'}
+        aria-expanded={!isPeek}
+        onpointerdown={startGrip}
+        onpointermove={moveGrip}
+        onpointerup={finishGrip}
+        onpointercancel={finishGrip}
+        onclick={(event: MouseEvent) => {
+          if (event.detail === 0) wardrobeState.level = isPeek ? 'browse' : 'peek'
+        }}
+        onkeydown={(event: KeyboardEvent) => {
+          if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+          event.preventDefault()
+          wardrobeState.level = event.key === 'ArrowUp' ? 'library' : 'peek'
+        }}
+      >
+        <span class="grip-mark"></span>
+      </button>
+    {/snippet}
 
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="fitting-panel" hidden={isPeek} onclickcapture={rememberOrigin}>
@@ -272,21 +286,23 @@
       {/if}
     </div>
 
-    <nav class="fitting-destinations" aria-label="Wardrobe sections">
-      {#each wardrobeTabs as tab (tab.id)}
-        <z-button
-          class="destination"
-          kind="ghost"
-          size="sm"
-          aria-pressed={wardrobeState.activeTab === tab.id}
-          aria-expanded={wardrobeState.activeTab === tab.id ? !isPeek : undefined}
-          onclick={() => wardrobeState.onSelectTab(tab.id)}
-        >
-          <span class="destination-body"><Icon name={tab.icon} />{tab.label}</span>
-        </z-button>
-      {/each}
-    </nav>
-  </div>
+    {#snippet dock()}
+      <nav class="fitting-destinations" aria-label="Wardrobe sections">
+        {#each wardrobeTabs as tab (tab.id)}
+          <z-button
+            class="destination"
+            kind="ghost"
+            size="sm"
+            aria-pressed={wardrobeState.activeTab === tab.id}
+            aria-expanded={wardrobeState.activeTab === tab.id ? !isPeek : undefined}
+            onclick={() => wardrobeState.onSelectTab(tab.id)}
+          >
+            <span class="destination-body"><Icon name={tab.icon} />{tab.label}</span>
+          </z-button>
+        {/each}
+      </nav>
+    {/snippet}
+  </EditorDock>
 
   <z-dialog class="fitting-save-dialog" heading="Save this look" size="sm" isOpen={wardrobeState.isSaveDialogOpen} onclose={closeSaveDialog}>
     <form onsubmit={submitSave}>
@@ -322,6 +338,23 @@
       <div class="fitting-dialog-actions">
         <z-button kind="ghost" size="sm" onclick={closeSaveDialog}>Cancel</z-button>
         <z-button kind="solid" size="sm" type="submit" isDisabled={!lookName.trim()}>Save</z-button>
+      </div>
+    </form>
+  </z-dialog>
+
+  <z-dialog class="fitting-save-dialog" heading="Rename look" size="sm" isOpen={Boolean(renameTarget)} onclose={closeRenameDialog}>
+    <form onsubmit={submitRename}>
+      <z-input
+        aria-label="Look name"
+        is-required
+        placeholder="Name it"
+        maxlength={maxLookNameLength}
+        value={renameDraft}
+        oninput={(e: Event) => (renameDraft = readValue(e))}
+      ></z-input>
+      <div class="fitting-dialog-actions">
+        <z-button kind="ghost" size="sm" onclick={closeRenameDialog}>Cancel</z-button>
+        <z-button kind="solid" size="sm" type="submit" isDisabled={!renameDraft.trim()}>Rename</z-button>
       </div>
     </form>
   </z-dialog>
