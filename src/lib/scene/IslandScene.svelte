@@ -1057,8 +1057,6 @@
           editorState.supportStyle = next.supportStyle ?? 'Wood'
           editorState.activeRoofStyle = next.activeRoofStyle ?? 'Gable'
           editorState.activeRoofTint = next.activeRoofTint ?? null
-          editorState.finishScope = next.finishScope ?? 'face'
-          editorState.finishTarget = next.finishTarget ?? 'wall'
           editorState.isEyedropper = Boolean(next.isEyedropper)
           editorState.activeWallFinish = next.activeWallFinish ?? 'Plaster'
           editorState.activeWallTint = next.activeWallTint ?? null
@@ -1122,8 +1120,6 @@
     editorState.onSetSupportStyle = studio.setSupportStyle
     editorState.onSetActiveRoofStyle = studio.setActiveRoofStyle
     editorState.onSetActiveRoofTint = studio.setActiveRoofTint
-    editorState.onSetFinishScope = studio.setFinishScope
-    editorState.onSetFinishTarget = studio.setFinishTarget
     editorState.onToggleEyedropper = studio.toggleEyedropper
     editorState.onSetActiveWallFinish = studio.setActiveWallFinish
     editorState.onSetActiveWallTint = studio.setActiveWallTint

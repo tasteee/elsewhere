@@ -950,7 +950,8 @@ export const makeSupport = (sup, storeys = null, baseY = 0) => {
     const axis = -Math.atan2(w2 - w1, u2 - u1)
     const beamH = 0.24
     const beamD = 0.22
-    art.box(0, storeyH - beamH * 0.5, 0, len + 0.18, beamH, beamD, shade)
+    // Rests on the floor plane it was drawn on (i.e. on top of walls/columns below it).
+    art.box(0, beamH * 0.5, 0, len + 0.18, beamH, beamD, shade)
     const mesh = art.finish()
     mesh.position.set((u1 + u2) * 0.5, baseY, (w1 + w2) * 0.5)
     mesh.rotation.y = axis

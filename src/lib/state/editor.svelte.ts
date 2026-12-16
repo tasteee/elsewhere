@@ -13,12 +13,11 @@ export type BuildToolId =
   | 'Wallpaper'
   | 'Ground'
 
-export type FloorDrawMode = 'tile' | 'shape' | 'fill'
+export type FloorDrawMode = 'tile' | 'shape'
 export type FloorPieceKind = 'full' | 'quarter' | 'wedge'
 export type WallProfileKind = 'full' | 'half' | 'curb' | 'railing' | 'fence'
 export type WallDrawMode = 'line' | 'box' | 'trace'
 export type StructureSubKind = 'stairs' | 'columns' | 'roofs'
-export type FinishScopeKind = 'face' | 'room' | 'exterior'
 export type GroundSubKind = 'paths' | 'greenery'
 
 export interface StoreyInfo {
@@ -196,9 +195,7 @@ class EditorState {
   activeRoofStyle = $state('Gable')
   activeRoofTint = $state<string | null>(null)
 
-  // Finishes brush state
-  finishScope = $state<FinishScopeKind>('face')
-  finishTarget = $state<'wall' | 'floor'>('wall')
+  // Wallpaper brush state
   isEyedropper = $state(false)
   activeWallFinish = $state('Plaster')
   activeWallTint = $state<string | null>(null)
@@ -259,8 +256,6 @@ class EditorState {
   onSetActiveRoofStyle: (style: string) => void = () => {}
   onSetActiveRoofTint: (color: string | null) => void = () => {}
 
-  onSetFinishScope: (scope: FinishScopeKind) => void = () => {}
-  onSetFinishTarget: (target: 'wall' | 'floor') => void = () => {}
   onToggleEyedropper: () => void = () => {}
   onSetActiveWallFinish: (finish: string) => void = () => {}
   onSetActiveWallTint: (color: string | null) => void = () => {}

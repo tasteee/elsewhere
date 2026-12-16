@@ -897,260 +897,85 @@ export const analyze = (rawWalls = [], storeys = null) => {
   return { rooms, roomList, wallSides, owners, groups, locateRoom }
 }
 
-// ---- Connected Wall-Face Pathfinding (Click-and-Drag Wallpaper) ----------
-
-const isWallpaperableWall = (edge, f) =>
-  (Number(edge.f) || 0) === f && edge.kind !== 'railing' && edge.kind !== 'fence'
-
-const buildWallFaceGraph = (rawWalls, plan, f) => {
+// ---- Connected Wall Faces (Wallpaper hold-to-fill) ----------------------
+// Walks the continuous physical surface on one side of a wall across corners,
+// angled joints and T-junctions using the same planar half-edge "next" rule as
+// room detection, so it follows connected sides rather than facing direction.
+// Free wall ends stop the walk instead of wrapping onto the opposite side.
+export const findConnectedWallFaces = (rawWalls = [], f = 0, startKey, startSide = 'A') => {
   const floorWalls = rawWalls
-    .filter(w => isWallpaperableWall(w, f))
+    .filter(w => (Number(w.f) || 0) === f && w.kind !== 'railing' && w.kind !== 'fence')
     .map(w => ensureLatticeCoords(w))
+  if (!floorWalls.length) return []
 
-  const nodes = []
-  const byNodeKey = new Map()
-  const byEdgeKey = new Map()
-  const adj = new Map()
-
-  const addLink = (aIdx, bIdx, penalty) => {
-    if (aIdx === bIdx) return
-    const listA = adj.get(aIdx)
-    const listB = adj.get(bIdx)
-    const prevAB = listA.get(bIdx)
-    if (prevAB === undefined || penalty < prevAB) listA.set(bIdx, penalty)
-    const prevBA = listB.get(aIdx)
-    if (prevBA === undefined || penalty < prevBA) listB.set(aIdx, penalty)
-  }
-
-  for (const edge of floorWalls) {
-    const k = key(edge)
-    if (byEdgeKey.has(k)) continue
-    const du = edge.u2 - edge.u1
-    const dw = edge.w2 - edge.w1
-    const len = Math.hypot(du, dw) || 1
-    const nxA = -dw / len
-    const nzA = du / len
-    const sides = plan?.wallSides?.get(k)
-
-    const nodeA = {
-      index: nodes.length,
-      edge,
-      key: k,
-      side: 'A',
-      fromU: edge.u1,
-      fromW: edge.w1,
-      toU: edge.u2,
-      toW: edge.w2,
-      nx: nxA,
-      nz: nzA,
-      len,
-      roomId: sides?.roomA?.id ?? null
+  // Half-edges are pushed in A/B pairs so a twin is always index ^ 1
+  const halfEdges = []
+  const outgoing = new Map()
+  for (const seg of splitWallsAtJunctions(floorWalls)) {
+    for (const side of ['A', 'B']) {
+      const isForward = side === 'A'
+      const he = {
+        index: halfEdges.length,
+        seg,
+        side,
+        fromU: isForward ? seg.u1 : seg.u2,
+        fromW: isForward ? seg.w1 : seg.w2,
+        toU: isForward ? seg.u2 : seg.u1,
+        toW: isForward ? seg.w2 : seg.w1
+      }
+      he.angle = Math.atan2(he.toW - he.fromW, he.toU - he.fromU)
+      halfEdges.push(he)
+      const vk = vertexKey(he.fromU, he.fromW)
+      if (!outgoing.has(vk)) outgoing.set(vk, [])
+      outgoing.get(vk).push(he)
     }
-    nodes.push(nodeA)
-    adj.set(nodeA.index, new Map())
-    byNodeKey.set(`${k}|A`, nodeA)
-
-    const nodeB = {
-      index: nodes.length,
-      edge,
-      key: k,
-      side: 'B',
-      fromU: edge.u2,
-      fromW: edge.w2,
-      toU: edge.u1,
-      toW: edge.w1,
-      nx: -nxA,
-      nz: -nzA,
-      len,
-      roomId: sides?.roomB?.id ?? null
-    }
-    nodes.push(nodeB)
-    adj.set(nodeB.index, new Map())
-    byNodeKey.set(`${k}|B`, nodeB)
-    byEdgeKey.set(k, { A: nodeA, B: nodeB, edge })
   }
 
-  // Group incident wall rays by shared lattice vertex
-  const raysByVertex = new Map()
-  const pushRay = (vx, vz, ox, oz, departNode, arriveNode) => {
-    const vk = vertexKey(vx, vz)
-    if (!raysByVertex.has(vk)) raysByVertex.set(vk, { vx, vz, rays: [] })
-    raysByVertex.get(vk).rays.push({
-      key: departNode.key,
-      angle: Math.atan2(oz - vz, ox - vx),
-      depart: departNode,
-      arrive: arriveNode
-    })
-  }
-
-  for (const { A, B, edge } of byEdgeKey.values()) {
-    pushRay(edge.u1, edge.w1, edge.u2, edge.w2, A, B)
-    pushRay(edge.u2, edge.w2, edge.u1, edge.w1, B, A)
-  }
-
-  for (const { rays } of raysByVertex.values()) {
-    const m = rays.length
-    if (m < 2) continue
-    rays.sort((a, b) => a.angle - b.angle)
-    for (let i = 0; i < m; i++) {
-      for (let j = 0; j < m; j++) {
-        if (i === j || rays[i].key === rays[j].key) continue
-        const dep = rays[i].depart
-        const arr = rays[j].arrive
-        const isPlanarWedge = j === (i + 1) % m
-        let penalty = 2.5
-        if (isPlanarWedge) {
-          penalty = dep.roomId === arr.roomId ? 0 : 0.08
-        } else {
-          const dot = dep.nx * arr.nx + dep.nz * arr.nz
-          if (dot > 0.85) penalty = 0.35
-        }
-        addLink(dep.index, arr.index, penalty)
+  const TWO_PI = Math.PI * 2
+  const nextOf = new Int32Array(halfEdges.length).fill(-1)
+  const prevOf = new Int32Array(halfEdges.length).fill(-1)
+  for (const he of halfEdges) {
+    const twinIndex = he.index ^ 1
+    const candidates = (outgoing.get(vertexKey(he.toU, he.toW)) || []).filter(
+      cand => cand.index !== twinIndex
+    )
+    if (!candidates.length) continue // free wall end
+    const backAngle = Math.atan2(he.fromW - he.toW, he.fromU - he.toU)
+    let best = null
+    let bestDelta = Infinity
+    for (const cand of candidates) {
+      let delta = (backAngle - cand.angle) % TWO_PI
+      if (delta <= 1e-7) delta += TWO_PI
+      if (delta < bestDelta) {
+        bestDelta = delta
+        best = cand
       }
     }
+    nextOf[he.index] = best.index
+    prevOf[best.index] = he.index
   }
 
-  // Also connect mid-segment T-junctions where one wall endpoint lands inside another segment
-  for (const { vx, vz, rays } of raysByVertex.values()) {
-    for (const { A, B, edge } of byEdgeKey.values()) {
-      const du = edge.u2 - edge.u1
-      const dw = edge.w2 - edge.w1
-      const lenSq = du * du + dw * dw
-      if (lenSq < 1e-6) continue
-      const t = ((vx - edge.u1) * du + (vz - edge.w1) * dw) / lenSq
-      if (t <= 0.02 || t >= 0.98) continue
-      const px = edge.u1 + du * t
-      const pz = edge.w1 + dw * t
-      if (Math.hypot(vx - px, vz - pz) > 0.05) continue
-      for (const r of rays) {
-        if (r.key === A.key) continue
-        const dirX = Math.cos(r.angle)
-        const dirZ = Math.sin(r.angle)
-        const trunkNode = dirX * A.nx + dirZ * A.nz >= 0 ? A : B
-        addLink(r.depart.index, trunkNode.index, 0.35)
-        addLink(r.arrive.index, trunkNode.index, 0.35)
-      }
+  const side = startSide === 'B' ? 'B' : 'A'
+  const seeds = halfEdges.filter(he => he.seg.sourceKey === startKey && he.side === side)
+  const visited = new Uint8Array(halfEdges.length)
+  const queue = seeds.map(he => he.index)
+  for (const i of queue) visited[i] = 1
+  while (queue.length) {
+    const i = queue.pop()
+    for (const j of [nextOf[i], prevOf[i]]) {
+      if (j < 0 || visited[j]) continue
+      visited[j] = 1
+      queue.push(j)
     }
   }
 
-  return { nodes, byNodeKey, byEdgeKey, adj }
-}
-
-export const findWallFacePath = (
-  rawWalls = [],
-  plan = null,
-  f = 0,
-  startKey,
-  startSide = 'A',
-  targetKey,
-  targetSide = null
-) => {
-  if (!startKey || !targetKey) return null
-  const graph = buildWallFaceGraph(rawWalls, plan, f)
-  const startNode = graph.byNodeKey.get(`${startKey}|${startSide === 'B' ? 'B' : 'A'}`)
-  const targetPair = graph.byEdgeKey.get(targetKey)
-  if (!startNode || !targetPair) return null
-  if (startKey === targetKey) {
-    return [{ edge: startNode.edge, key: startNode.key, side: startNode.side }]
+  const faces = new Map()
+  for (const he of halfEdges) {
+    if (!visited[he.index]) continue
+    const faceKey = `${he.seg.sourceKey}|${he.side}`
+    if (!faces.has(faceKey)) faces.set(faceKey, { key: he.seg.sourceKey, side: he.side })
   }
-
-  const n = graph.nodes.length
-  const dist = new Float64Array(n).fill(Infinity)
-  const prev = new Int32Array(n).fill(-1)
-  const visited = new Uint8Array(n)
-  dist[startNode.index] = 0
-
-  for (let step = 0; step < n; step++) {
-    let u = -1
-    let best = Infinity
-    for (let i = 0; i < n; i++) {
-      if (!visited[i] && dist[i] < best) {
-        best = dist[i]
-        u = i
-      }
-    }
-    if (u === -1 || best === Infinity) break
-    visited[u] = 1
-    const neighbors = graph.adj.get(u)
-    for (const [v, penalty] of neighbors) {
-      if (visited[v]) continue
-      const nextCost = best + graph.nodes[v].len + penalty
-      if (nextCost < dist[v]) {
-        dist[v] = nextCost
-        prev[v] = u
-      }
-    }
-  }
-
-  const costA = dist[targetPair.A.index] - (targetSide === 'A' ? 0.05 : 0)
-  const costB = dist[targetPair.B.index] - (targetSide === 'B' ? 0.05 : 0)
-  const endNode = costA <= costB ? targetPair.A : targetPair.B
-  if (!Number.isFinite(dist[endNode.index])) return null
-
-  const path = []
-  let curr = endNode.index
-  while (curr !== -1) {
-    const nd = graph.nodes[curr]
-    path.push({ edge: nd.edge, key: nd.key, side: nd.side })
-    curr = prev[curr]
-  }
-  path.reverse()
-
-  // Deduplicate if both sides of an intermediate wall were ever traversed in exotic graphs
-  const seen = new Set()
-  return path.filter(item => {
-    if (seen.has(item.key)) return false
-    seen.add(item.key)
-    return true
-  })
-}
-
-export const extendWallFacePath = (
-  rawWalls = [],
-  plan = null,
-  f = 0,
-  currentPath = [],
-  targetKey,
-  targetSide = null
-) => {
-  if (!currentPath.length || !targetKey) return currentPath
-  const last = currentPath[currentPath.length - 1]
-  if (last.key === targetKey) return currentPath
-
-  const existingIdx = currentPath.findIndex(item => item.key === targetKey)
-  if (existingIdx !== -1) {
-    // Wrapping all the way around a closed room back onto the start wall keeps the full loop
-    if (existingIdx === 0 && currentPath.length >= 3) {
-      const closeLeg = findWallFacePath(
-        rawWalls,
-        plan,
-        f,
-        last.key,
-        last.side,
-        currentPath[0].key,
-        currentPath[0].side
-      )
-      if (closeLeg && closeLeg.length === 2 && closeLeg[1].side === currentPath[0].side) {
-        return currentPath
-      }
-    }
-    return currentPath.slice(0, existingIdx + 1)
-  }
-
-  // Try extending smoothly from the current tip so dragging around all 4+ walls of a room never flips
-  const leg = findWallFacePath(rawWalls, plan, f, last.key, last.side, targetKey, targetSide)
-  if (!leg) return currentPath
-
-  const priorKeys = new Set(currentPath.slice(0, -1).map(item => item.key))
-  const tailOverlaps = leg.slice(1).some(item => priorKeys.has(item.key))
-  if (!tailOverlaps && leg.length <= 6) {
-    return [...currentPath, ...leg.slice(1)]
-  }
-
-  // Fallback when flicking straight across in the opposite direction from the start wall
-  const start = currentPath[0]
-  const direct = findWallFacePath(rawWalls, plan, f, start.key, start.side, targetKey, targetSide)
-  return direct || currentPath
+  return [...faces.values()]
 }
 
 export const clearPorts = (walls, selection) => {

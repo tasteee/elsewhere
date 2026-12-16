@@ -5,6 +5,7 @@ import {
   tile,
   story,
   getStoreyHeight,
+  storeyOffsetY,
   elevation,
   ensureLatticeCoords,
   lineUp,
@@ -677,7 +678,10 @@ export const createHouses = game => {
       const f = Number(sup.f) || 0
       const tx = sup.kind === 'beam' ? (sup.u1 + sup.u2) * 0.5 : sup.u
       const tz = sup.kind === 'beam' ? (sup.w1 + sup.w2) * 0.5 : sup.w
-      const baseY = floorAt(tx, tz, f) ?? plan.locateRoom(tx, tz, f)?.y ?? height(tx, tz)
+      // With no slab/room under it, stand on the terrain *plus* the storeys below, so an
+      // upper-floor beam/column lands at the same height the build preview showed.
+      const baseY =
+        floorAt(tx, tz, f) ?? plan.locateRoom(tx, tz, f)?.y ?? height(tx, tz) + storeyOffsetY(f, storeys)
       const mesh = makeSupport(sup, storeys, baseY)
       const rm = plan.locateRoom(tx, tz, f)
       mesh.userData.supportId = sup.id
@@ -689,7 +693,7 @@ export const createHouses = game => {
       if (sup.kind === 'beam') {
         const len = Math.max(0.4, Math.hypot(sup.u2 - sup.u1, sup.w2 - sup.w1))
         mark = new T.Mesh(new T.BoxGeometry(len + 0.24, 0.34, 0.34), selectionMaterial)
-        mark.position.y = storeyH - 0.12
+        mark.position.y = 0.12
       } else {
         mark = new T.Mesh(new T.BoxGeometry(0.42, storeyH + 0.04, 0.42), selectionMaterial)
         mark.position.y = storeyH * 0.5

@@ -30,8 +30,7 @@ import {
   polySignature,
   seedRoomFloors,
   trimFloorsAlongDiagonalWalls,
-  findWallFacePath,
-  extendWallFacePath,
+  findConnectedWallFaces,
   normalizeHomesState
 } from './plan.js'
 import { createHouses } from './houses.js'
@@ -221,7 +220,6 @@ export const createStudio = game => {
   let selectFilter = ''
   let isMultiSelect = false
   let inspectorSubPage = ''
-  let lastHitWallSide = 'A'
 
   let f = 0
   let wallView = 'Cutaway'
@@ -230,7 +228,7 @@ export const createStudio = game => {
   let showBlueprintGuide = true
 
   // Tool options
-  let floorDrawMode = 'tile' // 'tile' | 'shape' | 'fill'
+  let floorDrawMode = 'tile' // 'tile' | 'shape' (hold inside a room fills it)
   let floorPiece = 'full' // 'full' (2m) | 'quarter' (1m) | 'wedge'
   let wedgeIndex = 0 // index into WEDGE_CORNERS
   let shapePoints = [] // [[u, w], ...] during point-by-point shape drawing
@@ -250,8 +248,6 @@ export const createStudio = game => {
   let activeRoofStyle = 'Gable'
   let activeRoofTint = null
 
-  let finishScope = 'face' // 'face' | 'room' | 'exterior'
-  let finishTarget = 'wall' // 'wall' | 'floor'
   let isEyedropper = false
   let activeWallFinish = 'Plaster'
   let activeWallTint = null
@@ -1008,8 +1004,6 @@ export const createStudio = game => {
       supportStyle,
       activeRoofStyle,
       activeRoofTint,
-      finishScope,
-      finishTarget,
       isEyedropper,
       activeWallFinish,
       activeWallTint,
@@ -1546,7 +1540,7 @@ export const createStudio = game => {
     })
   }
 
-  // ---- Wallpaper Click, Connected Wall-Run Drag & Eyedropper ---------------
+  // ---- Wallpaper (tap: one side · hold: connected faces) & Eyedropper -----
 
   const sampleWallpaperAtEvent = event => {
     setRay(event)
@@ -1562,11 +1556,11 @@ export const createStudio = game => {
     show()
   }
 
-  const applyWallpaperPath = pathItems => {
-    if (!pathItems?.length) return
+  const applyWallpaperFaces = faceItems => {
+    if (!faceItems?.length) return
     const byKey = new Map(state.walls.map(e => [key(e), e]))
     commit(() => {
-      for (const item of pathItems) {
+      for (const item of faceItems) {
         const wall = byKey.get(item.key)
         if (!wall) continue
         const knd = wall.kind || 'full'
@@ -1579,6 +1573,59 @@ export const createStudio = game => {
           wall.colorB = activeWallTint
         }
       }
+    })
+  }
+
+  const paintWallpaperAt = (event, isConnected = false) => {
+    setRay(event)
+    const hit = houses.pickWallHit(ray, f)
+    if (!hit) return
+    const faces = isConnected
+      ? findConnectedWallFaces(state.walls, f, hit.id, hit.side)
+      : [{ key: hit.id, side: hit.side }]
+    if (!faces.length) return
+    if (isConnected) {
+      showWallFacePreview(faces)
+      setTelemetryAt(event, `${faces.length} wall${faces.length === 1 ? '' : 's'} · ${activeWallFinish}`)
+    }
+    applyWallpaperFaces(faces)
+  }
+
+  // ---- Hold-to-Fill Room Floor (exact room polygon, never past diagonal walls)
+
+  const fillRoomAt = event => {
+    const pt = planePointAt(event)
+    const rm = pt && plan.locateRoom(pt.point.x, pt.point.z, f)
+    if (!rm) return game.toast('Hold inside an enclosed room to fill it')
+    showPolygonPreview(rm.poly)
+    const roomPoly = rm.poly
+    commit(() => {
+      // Clip tiles that straddle an angled exterior wall first, so nothing spills outside the room
+      const trimmed = trimFloorsAlongDiagonalWalls(state.floors, state.walls, plan)
+      let template = null
+      state.floors = trimmed.filter(fl => {
+        if ((fl.f || 0) !== f || !fl.poly?.length) return true
+        const cx = fl.poly.reduce((s, p) => s + p[0], 0) / fl.poly.length
+        const cz = fl.poly.reduce((s, p) => s + p[1], 0) / fl.poly.length
+        if (!pointInPolygon(cx, cz, roomPoly, 0.02)) return true
+        // Keep large slabs that extend beyond the room (e.g. a patio running under a wall)
+        const isTile = Math.abs(polygonAreaSigned(fl.poly)) <= 4.05
+        const isContained = fl.poly.every(([u, w]) => pointInPolygon(u, w, roomPoly, 0.05))
+        if (!isTile && !isContained) return true
+        template ??= fl
+        return false
+      })
+      const { base, lift } = template ?? inferSiteElevation(roomPoly[0][0], roomPoly[0][1])
+      state.floors.push({
+        id: makeId('flr'),
+        f,
+        poly: roomPoly.map(([u, w]) => [u, w]),
+        base,
+        lift,
+        support: template?.support ?? (lift > 0.2 ? 'Stilts' : 'Slab'),
+        finish: activeFloorFinish,
+        color: activeFloorTint
+      })
     })
   }
 
@@ -1618,7 +1665,6 @@ export const createStudio = game => {
                   ? stairIds
                   : supportIds
 
-        if (hit.kind === 'wall' && hit.side) lastHitWallSide = hit.side
         const already = bucket.has(hit.id)
         const wasOnlySelection = already && totalSelectedCount() === 1
 
@@ -1940,38 +1986,12 @@ export const createStudio = game => {
     event.stopImmediatePropagation()
     if (gesture) return
 
-    setRay(event)
-    const wallpaperStartHit =
-      mode === 'build' && tool === 'Wallpaper' && event.button === 0
-        ? houses.pickWallHit(ray, f)
-        : null
-    const openingWallId =
-      mode === 'build' && tool === 'Openings' ? houses.pick(ray, f) : null
-    const groundStart =
-      mode === 'build' && tool === 'Ground' ? groundPointAt(event) : null
-
-    const rawFrom = planePointAt(event)
-    const from =
-      rawFrom ||
-      (wallpaperStartHit
-        ? {
-            point: wallpaperStartHit.point.clone(),
-            u1: Math.round(wallpaperStartHit.point.x),
-            w1: Math.round(wallpaperStartHit.point.z),
-            u2: Math.round(wallpaperStartHit.point.x / 2) * 2,
-            w2: Math.round(wallpaperStartHit.point.z / 2) * 2,
-            cell1U: Math.floor(wallpaperStartHit.point.x),
-            cell1W: Math.floor(wallpaperStartHit.point.z),
-            cell2U: Math.floor(wallpaperStartHit.point.x / 2) * 2,
-            cell2W: Math.floor(wallpaperStartHit.point.z / 2) * 2
-          }
-        : null)
+    const from = planePointAt(event)
     if (!from) return
 
     const isTouch = event.pointerType === 'touch'
     const isPanBtn = event.button === 1 || (event.button === 2 && event.shiftKey)
     const isOrbitBtn = event.button === 2
-    const wantsWallpaperDrag = Boolean(wallpaperStartHit && !isEyedropper)
     let cameraDrag = isPanBtn
       ? 'pan'
       : isOrbitBtn
@@ -1980,7 +2000,7 @@ export const createStudio = game => {
           ? isTouch
             ? 'orbit'
             : 'pan'
-          : !isDragDrawTool() && !wantsWallpaperDrag
+          : !isDragDrawTool()
             ? isTouch
               ? 'orbit'
               : 'pan'
@@ -1988,12 +2008,10 @@ export const createStudio = game => {
               ? 'touch-pending'
               : 'tool'
 
-    const initialWallpaperPath = wantsWallpaperDrag
-      ? [{ key: wallpaperStartHit.id, side: wallpaperStartHit.side }]
-      : null
-    if (initialWallpaperPath && !isTouch) {
-      showWallFacePreview(initialWallpaperPath)
-    }
+    setRay(event)
+    const openingWallId = mode === 'build' && tool === 'Openings' ? houses.pick(ray, f) : null
+    const groundStart =
+      mode === 'build' && tool === 'Ground' ? groundPointAt(event) : null
 
     canvas.setPointerCapture(event.pointerId)
     gesture = {
@@ -2005,7 +2023,6 @@ export const createStudio = game => {
       y: event.clientY,
       cameraDrag,
       openingWallId,
-      wallpaperPath: initialWallpaperPath,
       button: event.button,
       yaw: game.orbit.yaw,
       pitch: game.orbit.pitch,
@@ -2019,16 +2036,21 @@ export const createStudio = game => {
       return
     }
 
+    // Hold still inside an enclosed room with Floors to fill the whole room (tap still stamps one tile)
+    if (mode === 'build' && tool === 'Floors' && floorDrawMode === 'tile' && event.button === 0) {
+      gesture.fillTimer = setTimeout(() => {
+        if (!gesture || gesture.moved) return
+        gesture.held = true
+        fillRoomAt(event)
+      }, isTouch ? 700 : 480)
+    }
+
     // Touch 380ms hold-to-draw contract (`DESIGN.md` §4)
     if (cameraDrag === 'touch-pending') {
       gesture.timer = setTimeout(() => {
         if (!gesture || gesture.moved) return
         gesture.cameraDrag = 'tool'
         gesture.latched = true
-        if (tool === 'Wallpaper' && gesture.wallpaperPath) {
-          showWallFacePreview(gesture.wallpaperPath)
-          return
-        }
         snapDot.position.set(from.u1, grid.position.y + 0.06, from.w1)
         snapDot.visible = true
         if (tool === 'Ground' && groundKind === 'greenery' && groundStart) {
@@ -2044,6 +2066,15 @@ export const createStudio = game => {
         if (!gesture || gesture.moved) return
         gesture.held = true
         chooseElement(event, true)
+      }, 440)
+    }
+
+    // Wallpaper mirrors Select: tap paints one side, hold paints every connected face on that side
+    if (mode === 'build' && tool === 'Wallpaper' && !isEyedropper && event.button === 0) {
+      gesture.timer = setTimeout(() => {
+        if (!gesture || gesture.moved) return
+        gesture.held = true
+        paintWallpaperAt(event, true)
       }, 440)
     }
   }
@@ -2134,13 +2165,6 @@ export const createStudio = game => {
       return
     }
 
-    if (tool === 'Floors' && floorDrawMode === 'fill') {
-      const rm = plan.locateRoom(pt.point.x, pt.point.z, f)
-      if (rm) showPolygonPreview(rm.poly)
-      else clearDynamicPreviews()
-      return
-    }
-
     if (tool === 'Walls' && wallDrawMode === 'trace') {
       const edgeHit = findNearestFloorEdge(pt.point.x, pt.point.z, 1.0)
       if (edgeHit) {
@@ -2210,6 +2234,7 @@ export const createStudio = game => {
     if (distance < threshold && !gesture.moved) return
 
     clearTimeout(gesture.timer)
+    clearTimeout(gesture.fillTimer)
     if (gesture.cameraDrag === 'touch-pending') {
       // Finger moved before 380ms hold -> smoothly transitions to Orbit! (`DESIGN.md` §4)
       gesture.cameraDrag = 'orbit'
@@ -2220,32 +2245,6 @@ export const createStudio = game => {
     if (gesture.cameraDrag === 'orbit') return orbitDrag(gesture, event)
 
     // Tool active drag
-    if (tool === 'Wallpaper') {
-      if (!gesture.wallpaperPath?.length) return
-      setRay(event)
-      const hit = houses.pickWallHit(ray, f)
-      if (hit) {
-        const nextPath = extendWallFacePath(
-          state.walls,
-          plan,
-          f,
-          gesture.wallpaperPath,
-          hit.id,
-          hit.side
-        )
-        if (nextPath !== gesture.wallpaperPath) {
-          gesture.wallpaperPath = nextPath
-          showWallFacePreview(nextPath)
-        }
-      }
-      const wallCount = gesture.wallpaperPath.length
-      setTelemetryAt(
-        event,
-        wallCount > 1 ? `${wallCount} walls · ${activeWallFinish}` : activeWallFinish
-      )
-      return
-    }
-
     if (tool === 'Ground') {
       if (groundKind === 'greenery') {
         const pt = groundPointAt(event)
@@ -2398,10 +2397,15 @@ export const createStudio = game => {
           f,
           { snap8Way: false, step: 1 }
         )
-        const storeyH = getStoreyHeight(f, state.storeys)
-        showSegmentBoxesPreview(segments, 0.24, 0.22, grid.position.y + storeyH - 0.35)
+        // Same height the committed beam gets: resting on this floor's plane.
+        // (grid sits 0.15 above the floor surface.)
+        showSegmentBoxesPreview(segments, 0.24, 0.22, grid.position.y - 0.15)
         const len = Math.hypot(target.u - start.u1, target.w - start.w1)
-        updateSnapGuides(target.u, target.w, event, `Beam · ${len.toFixed(1).replace(/\.0$/, '')} m`)
+        // The beam preview itself is the feedback while dragging: hide the dot and alignment lines.
+        snapLineX.visible = false
+        snapLineZ.visible = false
+        snapDot.visible = false
+        setTelemetryAt(event, `Beam · ${len.toFixed(1).replace(/\.0$/, '')} m`)
         return
       }
     }
@@ -2443,6 +2447,7 @@ export const createStudio = game => {
 
   const cancel = () => {
     clearTimeout(gesture?.timer)
+    clearTimeout(gesture?.fillTimer)
     paths.clearPreview()
     greenery.cancel()
     if (!(tool === 'Floors' && floorDrawMode === 'shape' && shapePoints.length)) {
@@ -2474,30 +2479,11 @@ export const createStudio = game => {
       return
     }
 
-    // Wallpaper click or connected wall-run drag works even when aiming above the grid horizon
+    // Wallpaper tap paints the side under the cursor (hold is handled by the press timer)
     if (mode === 'build' && tool === 'Wallpaper') {
-      if (isEyedropper) {
-        if (!session.moved) sampleWallpaperAtEvent(event)
-        return
-      }
-      if (session.wallpaperPath?.length) {
-        let finalPath = session.wallpaperPath
-        if (session.cameraDrag === 'tool') {
-          setRay(event)
-          const endHit = houses.pickWallHit(ray, f)
-          if (endHit && endHit.id !== finalPath[finalPath.length - 1].key) {
-            finalPath = extendWallFacePath(
-              state.walls,
-              plan,
-              f,
-              finalPath,
-              endHit.id,
-              endHit.side
-            )
-          }
-        }
-        applyWallpaperPath(finalPath)
-      }
+      if (session.moved) return
+      if (isEyedropper) sampleWallpaperAtEvent(event)
+      else paintWallpaperAt(event, false)
       return
     }
 
@@ -2567,43 +2553,8 @@ export const createStudio = game => {
       return
     }
 
-    // 5. Floors Tool (`Tile` | `Shape` | `Fill`)
+    // 5. Floors Tool (`Tile` | `Shape`; hold inside a room fills it via the press timer)
     if (tool === 'Floors') {
-      if (floorDrawMode === 'fill') {
-        if (!session.moved) {
-          const rm = plan.locateRoom(to.point.x, to.point.z, f)
-          if (!rm) return game.toast('Tap inside an enclosed wall loop to fill')
-          // Replace or seed floor inside this room
-          commit(() => {
-            // Update existing slabs inside this room, or insert room polygon if empty
-            const insideSlabs = state.floors.filter(fl => {
-              if ((fl.f || 0) !== f) return false
-              const b = getPolygonBounds(fl.poly)
-              return pointInPolygon((b.minU + b.maxU) * 0.5, (b.minW + b.maxW) * 0.5, rm.poly, 0.05)
-            })
-            if (insideSlabs.length) {
-              for (const fl of insideSlabs) {
-                fl.finish = activeFloorFinish
-                fl.color = activeFloorTint
-              }
-            } else {
-              const { base, lift } = inferSiteElevation(rm.poly[0][0], rm.poly[0][1])
-              state.floors.push({
-                id: makeId('flr'),
-                f,
-                poly: rm.poly.map(([u, w]) => [u, w]),
-                base,
-                lift,
-                support: lift > 0.2 ? 'Stilts' : 'Slab',
-                finish: activeFloorFinish,
-                color: activeFloorTint
-              })
-            }
-          })
-        }
-        return
-      }
-
       if (floorDrawMode === 'shape') {
         if (session.moved) return
         const u = to.u1
@@ -3252,7 +3203,7 @@ export const createStudio = game => {
       }
     },
     setFloorDrawMode: m => {
-      floorDrawMode = m
+      floorDrawMode = m === 'shape' ? 'shape' : 'tile'
       shapePoints = []
       clearDynamicPreviews()
       show()
@@ -3324,14 +3275,6 @@ export const createStudio = game => {
     setActiveRoofTint: c => {
       activeRoofTint = c
       showRoof = true
-      show()
-    },
-    setFinishScope: sc => {
-      finishScope = sc
-      show()
-    },
-    setFinishTarget: tg => {
-      finishTarget = tg
       show()
     },
     toggleEyedropper: () => {

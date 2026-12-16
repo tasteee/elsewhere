@@ -973,6 +973,24 @@ export const createCarryController = (opts: CarryControllerOptions) => {
     }
   }
 
+  const deleteSelected = () => {
+    if (selectedItems.length === 0 || !isEnabled()) return
+    // Drop any in-progress interaction without committing it; the items are going away.
+    if (ringRotate) endRingRotate(false)
+    if (grab) grab = null
+    setCursor('')
+    heldKeys.clear()
+    const toRemove = selectedItems.map(item => ({ object: item.object, record: item.record }))
+    for (const item of selectedItems) disposeItemGuides(item)
+    selectedItems.length = 0
+    selectedObjectsSet.clear()
+    removeItems(toRemove)
+    dirtySave = false
+    onCommit([])
+    onSuppressedChange()
+    emitSelection()
+  }
+
   const onWindowKeyDown = (event: KeyboardEvent) => {
     if (selectedItems.length === 0) return
     const target = event.target as HTMLElement | null
@@ -984,6 +1002,13 @@ export const createCarryController = (opts: CarryControllerOptions) => {
       if (ringRotate) endRingRotate(false)
       else if (grab) endGrab(false)
       else deselect()
+      return
+    }
+    if (key === 'delete' || key === 'backspace') {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      if (event.repeat) return
+      deleteSelected()
       return
     }
     if (key === 'q' || key === 'e' || key === 'r' || key === 'f') {
