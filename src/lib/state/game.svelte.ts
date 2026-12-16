@@ -1,6 +1,15 @@
 export type CameraView = 'follow' | 'map'
 export type GameMode = 'play' | 'build' | 'furnish' | 'wardrobe' | 'photo'
 
+export interface PlaySelection {
+  uid: string
+  name: string
+  count: number
+  lift: number
+  rotationDeg: number
+  isCarrying: boolean
+}
+
 export interface InteractOption {
   id: string
   label: string
@@ -33,8 +42,8 @@ class GameState {
   hintRetired = $state(readHintRetired())
   hintText = $state(
     this.hasTouch
-      ? 'Drag to rotate · Tap objects to use them'
-      : 'WASD to walk · Space to jump · Click objects to use them'
+      ? 'Drag to look · Tap objects to use them'
+      : 'WASD to walk · Shift to run · Hold an item to select & move'
   )
   private didRotate = false
   private didInteract = false
@@ -54,6 +63,8 @@ class GameState {
   interactKey = $state('')
   interactName = $state('')
   interactOptions = $state.raw<InteractOption[]>([])
+  interactSelectedIndex = $state(0)
+  interactSelectedStep = $state(0)
   interactPip = $state.raw<{ visible: boolean; x: number; y: number }>({ visible: false, x: 0, y: 0 })
   interactRipple = $state.raw<{ visible: boolean; x: number; y: number; scale: number; opacity: number }>({
     visible: false,
@@ -63,11 +74,17 @@ class GameState {
     opacity: 0
   })
 
+  playSelection = $state<PlaySelection | null>(null)
+
   // Runtime callbacks wired by IslandScene
   onSelectView: (view: CameraView) => void = () => {}
   onJump: () => void = () => {}
   onOpenPhoto: () => void = () => {}
   onPickInteract: (key: string, optionId: string) => void = () => {}
+  onPlayRotate: (dir: number) => void = () => {}
+  onPlayLift: (delta: number) => void = () => {}
+  onPlayResetLift: () => void = () => {}
+  onPlayDeselect: () => void = () => {}
 
   showProblem = (message: string) => {
     this.problem = message

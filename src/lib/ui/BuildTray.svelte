@@ -7,18 +7,59 @@
   import '@tasteee/zest/z-toggle-button-group'
   import '@tasteee/zest/z-toggle-button-group-item'
   import { rail } from './rail'
-  import { editorState, type BuildChoiceItem, type CatalogAsset } from '../state/editor.svelte'
+  import {
+    editorState,
+    type BuildToolId,
+    type CatalogAsset,
+    type FinishScopeKind,
+    type FloorDrawMode,
+    type FloorPieceKind,
+    type GroundSubKind,
+    type StructureSubKind,
+    type WallDrawMode,
+    type WallProfileKind
+  } from '../state/editor.svelte'
+  import {
+    BUILDING_TINTS,
+    FLOOR_FINISHES,
+    FLOOR_FINISH_MAP,
+    OPENING_CATALOG,
+    ROOF_STYLES,
+    STAIR_STYLES,
+    SUPPORT_TYPES,
+    WALL_FINISHES,
+    WALL_FINISH_MAP
+  } from '../engine/house-art.js'
   import { GREENERY_MIXES, BRUSH_SIZES } from '../engine/greenery.js'
   import { foliage } from '../engine/plants.js'
   import EditorDock from './EditorDock.svelte'
   import Icon from './Icon.svelte'
 
-  const nounTools = ['Walls', 'Openings', 'Decks', 'Stairs', 'Surfaces', 'Paths', 'Greenery'] as const
-  const deckModes = ['Deck', 'Railing', 'Fence'] as const
+  const buildTools: Array<{ id: BuildToolId; label: string }> = [
+    { id: 'Select', label: 'Select' },
+    { id: 'Floors', label: 'Floors' },
+    { id: 'Walls', label: 'Walls' },
+    { id: 'Openings', label: 'Openings' },
+    { id: 'Structure', label: 'Structure' },
+    { id: 'Finishes', label: 'Finishes' },
+    { id: 'Ground', label: 'Ground' }
+  ]
+
+  const selectFilters = [
+    { id: '', label: 'All' },
+    { id: 'Floors', label: 'Floors' },
+    { id: 'Walls', label: 'Walls' },
+    { id: 'Structure', label: 'Structure' },
+    { id: 'Ground', label: 'Paths' }
+  ] as const
+
   const greeneryChips = ['All', 'Trees', 'Blossoms', 'Bushes', 'Flowers', 'Mixes'] as const
   const localPlants: CatalogAsset[] = Object.values(foliage) as CatalogAsset[]
   const pathSurfaces = [
     { id: 'Dirt', label: 'Dirt path' },
+    { id: 'Gravel', label: 'Gravel path' },
+    { id: 'Concrete', label: 'Concrete path' },
+    { id: 'Asphalt', label: 'Asphalt path' },
     { id: 'Stone', label: 'Stone path' },
     { id: 'Planks', label: 'Plank path' }
   ] as const
@@ -28,25 +69,40 @@
     { id: 'Wide', label: 'Wide width (3.1 m)', barWidth: 12 }
   ] as const
 
-  let wallGroupEl = $state<(HTMLElement & { value?: string[] }) | null>(null)
-  let deckGroupEl = $state<(HTMLElement & { value?: string[] }) | null>(null)
-  let widthGroupEl = $state<(HTMLElement & { value?: string[] }) | null>(null)
-  let greeneryModeEl = $state<(HTMLElement & { value?: string[] }) | null>(null)
-  let greenerySizeEl = $state<(HTMLElement & { value?: string[] }) | null>(null)
+  const supportStyles = [
+    { id: 'Wood', color: '#8a5a3a' },
+    { id: 'White', color: '#f4ead6' },
+    { id: 'Steel', color: '#384248' },
+    { id: 'Concrete', color: '#b2b0a8' },
+    { id: 'Brick', color: '#b96147' }
+  ] as const
+
+  const stairStyleColors: Record<string, string> = {
+    Oak: '#e2ac70',
+    Concrete: '#c8c6be',
+    Steel: '#363f45',
+    Stone: '#aeb4af'
+  }
+
+  const floorSwatch = (id: string): string =>
+    (FLOOR_FINISH_MAP as Record<string, { color: string }>)[id]?.color ?? '#dca873'
+  const wallSwatch = (id: string): string =>
+    (WALL_FINISH_MAP as Record<string, string>)[id] ?? '#e9d9b3'
+
   let greeneryChip = $state('All')
   let greenerySearchOpen = $state(false)
   let greeneryQuery = $state('')
   let brokenPlantThumbs = $state<Record<string, boolean>>({})
 
-  let isSelectMode = $derived(editorState.buildTool === 'Select')
-  let hasDetails = $derived(editorState.buildDetails.length > 0)
-  let isPathBarVisible = $derived(
-    (editorState.buildTool === 'Paths' && !hasDetails) ||
-      (isSelectMode && editorState.hasSelectedPath && !hasDetails)
-  )
-  let isGreeneryBarVisible = $derived(editorState.buildTool === 'Greenery' && !hasDetails)
+  let selection = $derived(editorState.structureSelection)
+  let isInspectorOpen = $derived(Boolean(selection) && selection?.kind !== 'path')
+  let isPathSelected = $derived(selection?.kind === 'path')
+
   let isGreeneryBrowserVisible = $derived(
-    isGreeneryBarVisible && editorState.greeneryMode !== 'erase'
+    !isInspectorOpen &&
+      editorState.buildTool === 'Ground' &&
+      editorState.groundKind === 'greenery' &&
+      editorState.greeneryMode !== 'erase'
   )
 
   let greeneryAssets = $derived.by(() => {
@@ -67,7 +123,9 @@
       const text = `${asset.name} ${(asset.tags ?? []).join(' ')}`.toLowerCase()
       if (q && !text.includes(q)) return false
       if (greeneryChip === 'Trees') {
-        return /\b(tree|maple|birch|palm|oak|pine|spruce|willow|cypress|cedar|elm|apple|magnolia|aspen|banyan|sycamore)\b/.test(text)
+        return /\b(tree|maple|birch|palm|oak|pine|spruce|willow|cypress|cedar|elm|apple|magnolia|aspen|banyan|sycamore)\b/.test(
+          text
+        )
       }
       if (greeneryChip === 'Blossoms') {
         return /\b(blossom|cherry|dogwood|magnolia|flowering)\b/.test(text)
@@ -76,7 +134,9 @@
         return /\b(bush|shrub|boxwood|hedge|fern|ivy|grass|tuft|reed|bamboo)\b/.test(text)
       }
       if (greeneryChip === 'Flowers') {
-        return /\b(flower|rose|hydrangea|lavender|tulip|daisy|sunflower|lily|azalea|bloom|petal)\b/.test(text)
+        return /\b(flower|rose|hydrangea|lavender|tulip|daisy|sunflower|lily|azalea|bloom|petal)\b/.test(
+          text
+        )
       }
       return true
     })
@@ -90,67 +150,10 @@
     if (!asset.thumbnail) return ''
     return new URL(asset.thumbnail, editorState.getAssetBase(asset)).href
   }
-  let isWallPillVisible = $derived(editorState.buildTool === 'Walls' && !hasDetails)
-  let isDeckPillVisible = $derived(editorState.buildTool === 'Decks' && !hasDetails)
-  let isSelectionActions = $derived(isSelectMode && hasDetails && editorState.selectionCount > 0)
 
-  let clearChoice = $derived(editorState.buildDetails.find(item => item.label === 'Clear'))
-  let eraseChoice = $derived(editorState.buildDetails.find(item => item.label === 'Erase'))
-  let regularDetails = $derived<BuildChoiceItem[]>(
-    isSelectionActions
-      ? editorState.buildDetails.filter(item => item.label !== 'Clear' && item.label !== 'Erase')
-      : editorState.buildDetails
-  )
-
-  const handleWallChange = (event: Event) => {
+  const readGroupVal = (event: Event): string | undefined => {
     const target = event.currentTarget as HTMLElement & { value?: string[] }
-    const next = target.value?.[0]
-    if (next === 'room' || next === 'single') {
-      const wantsRoom = next === 'room'
-      if (editorState.isRoomTool !== wantsRoom) editorState.onToggleRoomTool()
-      return
-    }
-    if (wallGroupEl) wallGroupEl.value = [editorState.isRoomTool ? 'room' : 'single']
-  }
-
-  const handleDeckChange = (event: Event) => {
-    const target = event.currentTarget as HTMLElement & { value?: string[] }
-    const next = target.value?.[0]
-    if (next) {
-      editorState.onSetDeckTool(next)
-      return
-    }
-    if (deckGroupEl) deckGroupEl.value = [editorState.deckTool]
-  }
-
-  const handleWidthChange = (event: Event) => {
-    const target = event.currentTarget as HTMLElement & { value?: string[] }
-    const next = target.value?.[0]
-    if (next) {
-      editorState.onSetPathWidth(next)
-      return
-    }
-    if (widthGroupEl) widthGroupEl.value = [editorState.pathWidth]
-  }
-
-  const handleGreeneryModeChange = (event: Event) => {
-    const target = event.currentTarget as HTMLElement & { value?: string[] }
-    const next = target.value?.[0]
-    if (next === 'place' || next === 'brush' || next === 'erase') {
-      editorState.onSetGreeneryMode(next)
-      return
-    }
-    if (greeneryModeEl) greeneryModeEl.value = [editorState.greeneryMode]
-  }
-
-  const handleGreenerySizeChange = (event: Event) => {
-    const target = event.currentTarget as HTMLElement & { value?: string[] }
-    const next = target.value?.[0]
-    if (next) {
-      editorState.onSetGreenerySize(next)
-      return
-    }
-    if (greenerySizeEl) greenerySizeEl.value = [editorState.greenerySize]
+    return target.value?.[0]
   }
 
   const readSliderVal = (event: Event): number => {
@@ -158,466 +161,950 @@
     if (custom.detail && 'value' in custom.detail) return Number(custom.detail.value)
     return Number((event.currentTarget as HTMLElement & { value?: unknown }).value ?? 0)
   }
-
-  const handleNounClick = (noun: string) => {
-    if (isSelectMode) {
-      editorState.onSetSelectFilter(noun)
-      return
-    }
-    editorState.onSelectBuildTool(noun)
-  }
-
-  const isNounActive = (noun: string): boolean => {
-    if (isSelectMode) return editorState.selectFilter === noun
-    return editorState.buildTool === noun
-  }
 </script>
 
-<EditorDock id="houseTray" class="build-dock" hidden={editorState.mode !== 'build'}>
-  {#snippet toasts()}
-    <div class="build-float-row">
-      {#if hasDetails}
-        <!-- Contextual Selection Action Bar OR Detail/Swatch Pill -->
-        <div class="build-float-pill build-detail-pill">
-          <div use:rail class="build-detail-rail">
-            {#each regularDetails as item (item.label)}
-              <z-button
-                class="float-detail-btn"
-                kind={item.active ? 'soft' : 'ghost'}
-                size="xs"
-                aria-pressed={item.active}
-                onclick={item.onClick}
-              >
-                {#if item.swatch}
-                  <span class="detail-swatch-mini" data-skin={item.skin} style:background-color={item.swatch}></span>
-                {:else}
-                  <Icon name={item.label} class="float-icon" />
-                {/if}
-                <span>{item.label}</span>
-              </z-button>
-            {/each}
-
-            {#if isSelectionActions}
-              <z-separator is-vertical class="float-sep"></z-separator>
-              <z-button
-                class="float-detail-btn"
-                kind={editorState.isMultiSelect ? 'soft' : 'ghost'}
-                size="xs"
-                aria-pressed={editorState.isMultiSelect}
-                onclick={() => editorState.onToggleMultiSelect()}
-              >
-                <Icon name="Plus" class="float-icon" />
-                <span>Multi</span>
-              </z-button>
-              {#if eraseChoice}
-                <z-button
-                  class="float-delete-btn"
-                  kind="soft"
-                  size="xs"
-                  tone="danger"
-                  onclick={eraseChoice.onClick}
-                >
-                  Delete
-                </z-button>
-              {/if}
-            {/if}
-          </div>
-
-          {#if clearChoice}
-            <z-separator is-vertical class="float-sep"></z-separator>
-            <z-button
-              class="float-close-btn"
-              kind="ghost"
-              size="xs"
-              is-icon
-              aria-label="Clear selection"
-              title="Clear selection"
-              onclick={clearChoice.onClick}
-            >
-              <Icon name="Clear" class="float-icon" />
-            </z-button>
-          {/if}
-        </div>
-      {:else}
-        <div class="build-float-main">
-          {#if isWallPillVisible}
-            <div class="build-float-pill">
-              <z-toggle-button-group
-                bind:this={wallGroupEl}
-                class="build-toggle-group"
-                kind="outline"
-                size="xs"
-                value={[editorState.isRoomTool ? 'room' : 'single']}
-                aria-label="Wall drawing mode"
-                onchange={handleWallChange}
-              >
-                <z-toggle-button-group-item value="single">Single</z-toggle-button-group-item>
-                <z-toggle-button-group-item value="room">Room</z-toggle-button-group-item>
-              </z-toggle-button-group>
-            </div>
-          {:else if isDeckPillVisible}
-            <div class="build-float-pill">
-              <z-toggle-button-group
-                bind:this={deckGroupEl}
-                class="build-toggle-group"
-                kind="outline"
-                size="xs"
-                value={[editorState.deckTool]}
-                aria-label="Deck tool mode"
-                onchange={handleDeckChange}
-              >
-                {#each deckModes as mode (mode)}
-                  <z-toggle-button-group-item value={mode}>{mode}</z-toggle-button-group-item>
-                {/each}
-              </z-toggle-button-group>
-            </div>
-          {:else if isPathBarVisible}
-            <div id="pathBar" class="build-float-pill" aria-label="Path style">
-              <div class="path-materials" role="group" aria-label="Path material">
-                {#each pathSurfaces as surface (surface.id)}
-                  {@const isSurfaceActive = editorState.pathSurface === surface.id}
-                  <button
-                    type="button"
-                    class="path-tile"
-                    class:is-active={isSurfaceActive}
-                    aria-label={surface.label}
-                    aria-pressed={isSurfaceActive}
-                    title={surface.id}
-                    onclick={() => editorState.onSetPathSurface(surface.id)}
-                  >
-                    {#if surface.id === 'Dirt'}
-                      <svg viewBox="0 0 64 64" preserveAspectRatio="none" aria-hidden="true">
-                        <defs>
-                          <linearGradient id="dirtGrad" x1="0" y1="0" x2="1" y2="1">
-                            <stop offset="0%" stop-color="#cca074" />
-                            <stop offset="55%" stop-color="#b8895e" />
-                            <stop offset="100%" stop-color="#9b7049" />
-                          </linearGradient>
-                        </defs>
-                        <rect width="64" height="64" fill="url(#dirtGrad)" />
-                        <path d="M0 0h64v8Q48 12 32 9T0 10Z" fill="#8b623f" opacity="0.5" />
-                        <path d="M0 56Q20 52 40 55T64 53v11H0Z" fill="#7d5636" opacity="0.55" />
-                        <circle cx="15" cy="22" r="3" fill="#d9b38c" opacity="0.65" />
-                        <circle cx="44" cy="18" r="2.2" fill="#8c613f" opacity="0.6" />
-                        <circle cx="29" cy="34" r="3.5" fill="#a2754d" opacity="0.65" />
-                        <circle cx="51" cy="39" r="2.6" fill="#d6ae85" opacity="0.6" />
-                      </svg>
-                    {:else if surface.id === 'Stone'}
-                      <svg viewBox="0 0 64 64" preserveAspectRatio="none" aria-hidden="true">
-                        <rect width="64" height="64" fill="#68706c" />
-                        <rect x="2" y="2" width="28" height="19" rx="3" fill="#b4bab5" />
-                        <rect x="33" y="2" width="29" height="19" rx="3" fill="#9ea6a1" />
-                        <rect x="2" y="24" width="18" height="17" rx="3" fill="#99a19c" />
-                        <rect x="23" y="24" width="24" height="17" rx="3" fill="#bec4be" />
-                        <rect x="50" y="24" width="12" height="17" rx="3" fill="#a7afa9" />
-                        <rect x="2" y="44" width="32" height="18" rx="3" fill="#adb4af" />
-                        <rect x="37" y="44" width="25" height="18" rx="3" fill="#959d98" />
-                      </svg>
-                    {:else}
-                      <svg viewBox="0 0 64 64" preserveAspectRatio="none" aria-hidden="true">
-                        <rect width="64" height="64" fill="#5e3d28" />
-                        <rect x="0" y="1" width="64" height="14" fill="#c7915f" />
-                        <rect x="0" y="17" width="64" height="14" fill="#b27b4c" />
-                        <rect x="0" y="33" width="64" height="14" fill="#cc9766" />
-                        <rect x="0" y="49" width="64" height="14" fill="#a97345" />
-                      </svg>
-                    {/if}
-                  </button>
-                {/each}
-              </div>
-
-              <z-separator is-vertical class="float-sep"></z-separator>
-
-              <z-toggle-button-group
-                bind:this={widthGroupEl}
-                class="build-toggle-group"
-                kind="outline"
-                size="xs"
-                is-icon
-                value={[editorState.pathWidth]}
-                aria-label="Path width"
-                onchange={handleWidthChange}
-              >
-                {#each pathWidths as w (w.id)}
-                  <z-toggle-button-group-item value={w.id} aria-label={w.label} title={w.id}>
-                    <span class="path-width-glyph" style:width="{w.barWidth}px" aria-hidden="true"></span>
-                  </z-toggle-button-group-item>
-                {/each}
-              </z-toggle-button-group>
-
-              {#if editorState.hasSelectedPath}
-                <z-separator is-vertical class="float-sep"></z-separator>
-                <z-button
-                  class="float-delete-btn"
-                  kind="soft"
-                  tone="danger"
-                  size="xs"
-                  is-icon
-                  aria-label="Erase path"
-                  title="Erase path"
-                  onclick={() => editorState.onEraseSelectedPath()}
-                >
-                  <Icon name="Erase" class="float-icon" />
-                </z-button>
-                <z-button
-                  class="float-close-btn"
-                  kind="ghost"
-                  size="xs"
-                  is-icon
-                  aria-label="Deselect path"
-                  title="Done"
-                  onclick={() => editorState.onClearPathSelection()}
-                >
-                  <Icon name="Clear" class="float-icon" />
-                </z-button>
-              {/if}
-            </div>
-          {:else if isGreeneryBarVisible}
-            <div id="greeneryBar" class="build-float-pill" aria-label="Greenery mode">
-              <z-toggle-button-group
-                bind:this={greeneryModeEl}
-                class="build-toggle-group"
-                kind="outline"
-                size="xs"
-                value={[editorState.greeneryMode]}
-                aria-label="Greenery tool mode"
-                onchange={handleGreeneryModeChange}
-              >
-                <z-toggle-button-group-item value="place">Place 1</z-toggle-button-group-item>
-                <z-toggle-button-group-item value="brush">Brush</z-toggle-button-group-item>
-                <z-toggle-button-group-item value="erase">Erase</z-toggle-button-group-item>
-              </z-toggle-button-group>
-
-              {#if editorState.greeneryMode === 'brush' || editorState.greeneryMode === 'erase'}
-                <z-separator is-vertical class="float-sep"></z-separator>
-                <z-toggle-button-group
-                  bind:this={greenerySizeEl}
-                  class="build-toggle-group"
-                  kind="outline"
-                  size="xs"
-                  is-icon
-                  value={[editorState.greenerySize]}
-                  aria-label="Brush size"
-                  onchange={handleGreenerySizeChange}
-                >
-                  {#each BRUSH_SIZES as b (b.id)}
-                    <z-toggle-button-group-item value={b.id} aria-label={b.label} title={b.id}>
-                      <span
-                        class="brush-size-dot"
-                        style:width="{b.dotSize}px"
-                        style:height="{b.dotSize}px"
-                        aria-hidden="true"
-                      ></span>
-                    </z-toggle-button-group-item>
-                  {/each}
-                </z-toggle-button-group>
-              {/if}
-
-              {#if editorState.greeneryMode === 'brush'}
-                <z-popover placement="top-end" aria-label="Brush settings">
-                  <z-button
-                    slot="trigger"
-                    kind="ghost"
-                    size="xs"
-                    is-icon
-                    aria-label="Adjust density and scale"
-                    title="Adjust"
-                  >
-                    <Icon name="Sliders" class="float-icon" />
-                  </z-button>
-                  <div class="greenery-adjust-panel">
-                    <div class="greenery-slider-row">
-                      <div class="greenery-slider-head">
-                        <span>Density</span>
-                        <output>{Math.round(editorState.greeneryDensity * 100)}%</output>
-                      </div>
-                      <z-slider
-                        aria-label="Plant density"
-                        min={0.15}
-                        max={1}
-                        step={0.05}
-                        value={editorState.greeneryDensity}
-                        oninput={(e: Event) => editorState.onSetGreeneryDensity(readSliderVal(e))}
-                      ></z-slider>
-                    </div>
-                    <div class="greenery-slider-row">
-                      <div class="greenery-slider-head">
-                        <span>Size mix</span>
-                        <output>±{Math.round(editorState.greeneryScaleVar * 100)}%</output>
-                      </div>
-                      <z-slider
-                        aria-label="Scale variation"
-                        min={0}
-                        max={0.5}
-                        step={0.05}
-                        value={editorState.greeneryScaleVar}
-                        oninput={(e: Event) => editorState.onSetGreeneryScaleVar(readSliderVal(e))}
-                      ></z-slider>
-                    </div>
-                  </div>
-                </z-popover>
-              {/if}
-            </div>
-          {:else if isSelectMode}
-            <div class="build-float-pill">
-              <z-button
-                class="float-filter-btn"
-                kind={!editorState.selectFilter ? 'soft' : 'ghost'}
-                size="xs"
-                aria-pressed={!editorState.selectFilter}
-                onclick={() => editorState.onSetSelectFilter('')}
-              >
-                All
-              </z-button>
-              <z-button
-                class="float-filter-btn"
-                kind={editorState.isMultiSelect ? 'soft' : 'ghost'}
-                size="xs"
-                aria-pressed={editorState.isMultiSelect}
-                onclick={() => editorState.onToggleMultiSelect()}
-              >
-                <Icon name="Plus" class="float-icon" />
-                Multi
-              </z-button>
-            </div>
-          {/if}
-        </div>
-
-        <!-- Pinned right-hand Select toggle across all creation tabs -->
-        <div class="build-float-pill build-select-pill">
-          <z-button
-            class="float-select-btn"
-            kind={isSelectMode ? 'soft' : 'ghost'}
-            size="xs"
-            aria-pressed={isSelectMode}
-            onclick={() => editorState.onToggleSelect()}
-          >
-            <Icon name="Select" class="float-icon" />
-            <span>Select</span>
-          </z-button>
-        </div>
-      {/if}
-    </div>
-  {/snippet}
-
-  {#if isGreeneryBrowserVisible}
-    <div class="greenery-browser">
-      <div class="greenery-browser-bar">
-        <div use:rail class="greenery-chips" role="group" aria-label="Greenery categories">
-          {#each greeneryChips as chip (chip)}
-            <button
-              type="button"
-              class="greenery-chip"
-              aria-pressed={greeneryChip === chip}
-              onclick={() => (greeneryChip = chip)}
-            >
-              {chip}
-            </button>
-          {/each}
-        </div>
-        {#if !greenerySearchOpen}
-          <button
-            type="button"
-            class="greenery-search-toggle"
-            aria-label="Search greenery"
-            onclick={() => (greenerySearchOpen = true)}
-          >
-            <Icon name="Search" class="float-icon" />
-          </button>
-        {/if}
-      </div>
-
-      <div use:rail class="greenery-items" aria-label="Greenery catalog">
-        {#if showMixCards}
-          {#each GREENERY_MIXES as mix (mix.id)}
-            {@const isMixActive = !editorState.greeneryAssetId && editorState.greeneryMix === mix.id}
-            <button
-              type="button"
-              class="greenery-item"
-              class:is-active={isMixActive}
-              aria-label="{mix.label} mix"
-              aria-pressed={isMixActive}
-              title="{mix.label} (Mix)"
-              onclick={() => editorState.onSetGreeneryMix(mix.id)}
-            >
-              <img src={mix.thumbnail} alt="" loading="lazy" draggable="false" />
-              <span class="mix-badge" aria-hidden="true"><i></i><i></i><i></i></span>
-            </button>
-          {/each}
-        {/if}
-
-        {#each filteredGreeneryAssets as asset (asset.id)}
-          {@const thumb = getPlantThumbSrc(asset)}
-          {@const isAssetActive = editorState.greeneryAssetId === asset.id}
-          <button
-            type="button"
-            class="greenery-item"
-            class:is-active={isAssetActive}
-            aria-label={asset.name}
-            aria-pressed={isAssetActive}
-            title={asset.name}
-            onclick={() => editorState.onSetGreeneryAsset(asset)}
-          >
-            {#if thumb && !brokenPlantThumbs[asset.id]}
-              <img
-                src={thumb}
-                alt=""
-                loading="lazy"
-                draggable="false"
-                onerror={() => (brokenPlantThumbs[asset.id] = true)}
-              />
-            {:else}
-              <Icon name="Greenery" />
-            {/if}
-          </button>
-        {/each}
-      </div>
-
-      {#if greenerySearchOpen}
-        <div class="greenery-search-row" role="search">
-          <z-input
-            placeholder="Search trees, bushes, flowers..."
-            type="search"
-            size="sm"
-            can-clear
-            aria-label="Search greenery"
-            value={greeneryQuery}
-            oninput={(e: Event) => {
-              const target = e.currentTarget as HTMLElement & { value?: string }
-              greeneryQuery = String(target.value ?? '')
-            }}
-          ></z-input>
+<EditorDock
+  id="houseTray"
+  class="build-dock {isInspectorOpen ? 'isInspecting' : ''} {greenerySearchOpen ? 'isKeyboardDock' : ''}"
+  hidden={editorState.mode !== 'build'}
+>
+  {#if isInspectorOpen && selection}
+    <!-- IN-PLACE 2-ROW STRUCTURE INSPECTOR (Matches Furnish ItemInspector rhythm) -->
+    <div class="structure-inspector">
+      <div class="structure-header">
+        {#if selection.subPage}
           <z-button
             kind="ghost"
             size="sm"
-            onclick={() => {
-              greenerySearchOpen = false
-              greeneryQuery = ''
+            onclick={() => editorState.onSetInspectorSubPage('')}
+          >
+            ‹ Back
+          </z-button>
+        {:else}
+          <z-button
+            kind="ghost"
+            size="sm"
+            onclick={() => editorState.onClearBuildSelection()}
+          >
+            ✓ Done
+          </z-button>
+        {/if}
+
+        <div class="structure-title-wrap">
+          {#if selection.swatchColor}
+            <span
+              class="structure-swatch-dot"
+              style:background-color={selection.swatchColor}
+              aria-hidden="true"
+            ></span>
+          {/if}
+          <strong class="structure-title">{selection.title}</strong>
+        </div>
+
+        {#if !selection.subPage}
+          <z-button
+            class="touch-only-multi"
+            kind={editorState.isMultiSelect ? 'soft' : 'ghost'}
+            size="sm"
+            is-icon
+            aria-label="Add to selection"
+            aria-pressed={editorState.isMultiSelect}
+            onclick={() => editorState.onToggleMultiSelect()}
+          >
+            <Icon name="Plus" class="float-icon" />
+          </z-button>
+          <z-button
+            kind="soft"
+            size="sm"
+            tone="danger"
+            onclick={() => editorState.onDeleteBuildSelection()}
+          >
+            Delete
+          </z-button>
+        {:else}
+          <z-button
+            kind="ghost"
+            size="sm"
+            onclick={() => editorState.onSetInspectorSubPage('')}
+          >
+            ✓ Done
+          </z-button>
+        {/if}
+      </div>
+
+      <!-- Row 2: Contextual Actions or In-Place Property Controls -->
+      {#if selection.subPage === 'lift'}
+        <div use:rail class="structure-subrow">
+          <div class="inline-lift-slider">
+            <span class="inline-lift-label">Lift</span>
+            <z-slider
+              aria-label="Foundation height"
+              min={0}
+              max={4}
+              step={0.25}
+              value={selection.liftValue ?? 0}
+              oninput={(e: Event) => editorState.onSetSelectionLift(readSliderVal(e))}
+            ></z-slider>
+            <output class="inline-lift-out">{(selection.liftValue ?? 0).toFixed(2)} m</output>
+          </div>
+          <z-separator is-vertical class="float-sep"></z-separator>
+          <z-toggle-button-group
+            class="build-toggle-group"
+            kind="outline"
+            size="xs"
+            value={[selection.supportType ?? 'Slab']}
+            aria-label="Foundation support style"
+            onchange={(e: Event) => {
+              const v = readGroupVal(e)
+              if (v) editorState.onSetSelectionSupport(v)
             }}
           >
-            Done
+            {#each SUPPORT_TYPES as sup (sup)}
+              <z-toggle-button-group-item value={sup}>{sup}</z-toggle-button-group-item>
+            {/each}
+          </z-toggle-button-group>
+        </div>
+      {:else if selection.subPage === 'outline'}
+        <div use:rail class="structure-subrow">
+          <z-button kind="soft" size="sm" onclick={() => editorState.onOutlineSelectedFloors('full')}>
+            <Icon name="Full wall" class="float-icon" />
+            <span>Full walls</span>
           </z-button>
+          <z-button kind="soft" size="sm" onclick={() => editorState.onOutlineSelectedFloors('half')}>
+            <Icon name="Half wall" class="float-icon" />
+            <span>Half walls</span>
+          </z-button>
+          <z-button kind="soft" size="sm" onclick={() => editorState.onOutlineSelectedFloors('curb')}>
+            <Icon name="Parapet" class="float-icon" />
+            <span>Parapet curb</span>
+          </z-button>
+          <z-button kind="soft" size="sm" onclick={() => editorState.onOutlineSelectedFloors('railing')}>
+            <Icon name="Decks" class="float-icon" />
+            <span>Railing</span>
+          </z-button>
+        </div>
+      {:else if selection.subPage === 'wall-profile'}
+        <div use:rail class="structure-subrow">
+          <z-toggle-button-group
+            class="build-toggle-group"
+            kind="outline"
+            size="xs"
+            value={[selection.activeWallProfile ?? 'full']}
+            aria-label="Wall profile"
+            onchange={(e: Event) => {
+              const v = readGroupVal(e) as WallProfileKind | undefined
+              if (v) editorState.onSetSelectionWallProfile(v)
+            }}
+          >
+            <z-toggle-button-group-item value="full">Full wall</z-toggle-button-group-item>
+            <z-toggle-button-group-item value="half">Half wall</z-toggle-button-group-item>
+            <z-toggle-button-group-item value="curb">Parapet curb</z-toggle-button-group-item>
+            <z-toggle-button-group-item value="railing">Railing</z-toggle-button-group-item>
+          </z-toggle-button-group>
+        </div>
+      {:else if selection.surfaceChoices}
+        <div use:rail class="structure-subrow">
+          {#each selection.surfaceChoices as surf (surf.id)}
+            <button
+              type="button"
+              class="mat-chip"
+              class:is-active={surf.active}
+              data-skin={surf.id}
+              aria-label={surf.label}
+              aria-pressed={surf.active}
+              title={surf.label}
+              onclick={() => editorState.onApplyInspectorSurface(surf.id)}
+            >
+              <span class="mat-chip-swatch" data-skin={surf.id} style:background-color={surf.color}></span>
+              <span>{surf.label}</span>
+            </button>
+          {/each}
+          {#if selection.tintChoices}
+            <z-separator is-vertical class="float-sep"></z-separator>
+            {#each selection.tintChoices as tint (tint.label)}
+              <button
+                type="button"
+                class="tint-dot"
+                class:is-natural={tint.color === null}
+                aria-label="{tint.label} tint"
+                aria-pressed={tint.active}
+                title={tint.label}
+                style:--swatch={tint.color ?? '#8c8c92'}
+                onclick={() => editorState.onApplyInspectorTint(tint.color)}
+              ></button>
+            {/each}
+          {/if}
+        </div>
+      {:else}
+        <div use:rail class="structure-actions">
+          {#each selection.actions as act (act.id)}
+            <z-button
+              kind={act.active ? 'soft' : 'ghost'}
+              size="sm"
+              aria-pressed={act.active}
+              onclick={act.onClick}
+            >
+              {#if act.swatch}
+                <span class="detail-swatch-mini" style:background-color={act.swatch}></span>
+              {:else if act.icon}
+                <Icon name={act.icon} class="float-icon" />
+              {/if}
+              <span>{act.label}</span>
+            </z-button>
+          {/each}
         </div>
       {/if}
     </div>
+  {:else}
+    <!-- ROW 1: CONTEXTUAL TOOL SUB-STRIP (Strictly 1 compact row; hidden when idle!) -->
+    {#if editorState.buildTool === 'Select' && !isPathSelected}
+      <div use:rail class="tool-subbar" role="group" aria-label="Selection filter">
+        {#each selectFilters as filt (filt.id)}
+          <z-button
+            kind={editorState.selectFilter === filt.id ? 'soft' : 'ghost'}
+            size="xs"
+            aria-pressed={editorState.selectFilter === filt.id}
+            onclick={() => editorState.onSetSelectFilter(filt.id)}
+          >
+            {filt.label}
+          </z-button>
+        {/each}
+        <z-button
+          class="touch-only-multi"
+          kind={editorState.isMultiSelect ? 'soft' : 'ghost'}
+          size="xs"
+          aria-pressed={editorState.isMultiSelect}
+          onclick={() => editorState.onToggleMultiSelect()}
+        >
+          <Icon name="Plus" class="float-icon" />
+          <span>Multi</span>
+        </z-button>
+      </div>
+    {:else if editorState.buildTool === 'Floors'}
+      {#if editorState.floorDrawMode === 'shape' && editorState.shapePointCount > 0}
+        <div use:rail class="tool-subbar" aria-label="Polygon floor drawing">
+          <z-button kind="ghost" size="xs" onclick={() => editorState.onUndoShapePoint()}>
+            <Icon name="Undo" class="float-icon" />
+            <span>Undo point</span>
+          </z-button>
+          <span class="shape-counter">{editorState.shapePointCount} pts</span>
+          <z-button
+            kind={editorState.shapePointCount >= 3 ? 'solid' : 'soft'}
+            size="xs"
+            isDisabled={editorState.shapePointCount < 3}
+            onclick={() => editorState.onCloseShape()}
+          >
+            ✓ Fill shape
+          </z-button>
+          <z-button kind="ghost" size="xs" onclick={() => editorState.onCancelShape()}>
+            Cancel
+          </z-button>
+        </div>
+      {:else}
+        <div use:rail class="tool-subbar" aria-label="Floor controls">
+          <z-toggle-button-group
+            class="build-toggle-group"
+            kind="outline"
+            size="xs"
+            value={[editorState.floorDrawMode]}
+            aria-label="Floor placement method"
+            onchange={(e: Event) => {
+              const v = readGroupVal(e) as FloorDrawMode | undefined
+              if (v) editorState.onSetFloorDrawMode(v)
+            }}
+          >
+            <z-toggle-button-group-item value="tile">Tile</z-toggle-button-group-item>
+            <z-toggle-button-group-item value="shape">Shape</z-toggle-button-group-item>
+            <z-toggle-button-group-item value="fill">Fill</z-toggle-button-group-item>
+          </z-toggle-button-group>
+
+          {#if editorState.floorDrawMode === 'tile'}
+            <z-separator is-vertical class="float-sep"></z-separator>
+            <z-toggle-button-group
+              class="build-toggle-group"
+              kind="outline"
+              size="xs"
+              value={[editorState.floorPiece]}
+              aria-label="Floor tile size"
+              onchange={(e: Event) => {
+                const v = readGroupVal(e) as FloorPieceKind | undefined
+                if (v) editorState.onSetFloorPiece(v)
+              }}
+            >
+              <z-toggle-button-group-item value="full" title="Full 2 m × 2 m tile">Full</z-toggle-button-group-item>
+              <z-toggle-button-group-item value="quarter" title="Quarter 1 m × 1 m piece">¼</z-toggle-button-group-item>
+              <z-toggle-button-group-item value="wedge" title="Diagonal edge wedge (drag along steps to smooth)">◢ Edge</z-toggle-button-group-item>
+            </z-toggle-button-group>
+            {#if editorState.floorPiece === 'wedge'}
+              <z-button
+                kind="ghost"
+                size="xs"
+                is-icon
+                aria-label="Rotate diagonal wedge (R)"
+                title="Rotate wedge (R)"
+                onclick={() => editorState.onRotateWedge()}
+              >
+                <Icon name="Orbit" class="float-icon" />
+              </z-button>
+            {/if}
+          {/if}
+
+          <z-separator is-vertical class="float-sep"></z-separator>
+
+          {#each FLOOR_FINISHES as fin (fin)}
+            {@const isFinActive = editorState.activeFloorFinish === fin}
+            <button
+              type="button"
+              class="surface-tile"
+              class:is-active={isFinActive}
+              data-skin={fin}
+              aria-label="{fin} flooring"
+              aria-pressed={isFinActive}
+              title={fin}
+              style:--tile-color={floorSwatch(fin)}
+              onclick={() => editorState.onSetActiveFloorFinish(fin)}
+            ></button>
+          {/each}
+        </div>
+      {/if}
+    {:else if editorState.buildTool === 'Walls'}
+      <div use:rail class="tool-subbar" aria-label="Wall controls">
+        <z-toggle-button-group
+          class="build-toggle-group"
+          kind="outline"
+          size="xs"
+          value={[editorState.wallProfile]}
+          aria-label="Wall profile"
+          onchange={(e: Event) => {
+            const v = readGroupVal(e) as WallProfileKind | undefined
+            if (v) editorState.onSetWallProfile(v)
+          }}
+        >
+          <z-toggle-button-group-item value="full">Full</z-toggle-button-group-item>
+          <z-toggle-button-group-item value="half">Half</z-toggle-button-group-item>
+          <z-toggle-button-group-item value="curb">Curb</z-toggle-button-group-item>
+          <z-toggle-button-group-item value="railing">Rail</z-toggle-button-group-item>
+          <z-toggle-button-group-item value="fence">Fence</z-toggle-button-group-item>
+        </z-toggle-button-group>
+
+        <z-separator is-vertical class="float-sep"></z-separator>
+
+        <z-toggle-button-group
+          class="build-toggle-group"
+          kind="outline"
+          size="xs"
+          value={[editorState.wallDrawMode]}
+          aria-label="Wall drawing method"
+          onchange={(e: Event) => {
+            const v = readGroupVal(e) as WallDrawMode | undefined
+            if (v) editorState.onSetWallDrawMode(v)
+          }}
+        >
+          <z-toggle-button-group-item value="line">Line</z-toggle-button-group-item>
+          <z-toggle-button-group-item value="box">Room</z-toggle-button-group-item>
+          <z-toggle-button-group-item value="trace" title="Snap walls along floor edges">Trace floor</z-toggle-button-group-item>
+        </z-toggle-button-group>
+      </div>
+    {:else if editorState.buildTool === 'Openings'}
+      <!-- VISUAL-FIRST 1:1 ARCHITECTURAL OPENING TILES (No printed filename labels!) -->
+      <div use:rail class="tool-subbar opening-rail" role="group" aria-label="Doors and windows">
+        {#each OPENING_CATALOG as op (op.id)}
+          {@const active = editorState.activeOpeningId === op.id}
+          <button
+            type="button"
+            class="opening-tile"
+            class:is-active={active}
+            aria-label={op.label}
+            aria-pressed={active}
+            title={op.label}
+            onclick={() => editorState.onSetActiveOpening(op.id)}
+          >
+            <svg viewBox="0 0 40 40" aria-hidden="true">
+              {#if op.id === 'Oak'}
+                <rect x="11" y="6" width="18" height="29" rx="1.5" fill="#975a37" stroke="#fff1d1" stroke-width="2" />
+                <rect x="14" y="9" width="12" height="10" fill="#90c8cd" />
+                <circle cx="25.5" cy="22.5" r="1.4" fill="#ffcf68" />
+              {:else if op.id === 'GlassDoor'}
+                <rect x="11" y="6" width="18" height="29" rx="1.5" fill="#8ad2dc" fill-opacity="0.45" stroke="#334d50" stroke-width="2.4" />
+                <line x1="13" y1="21" x2="27" y2="21" stroke="#d8dde0" stroke-width="2" />
+              {:else if op.id === 'Double'}
+                <rect x="6" y="6" width="28" height="29" rx="1.5" fill="#3b5357" stroke="#fff1d1" stroke-width="2" />
+                <line x1="20" y1="6" x2="20" y2="35" stroke="#fff1d1" stroke-width="1.6" />
+                <rect x="9" y="9" width="8" height="11" fill="#90c8cd" />
+                <rect x="23" y="9" width="8" height="11" fill="#90c8cd" />
+              {:else if op.id === 'Arch'}
+                <path d="M9 35V16a11 11 0 0 1 22 0v19" fill="none" stroke="#fff1d1" stroke-width="2.6" />
+              {:else if op.id === 'Storefront'}
+                <rect x="5" y="6" width="30" height="28" rx="1" fill="#8ad2dc" fill-opacity="0.45" stroke="#334d50" stroke-width="2.4" />
+                <line x1="15" y1="6" x2="15" y2="34" stroke="#334d50" stroke-width="1.6" />
+                <line x1="25" y1="6" x2="25" y2="34" stroke="#334d50" stroke-width="1.6" />
+                <line x1="5" y1="13" x2="35" y2="13" stroke="#334d50" stroke-width="1.6" />
+              {:else if op.id === 'Picture'}
+                <rect x="7" y="10" width="26" height="19" rx="1.5" fill="#82cbd3" fill-opacity="0.55" stroke="#fff1d1" stroke-width="2.2" />
+                <line x1="12" y1="23" x2="18" y2="15" stroke="#ffffff" stroke-opacity="0.65" stroke-width="1.5" />
+              {:else if op.id === 'Divided'}
+                <rect x="7" y="9" width="26" height="21" rx="1.5" fill="#82cbd3" fill-opacity="0.55" stroke="#fff1d1" stroke-width="2.2" />
+                <line x1="20" y1="9" x2="20" y2="30" stroke="#fff1d1" stroke-width="1.6" />
+                <line x1="7" y1="19.5" x2="33" y2="19.5" stroke="#fff1d1" stroke-width="1.6" />
+              {:else if op.id === 'FullGlass'}
+                <rect x="9" y="5" width="22" height="30" rx="1.5" fill="#82cbd3" fill-opacity="0.55" stroke="#fff1d1" stroke-width="2.2" />
+                <line x1="14" y1="27" x2="24" y2="13" stroke="#ffffff" stroke-opacity="0.6" stroke-width="1.5" />
+              {:else if op.id === 'High'}
+                <rect x="6" y="9" width="28" height="10" rx="1.5" fill="#82cbd3" fill-opacity="0.55" stroke="#fff1d1" stroke-width="2.2" />
+              {:else}
+                <rect x="6" y="8" width="28" height="27" rx="1.5" fill="#73928c" stroke="#fff1d1" stroke-width="2" />
+                <line x1="6" y1="15" x2="34" y2="15" stroke="#334d50" stroke-width="1.5" />
+                <line x1="6" y1="21" x2="34" y2="21" stroke="#334d50" stroke-width="1.5" />
+                <line x1="6" y1="27" x2="34" y2="27" stroke="#334d50" stroke-width="1.5" />
+              {/if}
+            </svg>
+          </button>
+        {/each}
+      </div>
+    {:else if editorState.buildTool === 'Structure'}
+      <div use:rail class="tool-subbar" aria-label="Stairs, pillars and roofs">
+        <z-toggle-button-group
+          class="build-toggle-group"
+          kind="outline"
+          size="xs"
+          value={[editorState.structureKind]}
+          aria-label="Structural element"
+          onchange={(e: Event) => {
+            const v = readGroupVal(e) as StructureSubKind | undefined
+            if (v) editorState.onSetStructureKind(v)
+          }}
+        >
+          <z-toggle-button-group-item value="stairs">Stairs</z-toggle-button-group-item>
+          <z-toggle-button-group-item value="columns">Pillars</z-toggle-button-group-item>
+          <z-toggle-button-group-item value="roofs">Roofs</z-toggle-button-group-item>
+        </z-toggle-button-group>
+
+        <z-separator is-vertical class="float-sep"></z-separator>
+
+        {#if editorState.structureKind === 'stairs'}
+          {#each STAIR_STYLES as st (st)}
+            {@const isStActive = editorState.stairStyle === st}
+            <button
+              type="button"
+              class="mat-chip"
+              class:is-active={isStActive}
+              aria-pressed={isStActive}
+              onclick={() => editorState.onSetStairStyle(st)}
+            >
+              <span class="mat-chip-swatch" style:background-color={stairStyleColors[st]}></span>
+              <span>{st}</span>
+            </button>
+          {/each}
+          <z-separator is-vertical class="float-sep"></z-separator>
+          <z-toggle-button-group
+            class="build-toggle-group"
+            kind="outline"
+            size="xs"
+            value={[editorState.stairWidth]}
+            aria-label="Stair width"
+            onchange={(e: Event) => {
+              const v = readGroupVal(e) as 'narrow' | 'standard' | 'wide' | undefined
+              if (v) editorState.onSetStairWidth(v)
+            }}
+          >
+            <z-toggle-button-group-item value="narrow">1.1 m</z-toggle-button-group-item>
+            <z-toggle-button-group-item value="standard">1.8 m</z-toggle-button-group-item>
+            <z-toggle-button-group-item value="wide">2.8 m</z-toggle-button-group-item>
+          </z-toggle-button-group>
+        {:else if editorState.structureKind === 'columns'}
+          <z-toggle-button-group
+            class="build-toggle-group"
+            kind="outline"
+            size="xs"
+            value={[editorState.supportKind]}
+            aria-label="Support type"
+            onchange={(e: Event) => {
+              const v = readGroupVal(e) as 'column' | 'beam' | undefined
+              if (v) editorState.onSetSupportKind(v)
+            }}
+          >
+            <z-toggle-button-group-item value="column">Column</z-toggle-button-group-item>
+            <z-toggle-button-group-item value="beam">Beam</z-toggle-button-group-item>
+          </z-toggle-button-group>
+          <z-separator is-vertical class="float-sep"></z-separator>
+          {#each supportStyles as sp (sp.id)}
+            <button
+              type="button"
+              class="surface-tile"
+              class:is-active={editorState.supportStyle === sp.id}
+              aria-label="{sp.id} finish"
+              aria-pressed={editorState.supportStyle === sp.id}
+              title={sp.id}
+              style:--tile-color={sp.color}
+              onclick={() => editorState.onSetSupportStyle(sp.id)}
+            ></button>
+          {/each}
+        {:else}
+          {#each [...ROOF_STYLES, 'None'] as rf (rf)}
+            {@const isRfActive = editorState.activeRoofStyle === rf}
+            <z-button
+              kind={isRfActive ? 'soft' : 'ghost'}
+              size="xs"
+              aria-pressed={isRfActive}
+              onclick={() => editorState.onSetActiveRoofStyle(rf)}
+            >
+              {rf === 'None' ? 'Open' : rf}
+            </z-button>
+          {/each}
+          <z-separator is-vertical class="float-sep"></z-separator>
+          {#each BUILDING_TINTS as tint (tint.label)}
+            <button
+              type="button"
+              class="tint-dot"
+              class:is-natural={tint.color === null}
+              aria-label="{tint.label} roof tint"
+              aria-pressed={editorState.activeRoofTint === tint.color}
+              title={tint.label}
+              style:--swatch={tint.color ?? '#334d50'}
+              onclick={() => editorState.onSetActiveRoofTint(tint.color)}
+            ></button>
+          {/each}
+        {/if}
+      </div>
+    {:else if editorState.buildTool === 'Finishes'}
+      <div use:rail class="tool-subbar" aria-label="Surface paint brush">
+        <z-toggle-button-group
+          class="build-toggle-group"
+          kind="outline"
+          size="xs"
+          value={[editorState.finishScope]}
+          aria-label="Paint scope"
+          onchange={(e: Event) => {
+            const v = readGroupVal(e) as FinishScopeKind | undefined
+            if (v) editorState.onSetFinishScope(v)
+          }}
+        >
+          <z-toggle-button-group-item value="face">Side</z-toggle-button-group-item>
+          <z-toggle-button-group-item value="room">Room</z-toggle-button-group-item>
+          <z-toggle-button-group-item value="exterior">Exterior</z-toggle-button-group-item>
+        </z-toggle-button-group>
+
+        <z-button
+          kind={editorState.isEyedropper ? 'solid' : 'ghost'}
+          size="xs"
+          is-icon
+          aria-label="Sample finish from world"
+          aria-pressed={editorState.isEyedropper}
+          title="Sample finish"
+          onclick={() => editorState.onToggleEyedropper()}
+        >
+          <Icon name="Eyedropper" class="float-icon" />
+        </z-button>
+
+        <z-separator is-vertical class="float-sep"></z-separator>
+
+        <z-toggle-button-group
+          class="build-toggle-group"
+          kind="outline"
+          size="xs"
+          value={[editorState.finishTarget]}
+          aria-label="Material palette"
+          onchange={(e: Event) => {
+            const v = readGroupVal(e) as 'wall' | 'floor' | undefined
+            if (v) editorState.onSetFinishTarget(v)
+          }}
+        >
+          <z-toggle-button-group-item value="wall">Wall</z-toggle-button-group-item>
+          <z-toggle-button-group-item value="floor">Floor</z-toggle-button-group-item>
+        </z-toggle-button-group>
+
+        {#if editorState.finishTarget === 'wall'}
+          {#each WALL_FINISHES as wf (wf)}
+            <button
+              type="button"
+              class="surface-tile"
+              class:is-active={editorState.activeWallFinish === wf}
+              data-skin={wf}
+              aria-label="{wf} wall finish"
+              aria-pressed={editorState.activeWallFinish === wf}
+              title={wf}
+              style:--tile-color={wallSwatch(wf)}
+              onclick={() => editorState.onSetActiveWallFinish(wf)}
+            ></button>
+          {/each}
+          <z-separator is-vertical class="float-sep"></z-separator>
+          {#each BUILDING_TINTS as tint (tint.label)}
+            <button
+              type="button"
+              class="tint-dot"
+              class:is-natural={tint.color === null}
+              aria-label="{tint.label} tint"
+              aria-pressed={editorState.activeWallTint === tint.color}
+              title={tint.label}
+              style:--swatch={tint.color ?? '#8c8c92'}
+              onclick={() => editorState.onSetActiveWallTint(tint.color)}
+            ></button>
+          {/each}
+        {:else}
+          {#each FLOOR_FINISHES as ff (ff)}
+            <button
+              type="button"
+              class="surface-tile"
+              class:is-active={editorState.activeFloorFinish === ff}
+              data-skin={ff}
+              aria-label="{ff} floor finish"
+              aria-pressed={editorState.activeFloorFinish === ff}
+              title={ff}
+              style:--tile-color={floorSwatch(ff)}
+              onclick={() => editorState.onSetActiveFloorFinish(ff)}
+            ></button>
+          {/each}
+          <z-separator is-vertical class="float-sep"></z-separator>
+          {#each BUILDING_TINTS as tint (tint.label)}
+            <button
+              type="button"
+              class="tint-dot"
+              class:is-natural={tint.color === null}
+              aria-label="{tint.label} tint"
+              aria-pressed={editorState.activeFloorTint === tint.color}
+              title={tint.label}
+              style:--swatch={tint.color ?? '#8c8c92'}
+              onclick={() => editorState.onSetActiveFloorTint(tint.color)}
+            ></button>
+          {/each}
+        {/if}
+      </div>
+    {:else if editorState.buildTool === 'Ground' || isPathSelected}
+      <div use:rail class="tool-subbar" aria-label="Ground and landscaping">
+        {#if !isPathSelected}
+          <z-toggle-button-group
+            class="build-toggle-group"
+            kind="outline"
+            size="xs"
+            value={[editorState.groundKind]}
+            aria-label="Ground tool"
+            onchange={(e: Event) => {
+              const v = readGroupVal(e) as GroundSubKind | undefined
+              if (v) editorState.onSetGroundKind(v)
+            }}
+          >
+            <z-toggle-button-group-item value="paths">Paths</z-toggle-button-group-item>
+            <z-toggle-button-group-item value="greenery">Greenery</z-toggle-button-group-item>
+          </z-toggle-button-group>
+          <z-separator is-vertical class="float-sep"></z-separator>
+        {/if}
+
+        {#if editorState.groundKind === 'paths' || isPathSelected}
+          {#each pathSurfaces as surface (surface.id)}
+            {@const isSurfaceActive = editorState.pathSurface === surface.id}
+            <button
+              type="button"
+              class="path-tile"
+              class:is-active={isSurfaceActive}
+              aria-label={surface.label}
+              aria-pressed={isSurfaceActive}
+              title={surface.id}
+              onclick={() => editorState.onSetPathSurface(surface.id)}
+            >
+              {#if surface.id === 'Dirt'}
+                <svg viewBox="0 0 64 64" preserveAspectRatio="none" aria-hidden="true">
+                  <rect width="64" height="64" fill="#b8895e" />
+                  <circle cx="16" cy="22" r="4" fill="#d9b38c" opacity="0.65" />
+                  <circle cx="44" cy="38" r="3.5" fill="#8c613f" opacity="0.6" />
+                </svg>
+              {:else if surface.id === 'Gravel'}
+                <svg viewBox="0 0 64 64" preserveAspectRatio="none" aria-hidden="true">
+                  <rect width="64" height="64" fill="#a5a199" />
+                  <circle cx="18" cy="18" r="5" fill="#c7c3ba" />
+                  <circle cx="42" cy="22" r="5" fill="#827e76" />
+                  <circle cx="28" cy="44" r="5.5" fill="#d2cec6" />
+                </svg>
+              {:else if surface.id === 'Concrete'}
+                <svg viewBox="0 0 64 64" preserveAspectRatio="none" aria-hidden="true">
+                  <rect width="64" height="64" fill="#c7c5bd" />
+                  <line x1="32" y1="0" x2="32" y2="64" stroke="#94928a" stroke-width="3" />
+                </svg>
+              {:else if surface.id === 'Asphalt'}
+                <svg viewBox="0 0 64 64" preserveAspectRatio="none" aria-hidden="true">
+                  <rect width="64" height="64" fill="#484d53" />
+                  <rect x="0" y="20" width="64" height="24" fill="#545960" opacity="0.45" />
+                </svg>
+              {:else if surface.id === 'Stone'}
+                <svg viewBox="0 0 64 64" preserveAspectRatio="none" aria-hidden="true">
+                  <rect width="64" height="64" fill="#68706c" />
+                  <rect x="3" y="3" width="27" height="26" rx="3" fill="#b4bab5" />
+                  <rect x="34" y="3" width="27" height="26" rx="3" fill="#9ea6a1" />
+                  <rect x="3" y="33" width="58" height="28" rx="3" fill="#adb4af" />
+                </svg>
+              {:else}
+                <svg viewBox="0 0 64 64" preserveAspectRatio="none" aria-hidden="true">
+                  <rect width="64" height="64" fill="#5e3d28" />
+                  <rect x="0" y="2" width="64" height="18" fill="#c7915f" />
+                  <rect x="0" y="23" width="64" height="18" fill="#b27b4c" />
+                  <rect x="0" y="44" width="64" height="18" fill="#cc9766" />
+                </svg>
+              {/if}
+            </button>
+          {/each}
+
+          <z-separator is-vertical class="float-sep"></z-separator>
+
+          <z-toggle-button-group
+            class="build-toggle-group"
+            kind="outline"
+            size="xs"
+            is-icon
+            value={[editorState.pathWidth]}
+            aria-label="Path width"
+            onchange={(e: Event) => {
+              const v = readGroupVal(e)
+              if (v) editorState.onSetPathWidth(v)
+            }}
+          >
+            {#each pathWidths as w (w.id)}
+              <z-toggle-button-group-item value={w.id} aria-label={w.label} title={w.id}>
+                <span class="path-width-glyph" style:width="{w.barWidth}px" aria-hidden="true"></span>
+              </z-toggle-button-group-item>
+            {/each}
+          </z-toggle-button-group>
+
+          {#if editorState.canMergePaths}
+            <z-button
+              kind="soft"
+              size="xs"
+              aria-label="Merge overlapping paths"
+              onclick={() => editorState.onMergeSelectedPaths()}
+            >
+              <Icon name="Merge" class="float-icon" />
+              <span>Merge</span>
+            </z-button>
+          {/if}
+
+          {#if editorState.hasSelectedPath}
+            <z-button
+              kind="soft"
+              tone="danger"
+              size="xs"
+              onclick={() => editorState.onEraseSelectedPath()}
+            >
+              Delete
+            </z-button>
+            <z-button
+              kind="ghost"
+              size="xs"
+              onclick={() => editorState.onClearPathSelection()}
+            >
+              ✓ Done
+            </z-button>
+          {/if}
+        {:else}
+          <z-toggle-button-group
+            class="build-toggle-group"
+            kind="outline"
+            size="xs"
+            value={[editorState.greeneryMode]}
+            aria-label="Greenery mode"
+            onchange={(e: Event) => {
+              const v = readGroupVal(e) as 'place' | 'brush' | 'erase' | undefined
+              if (v) editorState.onSetGreeneryMode(v)
+            }}
+          >
+            <z-toggle-button-group-item value="place">Place 1</z-toggle-button-group-item>
+            <z-toggle-button-group-item value="brush">Brush</z-toggle-button-group-item>
+            <z-toggle-button-group-item value="erase">Erase</z-toggle-button-group-item>
+          </z-toggle-button-group>
+
+          {#if editorState.greeneryMode === 'brush' || editorState.greeneryMode === 'erase'}
+            <z-separator is-vertical class="float-sep"></z-separator>
+            <z-toggle-button-group
+              class="build-toggle-group"
+              kind="outline"
+              size="xs"
+              is-icon
+              value={[editorState.greenerySize]}
+              aria-label="Brush size"
+              onchange={(e: Event) => {
+                const v = readGroupVal(e)
+                if (v) editorState.onSetGreenerySize(v)
+              }}
+            >
+              {#each BRUSH_SIZES as b (b.id)}
+                <z-toggle-button-group-item value={b.id} aria-label={b.label} title={b.id}>
+                  <span
+                    class="brush-size-dot"
+                    style:width="{b.dotSize}px"
+                    style:height="{b.dotSize}px"
+                    aria-hidden="true"
+                  ></span>
+                </z-toggle-button-group-item>
+              {/each}
+            </z-toggle-button-group>
+          {/if}
+
+          {#if editorState.greeneryMode === 'brush'}
+            <z-popover placement="top-end" aria-label="Brush settings">
+              <z-button
+                slot="trigger"
+                kind="ghost"
+                size="xs"
+                is-icon
+                aria-label="Adjust density and scale"
+                title="Adjust"
+              >
+                <Icon name="Sliders" class="float-icon" />
+              </z-button>
+              <div class="greenery-adjust-panel">
+                <div class="greenery-slider-row">
+                  <div class="greenery-slider-head">
+                    <span>Density</span>
+                    <output>{Math.round(editorState.greeneryDensity * 100)}%</output>
+                  </div>
+                  <z-slider
+                    aria-label="Plant density"
+                    min={0.15}
+                    max={1}
+                    step={0.05}
+                    value={editorState.greeneryDensity}
+                    oninput={(e: Event) => editorState.onSetGreeneryDensity(readSliderVal(e))}
+                  ></z-slider>
+                </div>
+                <div class="greenery-slider-row">
+                  <div class="greenery-slider-head">
+                    <span>Size mix</span>
+                    <output>±{Math.round(editorState.greeneryScaleVar * 100)}%</output>
+                  </div>
+                  <z-slider
+                    aria-label="Scale variation"
+                    min={0}
+                    max={0.5}
+                    step={0.05}
+                    value={editorState.greeneryScaleVar}
+                    oninput={(e: Event) => editorState.onSetGreeneryScaleVar(readSliderVal(e))}
+                  ></z-slider>
+                </div>
+              </div>
+            </z-popover>
+          {/if}
+        {/if}
+      </div>
+    {/if}
+
+    {#if isGreeneryBrowserVisible}
+      <div class="greenery-browser">
+        {#if !greenerySearchOpen}
+          <div class="greenery-browser-bar">
+            <div use:rail class="greenery-chips" role="group" aria-label="Greenery categories">
+              {#each greeneryChips as chip (chip)}
+                <button
+                  type="button"
+                  class="greenery-chip"
+                  aria-pressed={greeneryChip === chip}
+                  onclick={() => (greeneryChip = chip)}
+                >
+                  {chip}
+                </button>
+              {/each}
+            </div>
+            <button
+              type="button"
+              class="greenery-search-toggle"
+              aria-label="Search greenery"
+              onclick={() => (greenerySearchOpen = true)}
+            >
+              <Icon name="Search" class="float-icon" />
+            </button>
+          </div>
+        {/if}
+
+        <div use:rail class="greenery-items" aria-label="Greenery catalog">
+          {#if showMixCards}
+            {#each GREENERY_MIXES as mix (mix.id)}
+              {@const isMixActive = !editorState.greeneryAssetId && editorState.greeneryMix === mix.id}
+              <button
+                type="button"
+                class="greenery-item"
+                class:is-active={isMixActive}
+                aria-label="{mix.label} mix"
+                aria-pressed={isMixActive}
+                title="{mix.label} (Mix)"
+                onclick={() => editorState.onSetGreeneryMix(mix.id)}
+              >
+                <img src={mix.thumbnail} alt="" loading="lazy" draggable="false" />
+                <span class="mix-badge" aria-hidden="true"><i></i><i></i><i></i></span>
+              </button>
+            {/each}
+          {/if}
+
+          {#each filteredGreeneryAssets as asset (asset.id)}
+            {@const thumb = getPlantThumbSrc(asset)}
+            {@const isAssetActive = editorState.greeneryAssetId === asset.id}
+            <button
+              type="button"
+              class="greenery-item"
+              class:is-active={isAssetActive}
+              aria-label={asset.name}
+              aria-pressed={isAssetActive}
+              title={asset.name}
+              onclick={() => editorState.onSetGreeneryAsset(asset)}
+            >
+              {#if thumb && !brokenPlantThumbs[asset.id]}
+                <img
+                  src={thumb}
+                  alt=""
+                  loading="lazy"
+                  draggable="false"
+                  onerror={() => (brokenPlantThumbs[asset.id] = true)}
+                />
+              {:else}
+                <Icon name="Greenery" />
+              {/if}
+            </button>
+          {/each}
+        </div>
+
+        {#if greenerySearchOpen}
+          <div class="greenery-search-row" role="search">
+            <z-input
+              placeholder="Search trees, bushes, flowers..."
+              type="search"
+              size="sm"
+              can-clear
+              aria-label="Search greenery"
+              value={greeneryQuery}
+              oninput={(e: Event) => {
+                const target = e.currentTarget as HTMLElement & { value?: string }
+                greeneryQuery = String(target.value ?? '')
+              }}
+            ></z-input>
+            <z-button
+              kind="ghost"
+              size="sm"
+              onclick={() => {
+                greenerySearchOpen = false
+                greeneryQuery = ''
+              }}
+            >
+              Done
+            </z-button>
+          </div>
+        {/if}
+      </div>
+    {/if}
   {/if}
 
   {#snippet dock()}
-    <nav use:rail id="choices" class="dock-rail" aria-label={isSelectMode ? 'Selection filter' : 'Construction tools'}>
-      {#each nounTools as tool (tool)}
-        <z-button
-          class="dock-tab"
-          kind="ghost"
-          size="sm"
-          aria-pressed={isNounActive(tool)}
-          onclick={() => handleNounClick(tool)}
-        >
-          <span class="dock-tab-body">
-            <Icon name={tool} />
-            <span>{tool}</span>
-          </span>
-        </z-button>
-      {/each}
-    </nav>
+    {#if !isInspectorOpen && !greenerySearchOpen}
+      <nav use:rail id="choices" class="dock-rail" aria-label="Construction tools">
+        {#each buildTools as item (item.id)}
+          <z-button
+            class="dock-tab"
+            kind="ghost"
+            size="sm"
+            aria-pressed={editorState.buildTool === item.id}
+            onclick={() => editorState.onSelectBuildTool(item.id)}
+          >
+            <span class="dock-tab-body">
+              <Icon name={item.id} />
+              <span>{item.label}</span>
+            </span>
+          </z-button>
+        {/each}
+      </nav>
+    {/if}
   {/snippet}
 </EditorDock>

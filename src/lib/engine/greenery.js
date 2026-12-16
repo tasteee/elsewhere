@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu'
 import { height, land } from './landscape.js'
 import { foliage } from './plants.js'
-import { samplePathSpine, getPathWidth } from './paths.js'
+import { samplePathSpine, getPathWidth, getPathStrokes } from './paths.js'
 
 export const GREENERY_MIXES = [
   {
@@ -73,10 +73,12 @@ const isSlopeSteep = (x, z) => {
 const buildPathGuard = paths => {
   const segments = []
   for (const p of paths ?? []) {
-    const spine = samplePathSpine(p.points, 0.9)
     const clearance = getPathWidth(p.width) * 0.5 + 0.95
-    for (const s of spine) {
-      segments.push({ x: s.x, z: s.z, r2: clearance * clearance })
+    for (const stroke of getPathStrokes(p)) {
+      const spine = samplePathSpine(stroke, 0.9)
+      for (const s of spine) {
+        segments.push({ x: s.x, z: s.z, r2: clearance * clearance })
+      }
     }
   }
   return (x, z) => {

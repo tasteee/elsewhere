@@ -324,17 +324,17 @@ Follow the [terrain and water design](docs/island-design.md#terraforming-and-und
 
 **V1 cottage, relocation later** · **High impact** — Build a home with a bay window, loft and porch using one phone. Get the first two floors right before testing the height limit. Moving a whole building follows the solo release in the delivery queue.
 
-- [ ] **Make it easy to look around without drawing a wall**
+- [~] **Make it easy to look around without drawing a wall**
 
-  Adopt the [Build touch rules](DESIGN.md). One finger orbits, two pan, pinch zooms. With Walls active, hold about 400 ms to draw or use Two taps. Test a quick drag, interrupted hold, pinch during preview, lost capture and a valid wall with exactly one Undo. A second finger cancels a pending hold. Lifting after a camera gesture must never place a wall.
+  Adopt the [Build touch rules](DESIGN.md). One finger orbits, two pan, pinch zooms. With Walls active, hold about 380–400 ms to draw or use Two taps. Implemented in [studio.js](src/lib/engine/studio.js); real-phone hardware check still open.
 
 - [x] **Paint a grove and still move one tree**
 
   Build a [vegetation brush](docs/island-design.md#paint-ground-or-brush-in-a-grove) with stable preview, selective erase, density, uniform size variation and single-stroke undo. Protect paths, water, houses, planted beds and manual placements. Keep individual trees editable in Furnish. Keep the preview seed fixed through release. Erase only brushed plants and confirm a hand-placed tree survives.
 
-- [ ] **Build slanted corners and walls of different heights**
+- [~] **Build slanted corners and walls of different heights**
 
-  Add [straight diagonal walls](docs/island-design.md#walls-and-corners), adjustable heights, half walls and partitions. Try short angled segments for softer corners. Exclude circular walls and room duplication. Close a small bay with two diagonals. Verify room detection, paint boundaries and the join where a half wall meets a full wall.
+  Add [straight diagonal walls](docs/island-design.md#walls-and-corners), `1.0 m` quarter-tile & point-by-point polygon floor slabs with diagonal edge wedges, half walls, low parapet curbs, per-storey ceiling heights (`3.2 m` / `4.0 m` / `4.8 m`), planar room detection (`faceA`/`faceB` independent finishes), freeform stairs without forced upper-floor duplication, and explicit storey controls. Software verified; real-phone hardware check still open.
 
 - [x] **Build lofts, sunken rooms and porches**
 

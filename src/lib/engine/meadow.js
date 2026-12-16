@@ -1,6 +1,7 @@
 import {weatherUniforms} from './weather.js'
+import {pathMapTexture,PATH_MAP_HALF,PATH_MAP_SIZE} from './paths.js'
 import * as T from 'three/webgpu'
-import {vec4,vec3,positionLocal,time,sin,attribute} from 'three/tsl'
+import {vec4,vec3,float,positionLocal,time,sin,attribute,texture,clamp,smoothstep} from 'three/tsl'
 import {skyLight} from './lighting/display.js'
 import {height,shore,land} from './landscape.js'
 
@@ -60,7 +61,9 @@ export const createMeadow = () => {
   const material = new T.MeshBasicNodeMaterial({vertexColors:true,side:T.DoubleSide})
   material.colorNode = vec4(skyLight,1)
   const gust = sin(positionLocal.x.mul(.29).add(positionLocal.z.mul(.37)).add(time.mul(3))).mul(attribute('bladeTip','float'))
-  material.positionNode = positionLocal.add(vec3(weatherUniforms.wind.x.mul(gust).mul(.13),0,weatherUniforms.wind.y.mul(gust).mul(.13)))
+  const pathUv = clamp(positionLocal.xz.add(PATH_MAP_HALF).div(PATH_MAP_SIZE),float(0),float(1))
+  const pathMask = smoothstep(float(.12),float(.45),texture(pathMapTexture,pathUv).level(0).a)
+  material.positionNode = positionLocal.add(vec3(weatherUniforms.wind.x.mul(gust).mul(.13),pathMask.mul(-.45),weatherUniforms.wind.y.mul(gust).mul(.13)))
   const mesh = new T.Mesh(geometry,material)
   return mesh
 }

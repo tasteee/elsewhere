@@ -1,80 +1,119 @@
 <script lang="ts">
   import { gameState } from '../state/game.svelte'
+  import { editorState } from '../state/editor.svelte'
 
-  const iconPaths: Record<string, string> = {
-    'light-on':
-      'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z',
-    'light-off':
-      'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z',
-    sit: 'M7 3v10h10M7 13v8M17 13v8M7 8h5',
-    lie: 'M3 19V6M3 15h18v4M21 15v-3a3 3 0 0 0-3-3h-7v6',
-    'door-open': 'M5 21V4l9 2v13l-9 2ZM14 8h4v13M3 21h18',
-    'door-close': 'M6 21V4h12v17M4 21h16',
-    hanger:
-      'M12 7.5a2.2 2.2 0 1 1 2.2 2.2c-1.2.3-2.2 1-2.2 2.3v.5l8.2 5.6a1 1 0 0 1-.6 1.8H4.4a1 1 0 0 1-.6-1.8L12 12.5'
-  }
+  let isPlayMode = $derived(editorState.mode === 'play')
+  let isSeated = $derived(gameState.jumpEngaged)
 
-  let displayedOptions = $derived(gameState.interactOptions.slice(0, 3).reverse())
+  let displayStep = $state(0)
+  let lastKey = ''
+
+  // Smoothly rotate displayStep toward interactSelectedStep like a Ferris wheel.
+  $effect(() => {
+    const key = gameState.interactKey
+    const target = gameState.interactSelectedStep
+    if (key !== lastKey) {
+      lastKey = key
+      displayStep = target
+      return
+    }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      displayStep = target
+      return
+    }
+    let frame = 0
+    let prevTime = performance.now()
+    const step = (now: number) => {
+      const dt = Math.min(0.05, (now - prevTime) / 1000)
+      prevTime = now
+      const gap = target - displayStep
+      if (Math.abs(gap) < 0.002) {
+        displayStep = target
+        return
+      }
+      displayStep += gap * (1 - Math.exp(-dt * 18))
+      frame = requestAnimationFrame(step)
+    }
+    frame = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(frame)
+  })
+
+  let wheelItems = $derived.by(() => {
+    const list = gameState.interactOptions
+    const count = list.length
+    if (count === 0) return []
+    const radiusPx = 24
+
+    return list.map((option, index) => {
+      if (count === 1) {
+        return { option, y: 0, scale: 1, opacity: 0.9, isFront: true }
+      }
+      let offset = ((index - displayStep) % count + count) % count
+      if (count === 2) {
+        // Wrap around seam at -0.5 / +1.5 so the 2nd option rests below at +1
+        // and orbits smoothly up/down through the center slot on scroll.
+        if (offset > 1.5) offset -= 2
+        const angle = offset * (Math.PI * 0.42)
+        const y = Math.sin(angle) * radiusPx
+        const front = Math.max(0, Math.cos(angle))
+        const seamFade = offset < -0.25 ? Math.max(0, 1 - (-0.25 - offset) / 0.25) : offset > 1.25 ? Math.max(0, 1 - (offset - 1.25) / 0.25) : 1
+        const scale = 0.78 + 0.22 * front
+        const opacity = 0.9 * Math.pow(front, 0.85) * seamFade
+        return { option, y, scale, opacity, isFront: Math.abs(offset) < 0.35 }
+      }
+
+      if (offset > count / 2) offset -= count
+      const stepAngle = Math.min(Math.PI * 0.36, (Math.PI * 1.35) / count)
+      const angle = offset * stepAngle
+      const y = Math.sin(angle) * radiusPx
+      const front = Math.max(0, Math.cos(angle))
+      const scale = 0.72 + 0.28 * front
+      const opacity = 0.9 * Math.pow(front, 0.9)
+      return { option, y, scale, opacity, isFront: Math.abs(offset) < 0.35 }
+    })
+  })
+
+  let hasPrompt = $derived(
+    isPlayMode && !gameState.playSelection && (wheelItems.length > 0 || isSeated)
+  )
 </script>
 
-<div
-  class="interact-pip"
-  hidden={!gameState.interactPip.visible}
-  style:left="{gameState.interactPip.x}px"
-  style:top="{gameState.interactPip.y}px"
-></div>
+{#if isPlayMode && !gameState.playSelection}
+  <div
+    class="gaze-reticle"
+    class:isUsable={wheelItems.length > 0}
+    aria-hidden="true"
+  ></div>
+{/if}
 
 <div
-  class="interact-ripple"
-  hidden={!gameState.interactRipple.visible}
-  style:left="{gameState.interactRipple.x}px"
-  style:top="{gameState.interactRipple.y}px"
-  style:scale={gameState.interactRipple.scale}
-  style:opacity={gameState.interactRipple.opacity}
-></div>
-
-<div
-  class="interact-cluster"
-  class:isVisible={gameState.interactVisible}
-  role="group"
-  aria-label="Nearby actions"
-  inert={!gameState.interactVisible}
+  class="gaze-prompt"
+  class:isVisible={hasPrompt}
+  role="status"
+  aria-live="polite"
+  aria-label="Interaction prompt"
 >
-  <div class="interact-caption" hidden={!gameState.interactName}>
-    {gameState.interactName}
-  </div>
-  <div class="interact-actions">
-    {#each displayedOptions as option (option.id)}
-      {@const isPrimary = option === gameState.interactOptions[0] && !option.requiredState}
-      <button
-        type="button"
-        class="interact-action"
-        class:isPrimary
-        data-option={option.id}
-        onclick={event => {
-          event.stopPropagation()
-          gameState.onPickInteract(gameState.interactKey, option.id)
-        }}
-      >
-        <span class="interact-icon">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            {#if iconPaths[option.icon]}
-              <path d={iconPaths[option.icon]} />
-            {/if}
-            {#if option.icon === 'light-off'}
-              <path d="m4 4 16 16" />
-            {:else if option.icon === 'lie'}
-              <circle cx="7" cy="11" r="2" />
-            {:else if option.icon === 'door-close'}
-              <circle cx="15" cy="12.5" r=".8" />
-            {/if}
-          </svg>
-        </span>
-        <span class="interact-label">{option.label}</span>
-        {#if isPrimary && !gameState.hasTouch}
-          <kbd class="interact-key">E</kbd>
-        {/if}
-      </button>
-    {/each}
-  </div>
+  {#if wheelItems.length > 0}
+    <div class="gaze-wheel" class:isMulti={wheelItems.length > 1}>
+      <kbd class="gaze-key" aria-hidden="true">E</kbd>
+      <div class="gaze-drum">
+        {#each wheelItems as item (item.option.id)}
+          <span
+            class="gaze-option"
+            class:isActive={item.isFront}
+            style:transform="translateY(calc(-50% + {item.y.toFixed(2)}px)) scale({item.scale.toFixed(3)})"
+            style:opacity={item.opacity.toFixed(3)}
+          >
+            {item.option.label}
+          </span>
+        {/each}
+      </div>
+    </div>
+  {/if}
+  {#if isSeated}
+    <div class="gaze-seated">
+      <kbd class="gaze-key">Space</kbd>
+      <span class="gaze-option-inline">Stand up</span>
+    </div>
+  {/if}
 </div>

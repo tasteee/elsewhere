@@ -4,6 +4,57 @@ export type EditorMode = 'play' | 'build' | 'furnish'
 export type WallView = 'Cutaway' | 'Full' | 'Down'
 export type InspectorView = 'selection' | 'studio' | 'origin' | 'style'
 
+export type BuildToolId =
+  | 'Select'
+  | 'Floors'
+  | 'Walls'
+  | 'Openings'
+  | 'Structure'
+  | 'Wallpaper'
+  | 'Ground'
+
+export type FloorDrawMode = 'tile' | 'shape' | 'fill'
+export type FloorPieceKind = 'full' | 'quarter' | 'wedge'
+export type WallProfileKind = 'full' | 'half' | 'curb' | 'railing' | 'fence'
+export type WallDrawMode = 'line' | 'box' | 'trace'
+export type StructureSubKind = 'stairs' | 'columns' | 'roofs'
+export type FinishScopeKind = 'face' | 'room' | 'exterior'
+export type GroundSubKind = 'paths' | 'greenery'
+
+export interface StoreyInfo {
+  f: number
+  height: number
+}
+
+export interface StructureInspectorAction {
+  id: string
+  label: string
+  icon?: string
+  active?: boolean
+  swatch?: string | null
+  tone?: 'danger'
+  onClick: () => void
+}
+
+export interface StructureSelectionState {
+  title: string
+  subtitle: string
+  count: number
+  kind: 'wall' | 'floor' | 'railing' | 'stair' | 'support' | 'path' | 'mixed'
+  subPage: string
+  swatchColor: string | null
+  // Slider state when subPage === 'lift'
+  liftValue?: number
+  supportType?: string
+  isCovered?: boolean
+  hasSteps?: boolean
+  // Active finish/tint choices when editing a surface subPage
+  surfaceChoices?: Array<{ id: string; label: string; color: string; active: boolean }>
+  tintChoices?: Array<{ label: string; color: string | null; active: boolean }>
+  activeWallProfile?: WallProfileKind
+  actions: StructureInspectorAction[]
+}
+
 export interface StyleSlotInfo {
   id: string
   label: string
@@ -87,7 +138,7 @@ export interface TelemetryState {
 export const CATALOG_CHIPS = ['All', 'Seating', 'Lighting', 'Decor', 'Vehicles', 'Outdoor'] as const
 
 class EditorState {
-  // History (Top-Center)
+  // History & Structural View (Top-Center)
   canUndo = $state(false)
   canRedo = $state(false)
   onUndo: () => void = () => {}
@@ -96,45 +147,131 @@ class EditorState {
   // Studio / Mode (Top-Left, Top-Center, Top-Right)
   mode = $state<EditorMode>('play')
   storey = $state(0)
+  storeys = $state<StoreyInfo[]>([{ f: 0, height: 3.2 }])
   hasUpperFloor = $state(false)
+  showBlueprintGuide = $state(true)
+  canTraceFloorBelow = $state(false)
   wallView = $state<WallView>('Cutaway')
   isGridEnabled = $state(true)
 
   onSetMode: (mode: EditorMode) => void = () => {}
   onToggleStorey: () => void = () => {}
+  onSelectStorey: (f: number) => void = () => {}
+  onAddStorey: () => void = () => {}
+  onSetStoreyHeight: (height: number) => void = () => {}
+  onToggleBlueprintGuide: () => void = () => {}
+  onTraceFloorBelow: () => void = () => {}
   onCycleWallView: () => void = () => {}
   onToggleGrid: () => void = () => {}
   onOrbitStep: (direction: number) => void = () => {}
 
-  // Build Tray
-  buildTool = $state('Walls')
+  // Build Dock State
+  buildTool = $state<BuildToolId>('Walls')
   selectFilter = $state('')
   isMultiSelect = $state(false)
   selectionCount = $state(0)
-  deckTool = $state('Deck')
+  structureSelection = $state.raw<StructureSelectionState | null>(null)
+
+  // Floors tool state
+  floorDrawMode = $state<FloorDrawMode>('tile')
+  floorPiece = $state<FloorPieceKind>('full')
+  wedgeCorner = $state('nw')
+  shapePointCount = $state(0)
+  activeFloorFinish = $state('Oak')
+  activeFloorTint = $state<string | null>(null)
+
+  // Walls tool state
+  wallProfile = $state<WallProfileKind>('full')
+  wallDrawMode = $state<WallDrawMode>('line')
+
+  // Openings tool state
+  activeOpeningId = $state('Oak')
+
+  // Structure tool state (Stairs, Columns/Beams, Roofs)
+  structureKind = $state<StructureSubKind>('stairs')
+  stairStyle = $state('Oak')
+  stairWidth = $state<'narrow' | 'standard' | 'wide'>('standard')
+  supportKind = $state<'column' | 'beam'>('column')
+  supportStyle = $state('Wood')
+  activeRoofStyle = $state('Gable')
+  activeRoofTint = $state<string | null>(null)
+
+  // Finishes brush state
+  finishScope = $state<FinishScopeKind>('face')
+  finishTarget = $state<'wall' | 'floor'>('wall')
+  isEyedropper = $state(false)
+  activeWallFinish = $state('Plaster')
+  activeWallTint = $state<string | null>(null)
+
+  // Ground (Paths & Greenery) state
+  groundKind = $state<GroundSubKind>('paths')
   pathSurface = $state('Dirt')
   pathWidth = $state('Standard')
   hasSelectedPath = $state(false)
+  canMergePaths = $state(false)
   greeneryMix = $state('grove')
   greeneryAssetId = $state('')
   greeneryMode = $state<'place' | 'brush' | 'erase'>('place')
   greenerySize = $state('M')
   greeneryDensity = $state(0.6)
   greeneryScaleVar = $state(0.25)
+
+  // Legacy compat hooks & fields
+  deckTool = $state('Deck')
   isRoomTool = $state(false)
   buildCaption = $state('')
   buildCaptionHidden = $state(false)
   buildDetails = $state.raw<BuildChoiceItem[]>([])
 
-  onSelectBuildTool: (tool: string) => void = () => {}
+  // Build Tool Callbacks
+  onSelectBuildTool: (tool: BuildToolId | string) => void = () => {}
   onToggleSelect: () => void = () => {}
   onSetSelectFilter: (noun: string) => void = () => {}
   onToggleMultiSelect: () => void = () => {}
+  onClearBuildSelection: () => void = () => {}
+  onDeleteBuildSelection: () => void = () => {}
+  onSetInspectorSubPage: (page: string) => void = () => {}
+  onApplyInspectorSurface: (id: string) => void = () => {}
+  onApplyInspectorTint: (color: string | null) => void = () => {}
+  onSetSelectionLift: (lift: number) => void = () => {}
+  onSetSelectionSupport: (support: string) => void = () => {}
+  onSetSelectionWallProfile: (profile: WallProfileKind) => void = () => {}
+  onOutlineSelectedFloors: (profile: WallProfileKind) => void = () => {}
+
+  onSetFloorDrawMode: (mode: FloorDrawMode) => void = () => {}
+  onSetFloorPiece: (piece: FloorPieceKind) => void = () => {}
+  onRotateWedge: () => void = () => {}
+  onUndoShapePoint: () => void = () => {}
+  onCloseShape: () => void = () => {}
+  onCancelShape: () => void = () => {}
+  onSetActiveFloorFinish: (finish: string) => void = () => {}
+  onSetActiveFloorTint: (color: string | null) => void = () => {}
+
+  onSetWallProfile: (profile: WallProfileKind) => void = () => {}
+  onSetWallDrawMode: (mode: WallDrawMode) => void = () => {}
+  onSetActiveOpening: (id: string) => void = () => {}
+
+  onSetStructureKind: (kind: StructureSubKind) => void = () => {}
+  onSetStairStyle: (style: string) => void = () => {}
+  onSetStairWidth: (width: 'narrow' | 'standard' | 'wide') => void = () => {}
+  onSetSupportKind: (kind: 'column' | 'beam') => void = () => {}
+  onSetSupportStyle: (style: string) => void = () => {}
+  onSetActiveRoofStyle: (style: string) => void = () => {}
+  onSetActiveRoofTint: (color: string | null) => void = () => {}
+
+  onSetFinishScope: (scope: FinishScopeKind) => void = () => {}
+  onSetFinishTarget: (target: 'wall' | 'floor') => void = () => {}
+  onToggleEyedropper: () => void = () => {}
+  onSetActiveWallFinish: (finish: string) => void = () => {}
+  onSetActiveWallTint: (color: string | null) => void = () => {}
+
+  onSetGroundKind: (kind: GroundSubKind) => void = () => {}
   onSetDeckTool: (tool: string) => void = () => {}
   onSetPathSurface: (surface: string) => void = () => {}
   onSetPathWidth: (width: string) => void = () => {}
   onEraseSelectedPath: () => void = () => {}
   onClearPathSelection: () => void = () => {}
+  onMergeSelectedPaths: () => void = () => {}
   onSetGreeneryMix: (mix: string) => void = () => {}
   onSetGreeneryAsset: (asset: CatalogAsset) => void = () => {}
   onSetGreeneryMode: (mode: 'place' | 'brush' | 'erase') => void = () => {}
@@ -156,7 +293,7 @@ class EditorState {
   itemLimit = $state(40)
   isKeyboardOpen = $state(false)
 
-  // Selected Item Inspector
+  // Selected Item Inspector (Furnish)
   selectedRecord = $state.raw<any>(null)
   selectedName = $state('')
   selectedFinishes = $state.raw<CatalogFinish[]>([])

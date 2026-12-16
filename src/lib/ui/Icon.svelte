@@ -95,6 +95,7 @@
     '2-car garage': 'M2 20V6h20v14H2ZM2 10h20M2 15h20',
     Decks: 'M3 13l9-5 9 5-9 5-9-5Zm0 0v5m9 0v4m9-9v5M7 10.8l10 5.4',
     Paths: 'M6 20c0-5 4-6 6-9s4-4 4-7M10 20c0-4 3-5 5-8s3-4 3-8',
+    Merge: 'M6 4v4q0 5 6 6q6-1 6-6V4M12 14v6m-3-3 3 3 3-3',
     Move: 'M12 2v20M2 12h20m-13-7 3-3 3 3m-6 14 3 3 3-3M5 9l-3 3 3 3m14-6 3 3-3 3',
     Style: 'M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 0-5H12a2 2 0 0 1 0-4h4a5 5 0 0 0 0-9h-4Z',
     'Deck surface': 'M3 12l9-5 9 5-9 5-9-5Zm4-2 10 5',
@@ -116,7 +117,14 @@
     'Open below': 'M4 4h16v16H4Zm4 4h8v8H8Zm4 2v4m-2-2 2 2 2-2',
     'Close loft': 'M4 4h16v16H4ZM4 12h16M12 4v16',
     Steps: 'M3 20h18v-4h-5v-4h-5V8H6v4H3Z',
-    'No steps': 'M4 4l16 16M3 20h18v-4h-5'
+    'No steps': 'M4 4l16 16M3 20h18v-4h-5',
+    Floors: 'm3 12 9-5 9 5-9 5-9-5Zm4.5-2.5 9 5m-9 0 9-5M3 15.5l9 5 9-5',
+    Structure: 'M3 20h18M5 20v-4h4v-4h4V8h6v12M6 5h5v4H6Z',
+    Wallpaper: 'M7 4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V4Zm0 3a2.5 2.5 0 1 0 0 5V7Zm4.5-1v11m4-11v11M11.5 11.5h4',
+    Finishes: 'M4 5h12v5H4Zm12 2.5h3v4H11v3m-1 0h2v5h-2Z',
+    Ground: 'M3 19c3-2 6-2 9 0s6 2 9 0M12 15V7m0 0c-3 0-5-2-5-4 2.5 0 4.2 1 5 3 0.8-2 2.5-3 5-3 0 2-2 4-5 4Z',
+    Eyedropper: 'm15 5 4 4M5 19l4-1 9-9-3-3-9 9-1 4Zm8-11 3 3',
+    Parapet: 'M3 7h3v3h12V7h3v13H3Z'
   }
 
   interface Props {

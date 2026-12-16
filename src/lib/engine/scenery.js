@@ -237,7 +237,7 @@ export const createScenery = game => {
       if (!onScreen) continue
       const distance = camera.position.distanceTo(sphere.center)
       const extent = sphere.radius*camera.projectionMatrix.elements[5]*innerHeight/distance
-      const isSelected = selected===object
+      const isSelected = selected instanceof Set ? selected.has(object) : selected===object
       const isSmall = isMap && extent<2.5
       if (isSmall) continue
       const useDetail = batch.isRock || isSelected || (!isMap && extent>82)

@@ -11,8 +11,12 @@ export type UserT = {
 }
 
 export type IslandHomesT = {
+  version?: number
   walls: any[]
+  floors?: any[]
   stairs: any[]
+  supports?: any[]
+  storeys?: any[]
   decks?: any[]
   railings?: any[]
   paths?: any[]

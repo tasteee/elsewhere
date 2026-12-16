@@ -1,56 +1,79 @@
-import {bindPinch} from './gestures.js'
+import { bindPinch } from './gestures.js'
 import * as T from 'three/webgpu'
-import {positionWorld,uniform,smoothstep} from 'three/tsl'
-import {height,land} from './landscape.js'
-import {story,drawRun,key,tile,end,connected,lineUp,clearPorts,elevation} from './plan.js'
-import {createHouses} from './houses.js'
-import {createPaths,PATH_SURFACES,PATH_WIDTHS,simplifyPathPoints,samplePathSpine} from './paths.js'
-import {createGreeneryBrush} from './greenery.js'
+import { positionWorld, uniform, smoothstep } from 'three/tsl'
+import { height, land, shore, waterLine } from './landscape.js'
+import {
+  analyze,
+  story,
+  getStoreyHeight,
+  storeyOffsetY,
+  key,
+  ensureLatticeCoords,
+  canonicalizeEdge,
+  drawLatticeSegments,
+  connected,
+  lineUp,
+  clearPorts,
+  elevation,
+  polygonAreaSigned,
+  cleanPolygon,
+  pointInPolygon,
+  getPolygonBounds,
+  triangulatePolygon,
+  distToSegmentSq,
+  makeSquarePoly,
+  makeWedgePoly,
+  makeSpanWedgePoly,
+  WEDGE_CORNERS,
+  detectWedgeCorner,
+  hasFloorAtPoint,
+  polySignature,
+  seedRoomFloors,
+  trimFloorsAlongDiagonalWalls,
+  findWallFacePath,
+  extendWallFacePath,
+  normalizeHomesState
+} from './plan.js'
+import { createHouses } from './houses.js'
+import {
+  WALL_FINISHES,
+  WALL_FINISH_MAP,
+  FLOOR_FINISHES,
+  FLOOR_FINISH_MAP,
+  ROOF_STYLES,
+  SUPPORT_TYPES,
+  RAILING_STYLES,
+  STAIR_STYLES,
+  BUILDING_TINTS,
+  OPENING_CATALOG,
+  wallInfo,
+  resolveWallFaces
+} from './house-art.js'
+import {
+  createPaths,
+  simplifyPathPoints,
+  samplePathSpine,
+  pathsOverlap,
+  mergeTwoPaths
+} from './paths.js'
+import { createGreeneryBrush } from './greenery.js'
 
 const storage = 'elsewhere.homes.1'
-const normalizeState = raw => {
-  const s = raw && typeof raw === 'object' ? raw : {}
-  return {
-    walls: Array.isArray(s.walls) ? s.walls : [],
-    stairs: Array.isArray(s.stairs) ? s.stairs : [],
-    decks: Array.isArray(s.decks) ? s.decks : [],
-    railings: Array.isArray(s.railings) ? s.railings : [],
-    paths: Array.isArray(s.paths) ? s.paths : [],
-    holes: Array.isArray(s.holes) ? s.holes : []
-  }
-}
-const read = () => {
+
+const read = uid => {
   try {
     const data = localStorage.getItem(storage)
-    if (data) return normalizeState(JSON.parse(data))
+    if (data) return normalizeHomesState(JSON.parse(data), uid)
   } catch (error) {
-    console.warn('Cannot read homes',error)
+    console.warn('Cannot read homes', error)
   }
-  return normalizeState(null)
+  return normalizeHomesState(null, uid)
 }
 
-const colors = {
-  Cedar:'#b7794c',Brick:'#b96147',Tin:'#8fa4aa',Plaster:'#ebd7ae',
-  Sage:'#94c5a1',Linen:'#fff1d2',Stripe:'#edb2b2',Panel:'#81a4bf',
-  Oak:'#dca873',Stone:'#a7a8a3',Clay:'#be8e77',
-  Dirt:'#b98b60',Planks:'#b98253',
-  Wood:'#a46c47',White:'#f4ead6',Iron:'#3c464d'
-}
-
-const BUILDING_TINTS = [
-  { label: 'Default', color: null },
-  { label: 'Cream', color: '#f5ead6' },
-  { label: 'Sand', color: '#dfd0b3' },
-  { label: 'Terracotta', color: '#c46f55' },
-  { label: 'Sage Tint', color: '#8ab496' },
-  { label: 'Sky Tint', color: '#8baac4' },
-  { label: 'Slate', color: '#5b6c75' },
-  { label: 'Charcoal', color: '#39464a' }
-]
-
-const getRun = selection => {
-  const direct = lineUp(selection)
-  return direct
+const STAIR_WIDTHS = {
+  narrow: 1.15,
+  standard: 1.84,
+  wide: 2.8
 }
 
 export const createStudio = game => {
@@ -59,53 +82,181 @@ export const createStudio = game => {
   const greenery = createGreeneryBrush(game)
   const canvas = game.surface
   const ui = game.ui
-  let captionText = ''
-  let captionHidden = false
-  let detailChoices = []
+  const makeId = prefix => `${prefix || 'id'}-${game.uid()}`
+
   const ray = new T.Raycaster()
   const pointer = new T.Vector2()
-  const plane = new T.Plane(new T.Vector3(0,1,0),0)
-  const ids = new Set()
-  const deckIds = new Set()
+  const plane = new T.Plane(new T.Vector3(0, 1, 0), 0)
+
+  // Selection sets (Single-select by default; Shift+Click for multi-select)
+  const wallIds = new Set()
+  const floorIds = new Set()
   const railIds = new Set()
+  const stairIds = new Set()
+  const supportIds = new Set()
   const pathIds = new Set()
-  const grid = new T.GridHelper(44,22,0xfdf6cd,0xf9fff1)
+
+  // ---- Adaptive 2m Macro Grid + 1m Quarter-Tile Sub-Grid -------------------
   const gridOrigin = uniform(new T.Vector2())
   const gridReveal = uniform(0)
-  const fade = smoothstep(gridReveal.mul(.65),gridReveal.add(.001),positionWorld.xz.sub(gridOrigin).length())
-  grid.material = new T.LineBasicNodeMaterial({vertexColors:true,transparent:true})
-  grid.material.opacityNode = fade.oneMinus().mul(.23)
+  const fade = smoothstep(
+    gridReveal.mul(0.65),
+    gridReveal.add(0.001),
+    positionWorld.xz.sub(gridOrigin).length()
+  )
+
+  const grid = new T.GridHelper(44, 22, 0xfdf6cd, 0xf9fff1)
+  grid.material = new T.LineBasicNodeMaterial({ vertexColors: true, transparent: true })
+  grid.material.opacityNode = fade.oneMinus().mul(0.22)
   grid.material.depthWrite = false
   grid.visible = false
   game.scene.add(grid)
-  const ghost = new T.Mesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({color:0xbfff64,transparent:true,opacity:.65,depthTest:false}))
-  ghost.renderOrder = 45
-  ghost.visible = false
-  game.scene.add(ghost)
 
-  // Snapping alignment guide lines (X and Z axes) + anchor dot
-  const guideMat = new T.LineBasicMaterial({color:0xffe28a,transparent:true,opacity:.78,depthTest:false})
-  const snapLineX = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]), guideMat)
-  const snapLineZ = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]), guideMat)
+  const subGrid = new T.GridHelper(44, 44, 0xf4f0d8, 0xf4f0d8)
+  subGrid.material = new T.LineBasicNodeMaterial({ vertexColors: true, transparent: true })
+  subGrid.material.opacityNode = fade.oneMinus().mul(0.09)
+  subGrid.material.depthWrite = false
+  subGrid.visible = false
+  game.scene.add(subGrid)
+
+  // Blueprint Ghost Guide of floor below (when editing 2F+)
+  const blueprintMat = new T.LineBasicMaterial({
+    color: 0x9ecbff,
+    transparent: true,
+    opacity: 0.36,
+    depthTest: false
+  })
+  const blueprintLines = new T.LineSegments(new T.BufferGeometry(), blueprintMat)
+  blueprintLines.renderOrder = 43
+  blueprintLines.visible = false
+  game.scene.add(blueprintLines)
+
+  // ---- Dynamic 3D Previews (Oriented Segments, Polygons & Shape Vertices) --
+  const previewMat = new T.MeshBasicMaterial({
+    color: 0xbfff64,
+    transparent: true,
+    opacity: 0.54,
+    depthTest: false,
+    side: T.DoubleSide
+  })
+  const previewLineMat = new T.LineBasicMaterial({
+    color: 0xd8ff8a,
+    transparent: true,
+    opacity: 0.92,
+    depthTest: false
+  })
+  const wallpaperPreviewMat = new T.MeshBasicMaterial({
+    color: 0xf5ead6,
+    transparent: true,
+    opacity: 0.68,
+    depthTest: false,
+    side: T.DoubleSide
+  })
+
+  const previewGroup = new T.Group()
+  previewGroup.renderOrder = 45
+  game.scene.add(previewGroup)
+
+  const floorPreviewMesh = new T.Mesh(new T.BufferGeometry(), previewMat)
+  floorPreviewMesh.renderOrder = 45
+  floorPreviewMesh.visible = false
+  game.scene.add(floorPreviewMesh)
+
+  const shapeOutline = new T.Line(new T.BufferGeometry(), previewLineMat)
+  shapeOutline.renderOrder = 46
+  shapeOutline.visible = false
+  game.scene.add(shapeOutline)
+
+  const closeRing = new T.Mesh(
+    new T.RingGeometry(0.22, 0.36, 20),
+    new T.MeshBasicMaterial({
+      color: 0xffe28a,
+      transparent: true,
+      opacity: 0.9,
+      depthTest: false,
+      side: T.DoubleSide
+    })
+  )
+  closeRing.rotation.x = -Math.PI / 2
+  closeRing.renderOrder = 48
+  closeRing.visible = false
+  game.scene.add(closeRing)
+
+  const guideMat = new T.LineBasicMaterial({
+    color: 0xffe28a,
+    transparent: true,
+    opacity: 0.78,
+    depthTest: false
+  })
+  const snapLineX = new T.Line(
+    new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]),
+    guideMat
+  )
+  const snapLineZ = new T.Line(
+    new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]),
+    guideMat
+  )
   snapLineX.renderOrder = 46
   snapLineZ.renderOrder = 46
   snapLineX.visible = false
   snapLineZ.visible = false
   game.scene.add(snapLineX, snapLineZ)
-  const snapDot = new T.Mesh(new T.SphereGeometry(.18, 12, 8), new T.MeshBasicMaterial({color:0xffe28a,depthTest:false}))
+
+  const snapDot = new T.Mesh(
+    new T.SphereGeometry(0.15, 12, 8),
+    new T.MeshBasicMaterial({ color: 0xffe28a, depthTest: false })
+  )
   snapDot.renderOrder = 47
   snapDot.visible = false
   game.scene.add(snapDot)
 
-  let state = normalizeState(game.baselineHouse ?? game.initialHouse ?? read())
+  // ---- Core Construction State ---------------------------------------------
+  let state = normalizeHomesState(game.baselineHouse ?? game.initialHouse ?? read(makeId), makeId)
   let plan = houses.rebuild(state)
   paths.rebuild(state.paths, houses.floorAt)
+
   let mode = 'play'
   let tool = 'Walls'
   let lastBuildTool = 'Walls'
   let selectFilter = ''
   let isMultiSelect = false
-  let deckTool = 'Deck'
+  let inspectorSubPage = ''
+  let lastHitWallSide = 'A'
+
+  let f = 0
+  let wallView = 'Cutaway'
+  let showRoof = false
+  let isGridEnabled = true
+  let showBlueprintGuide = true
+
+  // Tool options
+  let floorDrawMode = 'tile' // 'tile' | 'shape' | 'fill'
+  let floorPiece = 'full' // 'full' (2m) | 'quarter' (1m) | 'wedge'
+  let wedgeIndex = 0 // index into WEDGE_CORNERS
+  let shapePoints = [] // [[u, w], ...] during point-by-point shape drawing
+  let activeFloorFinish = 'Oak'
+  let activeFloorTint = null
+
+  let wallProfile = 'full' // 'full' | 'half' | 'curb' | 'railing' | 'fence'
+  let wallDrawMode = 'line' // 'line' | 'box' | 'trace'
+  let activeOpeningId = 'Oak'
+
+  let structureKind = 'stairs' // 'stairs' | 'columns' | 'roofs'
+  let stairStyle = 'Oak'
+  let stairWidth = 'standard'
+  let stairYawOffset = 0
+  let supportKind = 'column' // 'column' | 'beam'
+  let supportStyle = 'Wood'
+  let activeRoofStyle = 'Gable'
+  let activeRoofTint = null
+
+  let finishScope = 'face' // 'face' | 'room' | 'exterior'
+  let finishTarget = 'wall' // 'wall' | 'floor'
+  let isEyedropper = false
+  let activeWallFinish = 'Plaster'
+  let activeWallTint = null
+
+  let groundKind = 'paths' // 'paths' | 'greenery'
   let pathSurface = 'Dirt'
   let pathWidth = 'Standard'
   let greeneryMix = 'grove'
@@ -114,88 +265,221 @@ export const createStudio = game => {
   let greenerySize = 'M'
   let greeneryDensity = 0.6
   let greeneryScaleVar = 0.25
-  let page = ''
-  let f = 0
-  let wallView = 'Cutaway'
-  let showRoof = false
-  let isGridEnabled = true
-  let isRoomTool = false
-  let hasBuiltRoom = plan.rooms.size > 0
+
+  let pendingStart = null // two-tap start point {u, w}
   let gesture = null
-  let pending = null
   let zoom = 30
   let siteY = 2.4
   let previousYaw = 0
   let previousPitch = 0
   const center = new T.Vector3()
-  const selected = () => state.walls.filter(edge=>ids.has(key(edge)))
-  const selectedDecks = () => state.decks.filter(d=>deckIds.has(tile(d.x, d.z, d.f || 0)))
-  const selectedRails = () => state.railings.filter(r=>railIds.has(key(r)))
-  const selectedPaths = () => state.paths.filter(p=>pathIds.has(p.id))
-  const whole = () => {
-    const first = selected()[0]
-    if (!first) return []
-    return connected(state.walls,first)
-  }
 
-  const clearSnapGuides = () => {
+  // ---- Helpers & Selection Accessors ---------------------------------------
+
+  const selectedWalls = () =>
+    state.walls.filter(e => {
+      const knd = e.kind || 'full'
+      return knd !== 'railing' && knd !== 'fence' && wallIds.has(key(e))
+    })
+  const selectedRails = () =>
+    state.walls.filter(e => {
+      const knd = e.kind || 'full'
+      return (knd === 'railing' || knd === 'fence') && railIds.has(key(e))
+    })
+  const selectedFloors = () => state.floors.filter(fl => floorIds.has(fl.id))
+  const selectedStairs = () => state.stairs.filter(st => stairIds.has(st.id))
+  const selectedSupports = () => state.supports.filter(sp => supportIds.has(sp.id))
+  const selectedPaths = () => state.paths.filter(p => pathIds.has(p.id))
+
+  const totalSelectedCount = () =>
+    wallIds.size + floorIds.size + railIds.size + stairIds.size + supportIds.size + pathIds.size
+
+  const clearDynamicPreviews = () => {
+    for (const child of [...previewGroup.children]) {
+      child.geometry?.dispose()
+      previewGroup.remove(child)
+    }
+    floorPreviewMesh.visible = false
+    shapeOutline.visible = false
+    closeRing.visible = false
     snapLineX.visible = false
     snapLineZ.visible = false
     snapDot.visible = false
     ui?.setTelemetry?.({ visible: false, text: '', x: 0, y: 0 })
   }
 
-  const updateSnapGuides = (to, event, label) => {
-    const y = grid.position.y + .06
-    let matchX = null
-    let matchZ = null
+  const setTelemetryAt = (event, text) => {
+    if (!text || !event) {
+      ui?.setTelemetry?.({ visible: false, text: '', x: 0, y: 0 })
+      return
+    }
+    ui?.setTelemetry?.({
+      visible: true,
+      text,
+      x: Math.min(innerWidth - 80, Math.max(80, event.clientX)),
+      y: Math.max(66, event.clientY - 30)
+    })
+  }
+
+  const showPolygonPreview = (poly, y = grid.position.y + 0.03) => {
+    const cleaned = poly?.length >= 3 ? poly : null
+    if (!cleaned) {
+      floorPreviewMesh.visible = false
+      return
+    }
+    const tris = triangulatePolygon(cleaned)
+    if (!tris.length) {
+      floorPreviewMesh.visible = false
+      return
+    }
+    const positions = []
+    for (const [a, b, c] of tris) {
+      positions.push(a[0], y, a[1], c[0], y, c[1], b[0], y, b[1])
+    }
+    floorPreviewMesh.geometry?.dispose()
+    const geo = new T.BufferGeometry()
+    geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+    floorPreviewMesh.geometry = geo
+    floorPreviewMesh.visible = true
+
+    const ringPts = [...cleaned, cleaned[0]].map(([u, w]) => new T.Vector3(u, y + 0.015, w))
+    shapeOutline.geometry?.dispose()
+    shapeOutline.geometry = new T.BufferGeometry().setFromPoints(ringPts)
+    shapeOutline.visible = true
+  }
+
+  const showSegmentBoxesPreview = (segments, heightVal = 0.45, thickness = 0.22, baseY = grid.position.y) => {
+    for (const child of [...previewGroup.children]) {
+      child.geometry?.dispose()
+      previewGroup.remove(child)
+    }
+    for (const seg of segments) {
+      const len = Math.max(0.15, Math.hypot(seg.u2 - seg.u1, seg.w2 - seg.w1))
+      const geo = new T.BoxGeometry(len, heightVal, thickness)
+      const m = new T.Mesh(geo, previewMat)
+      m.position.set((seg.u1 + seg.u2) * 0.5, baseY + heightVal * 0.5, (seg.w1 + seg.w2) * 0.5)
+      m.rotation.y = -Math.atan2(seg.w2 - seg.w1, seg.u2 - seg.u1)
+      previewGroup.add(m)
+    }
+  }
+
+  const showWallFacePreview = faceItems => {
+    for (const child of [...previewGroup.children]) {
+      child.geometry?.dispose()
+      previewGroup.remove(child)
+    }
+    if (!faceItems?.length) return
+    const swatchHex = isEyedropper
+      ? '#ffe28a'
+      : activeWallTint || WALL_FINISH_MAP[activeWallFinish] || '#e9d9b3'
+    wallpaperPreviewMat.color.set(swatchHex)
+
+    for (const item of faceItems) {
+      const rec = houses.getWallRecord?.(item.key)
+      if (!rec) continue
+      const { info, wallTop, mesh } = rec
+      const liveScaleY = mesh?.scale?.y ?? 1
+      const h = Math.max(0.26, (wallTop || info.storeyHeight) * liveScaleY)
+      const w = Math.max(0.18, info.length - 0.04)
+      const sign = item.side === 'B' ? -1 : 1
+      const offset = 0.168 * sign
+      const cx = info.x + info.nxA * offset
+      const cy = info.y + h * 0.5
+      const cz = info.z + info.nzA * offset
+
+      const slab = new T.Mesh(new T.BoxGeometry(w, h - 0.03, 0.028), wallpaperPreviewMat)
+      slab.position.set(cx, cy, cz)
+      slab.rotation.y = info.axis
+      previewGroup.add(slab)
+
+      const hw = w * 0.5
+      const hh = (h - 0.03) * 0.5
+      const lz = 0.018 * sign
+      const borderPts = [
+        new T.Vector3(-hw, -hh, lz),
+        new T.Vector3(hw, -hh, lz),
+        new T.Vector3(hw, hh, lz),
+        new T.Vector3(-hw, hh, lz),
+        new T.Vector3(-hw, -hh, lz)
+      ]
+      const border = new T.Line(new T.BufferGeometry().setFromPoints(borderPts), previewLineMat)
+      border.position.set(cx, cy, cz)
+      border.rotation.y = info.axis
+      previewGroup.add(border)
+    }
+  }
+
+  const rebuildBlueprintGuide = () => {
+    if (mode !== 'build' || f <= 0 || !showBlueprintGuide) {
+      blueprintLines.visible = false
+      return
+    }
+    const y = grid.position.y + 0.015
+    const pts = []
     for (const edge of state.walls) {
-      if (edge.f !== f) continue
-      for (const pt of [edge, end(edge)]) {
-        if (pt.x === to.x && pt.z !== to.z) {
-          if (!matchX || Math.abs(pt.z - to.z) < Math.abs(matchX.z - to.z)) matchX = pt
-        }
-        if (pt.z === to.z && pt.x !== to.x) {
-          if (!matchZ || Math.abs(pt.x - to.x) < Math.abs(matchZ.x - to.x)) matchZ = pt
-        }
+      if ((edge.f || 0) !== f - 1) continue
+      ensureLatticeCoords(edge)
+      pts.push(new T.Vector3(edge.u1, y, edge.w1), new T.Vector3(edge.u2, y, edge.w2))
+    }
+    for (const slab of state.floors) {
+      if ((slab.f || 0) !== f - 1 || !slab.poly?.length) continue
+      for (let i = 0; i < slab.poly.length; i++) {
+        const a = slab.poly[i]
+        const b = slab.poly[(i + 1) % slab.poly.length]
+        pts.push(new T.Vector3(a[0], y, a[1]), new T.Vector3(b[0], y, b[1]))
       }
     }
-    for (const d of state.decks) {
-      if ((d.f || 0) !== f) continue
-      for (const cx of [d.x, d.x + 1]) {
-        for (const cz of [d.z, d.z + 1]) {
-          if (cx === to.x && cz !== to.z) {
-            if (!matchX || Math.abs(cz - to.z) < Math.abs(matchX.z - to.z)) matchX = { x: cx, z: cz }
-          }
-          if (cz === to.z && cx !== to.x) {
-            if (!matchZ || Math.abs(cx - to.x) < Math.abs(matchZ.x - to.x)) matchZ = { x: cx, z: cz }
-          }
-        }
+    blueprintLines.geometry?.dispose()
+    blueprintLines.geometry = new T.BufferGeometry().setFromPoints(pts)
+    blueprintLines.visible = pts.length > 0
+  }
+
+  const updateSnapGuides = (u, w, event, label) => {
+    const y = grid.position.y + 0.05
+    let matchU = null
+    let matchW = null
+    const consider = (pu, pw) => {
+      if (pu === u && pw !== w) {
+        if (!matchU || Math.abs(pw - w) < Math.abs(matchU.w - w)) matchU = { u: pu, w: pw }
+      }
+      if (pw === w && pu !== u) {
+        if (!matchW || Math.abs(pu - u) < Math.abs(matchW.u - u)) matchW = { u: pu, w: pw }
       }
     }
-    if (matchX) {
-      snapLineX.geometry.setFromPoints([new T.Vector3(to.x * 2, y, to.z * 2), new T.Vector3(matchX.x * 2, y, matchX.z * 2)])
+    for (const edge of state.walls) {
+      if ((edge.f || 0) !== f) continue
+      consider(edge.u1, edge.w1)
+      consider(edge.u2, edge.w2)
+    }
+    for (const slab of state.floors) {
+      if ((slab.f || 0) !== f) continue
+      for (const [pu, pw] of slab.poly) consider(pu, pw)
+    }
+
+    if (matchU) {
+      snapLineX.geometry.setFromPoints([
+        new T.Vector3(u, y, w),
+        new T.Vector3(matchU.u, y, matchU.w)
+      ])
       snapLineX.visible = true
     } else {
       snapLineX.visible = false
     }
-    if (matchZ) {
-      snapLineZ.geometry.setFromPoints([new T.Vector3(to.x * 2, y, to.z * 2), new T.Vector3(matchZ.x * 2, y, matchZ.z * 2)])
+    if (matchW) {
+      snapLineZ.geometry.setFromPoints([
+        new T.Vector3(u, y, w),
+        new T.Vector3(matchW.u, y, matchW.w)
+      ])
       snapLineZ.visible = true
     } else {
       snapLineZ.visible = false
     }
-    snapDot.visible = Boolean(matchX || matchZ)
-    if (snapDot.visible) snapDot.position.set(to.x * 2, y, to.z * 2)
-    if (label && event) {
-      ui?.setTelemetry?.({
-        visible: true,
-        text: label,
-        x: Math.min(innerWidth - 70, Math.max(70, event.clientX)),
-        y: Math.max(66, event.clientY - 28)
-      })
-    }
+    snapDot.position.set(u, y, w)
+    snapDot.visible = true
+    setTelemetryAt(event, label)
   }
+
+  // ---- Persistence & Undo History ------------------------------------------
 
   const saveHouse = () => {
     if (game.baselineHouse) return
@@ -204,23 +488,27 @@ export const createStudio = game => {
       return
     }
     try {
-      localStorage.setItem(storage,JSON.stringify(state))
+      localStorage.setItem(storage, JSON.stringify(state))
     } catch (error) {
       console.warn(error)
       game.toast('House storage unavailable')
     }
   }
 
+  const syncHighlights = () => {
+    houses.highlight(wallIds, floorIds, railIds, stairIds, supportIds)
+    paths.highlight(pathIds)
+  }
+
   const sync = () => {
     plan = houses.rebuild(state)
     paths.rebuild(state.paths, houses.floorAt)
-    houses.highlight(ids, deckIds, railIds)
-    paths.highlight(pathIds)
+    syncHighlights()
     saveHouse()
     show()
   }
 
-  const getSnapshot = () => JSON.stringify({state,f})
+  const getSnapshot = () => JSON.stringify({ state, f })
 
   const commit = change => {
     if (game.history.getIsRestoring()) return
@@ -228,1000 +516,1319 @@ export const createStudio = game => {
     change()
     const after = getSnapshot()
     if (before === after) return
-    game.history.record({undo:() => restore(before),redo:() => restore(after)})
+    game.history.record({ undo: () => restore(before), redo: () => restore(after) })
     sync()
   }
 
   const clearAllSelections = () => {
-    ids.clear()
-    deckIds.clear()
+    wallIds.clear()
+    floorIds.clear()
     railIds.clear()
+    stairIds.clear()
+    supportIds.clear()
     pathIds.clear()
-    houses.highlight(ids, deckIds, railIds)
-    paths.highlight(pathIds)
+    inspectorSubPage = ''
+    syncHighlights()
   }
 
   const restore = snapshot => {
     const saved = JSON.parse(snapshot)
-    state = normalizeState(saved.state)
-    f = saved.f
+    state = normalizeHomesState(saved.state, makeId)
+    f = Math.min(saved.f || 0, Math.max(0, state.storeys.length - 1))
     game.builder.deselect()
-    ids.clear()
-    deckIds.clear()
-    railIds.clear()
-    pathIds.clear()
-    page = ''
-    pending = null
-    const upper = state.walls.some(edge=>edge.f) || state.decks.some(d=>d.f)
-    if (!upper) f = 0
+    clearAllSelections()
+    shapePoints = []
+    pendingStart = null
+    clearDynamicPreviews()
     sync()
   }
 
-  const setPage = next => {
-    showRoof = false
-    page = next
-    show()
-  }
+  // ---- Structure Inspector State Builder (2-Row Dock Swap) -----------------
 
-  const changeTool = next => {
-    if (next !== 'Select') {
-      lastBuildTool = next
-      selectFilter = ''
-      isMultiSelect = false
+  const buildStructureSelectionState = () => {
+    const walls = selectedWalls()
+    const floors = selectedFloors()
+    const rails = selectedRails()
+    const stairs = selectedStairs()
+    const supports = selectedSupports()
+    const selPaths = selectedPaths()
+    const count =
+      walls.length + floors.length + rails.length + stairs.length + supports.length + selPaths.length
+    if (!count) return null
+
+    const activeKinds = [
+      walls.length && 'wall',
+      floors.length && 'floor',
+      rails.length && 'railing',
+      stairs.length && 'stair',
+      supports.length && 'support',
+      selPaths.length && 'path'
+    ].filter(Boolean)
+
+    const kind = activeKinds.length === 1 ? activeKinds[0] : 'mixed'
+
+    // Path selection uses Ground -> Paths controls directly when only paths are selected
+    if (kind === 'path') {
+      const p = selPaths[0]
+      return {
+        title: selPaths.length === 1 ? `${p.surface || 'Dirt'} path` : `${selPaths.length} paths`,
+        subtitle: p.width || 'Standard',
+        count: selPaths.length,
+        kind: 'path',
+        subPage: inspectorSubPage,
+        swatchColor: null,
+        actions: [
+          ...(selPaths.length === 2 && pathsOverlap(selPaths[0], selPaths[1])
+            ? [
+                {
+                  id: 'merge',
+                  label: 'Merge paths',
+                  icon: 'Merge',
+                  onClick: () => mergeSelectedPaths()
+                }
+              ]
+            : [])
+        ]
+      }
     }
-    if (next === 'Greenery') game.builder?.ensureCatalog?.()
-    tool = next
-    page = ''
-    pending = null
-    showRoof = false
-    ghost.visible = false
-    paths.clearPreview()
-    greenery.cancel()
-    clearSnapGuides()
-    clearAllSelections()
-    show()
-  }
 
-  const toggleSelect = () => {
-    if (tool === 'Select') {
-      changeTool(lastBuildTool || 'Walls')
-      return
+    if (kind === 'floor') {
+      const first = floors[0]
+      const totalArea = floors.reduce((sum, fl) => sum + Math.abs(polygonAreaSigned(fl.poly)), 0)
+      const finCfg = FLOOR_FINISH_MAP[first.finish] ?? FLOOR_FINISH_MAP.Oak
+      const title =
+        floors.length === 1
+          ? `${first.finish || 'Oak'} floor · ${totalArea.toFixed(1).replace(/\.0$/, '')} m²`
+          : `${floors.length} floors · ${totalArea.toFixed(1).replace(/\.0$/, '')} m²`
+
+      const actions = [
+        {
+          id: 'surface',
+          label: 'Surface',
+          icon: 'Surfaces',
+          swatch: first.color || finCfg.color,
+          onClick: () => {
+            inspectorSubPage = 'floor-surface'
+            show()
+          }
+        },
+        {
+          id: 'lift',
+          label: first.f === 0 ? `Base · ${(first.lift || 0).toFixed(1)} m` : 'Foundation',
+          icon: 'Base',
+          onClick: () => {
+            inspectorSubPage = 'lift'
+            show()
+          }
+        },
+        {
+          id: 'outline',
+          label: 'Outline',
+          icon: 'Walls',
+          onClick: () => {
+            inspectorSubPage = 'outline'
+            show()
+          }
+        },
+        {
+          id: 'porch',
+          label: floors.every(fl => fl.covered) ? 'Remove roof' : 'Roof cover',
+          icon: 'Roof',
+          active: floors.every(fl => fl.covered),
+          onClick: () => {
+            const next = !floors.every(fl => fl.covered)
+            showRoof = next
+            commit(() => {
+              for (const fl of floors) fl.covered = next
+            })
+          }
+        },
+        ...(first.f === 0 && (first.lift || 0) > 0.2
+          ? [
+              {
+                id: 'steps',
+                label: floors.some(fl => fl.steps) ? 'Hide steps' : 'Auto steps',
+                icon: 'Stairs',
+                active: floors.some(fl => fl.steps),
+                onClick: () => {
+                  const next = !floors.some(fl => fl.steps)
+                  commit(() => {
+                    for (const fl of floors) fl.steps = next
+                  })
+                }
+              }
+            ]
+          : []),
+        {
+          id: 'move',
+          label: 'Move',
+          icon: 'Move',
+          active: inspectorSubPage === 'move',
+          onClick: () => {
+            inspectorSubPage = inspectorSubPage === 'move' ? '' : 'move'
+            show()
+          }
+        }
+      ]
+
+      return {
+        title,
+        subtitle: first.support || 'Slab',
+        count: floors.length,
+        kind: 'floor',
+        subPage: inspectorSubPage,
+        swatchColor: first.color || finCfg.color,
+        liftValue: first.lift || 0,
+        supportType: first.support || 'Slab',
+        isCovered: floors.every(fl => fl.covered),
+        hasSteps: floors.some(fl => fl.steps),
+        surfaceChoices:
+          inspectorSubPage === 'floor-surface'
+            ? FLOOR_FINISHES.map(id => ({
+                id,
+                label: id,
+                color: FLOOR_FINISH_MAP[id].color,
+                active: first.finish === id
+              }))
+            : undefined,
+        tintChoices:
+          inspectorSubPage === 'floor-surface'
+            ? BUILDING_TINTS.map(t => ({
+                label: t.label,
+                color: t.color,
+                active: (first.color ?? null) === t.color
+              }))
+            : undefined,
+        actions
+      }
     }
-    changeTool('Select')
-  }
 
-  const setSelectFilter = next => {
-    if (tool !== 'Select') return
-    selectFilter = next === '' || selectFilter === next ? '' : next
-    show()
-  }
+    if (kind === 'wall') {
+      const first = walls[0]
+      const info = wallInfo(first, plan, state.storeys)
+      const faces = resolveWallFaces(first, info)
+      const totalLen = walls.reduce((s, e) => s + Math.hypot(e.u2 - e.u1, e.w2 - e.w1), 0)
+      const profile = first.kind || 'full'
+      const hasOpening = walls.some(e => e.port)
+      const singleOpening =
+        hasOpening && new Set(walls.map(e => e.port?.id).filter(Boolean)).size === 1
 
-  const toggleMultiSelect = () => {
-    isMultiSelect = !isMultiSelect
-    show()
-  }
+      const profileNames = { full: 'Wall', half: 'Half wall', curb: 'Parapet curb' }
+      const title = singleOpening
+        ? `${first.port.style} ${first.port.kind}`
+        : walls.length === 1
+          ? `${profileNames[profile] || 'Wall'} · ${totalLen.toFixed(1).replace(/\.0$/, '')} m`
+          : `${walls.length} walls · ${totalLen.toFixed(1).replace(/\.0$/, '')} m`
 
-  const select = edges => {
-    showRoof = false
-    tool = 'Select'
-    ids.clear()
-    deckIds.clear()
-    railIds.clear()
-    pathIds.clear()
-    for (const edge of edges) ids.add(key(edge))
-    page = ''
-    houses.highlight(ids, deckIds, railIds)
-    paths.highlight(pathIds)
-    show()
+      const actions = [
+        ...(singleOpening && first.port.kind === 'door'
+          ? [
+              {
+                id: 'flip-door',
+                label: 'Flip swing',
+                icon: 'Swap',
+                onClick: () => {
+                  const pid = first.port.id
+                  commit(() => {
+                    for (const e of state.walls) {
+                      if (e.port?.id === pid) e.port.flip = !e.port.flip
+                    }
+                  })
+                }
+              }
+            ]
+          : []),
+        ...(hasOpening
+          ? [
+              {
+                id: 'clear-opening',
+                label: 'Fill opening',
+                icon: 'Walls',
+                onClick: () => commit(() => clearPorts(state.walls, walls))
+              }
+            ]
+          : [
+              {
+                id: 'profile',
+                label: `Height · ${profile === 'half' ? 'Half' : profile === 'curb' ? 'Curb' : 'Full'}`,
+                icon: profile === 'half' ? 'Half wall' : 'Full wall',
+                onClick: () => {
+                  inspectorSubPage = 'wall-profile'
+                  show()
+                }
+              }
+            ]),
+        ...(info.owner >= 0
+          ? [
+              {
+                id: 'building',
+                label: 'Select structure',
+                icon: 'Expand',
+                onClick: () => selectConnectedStructure(first)
+              }
+            ]
+          : []),
+        {
+          id: 'move',
+          label: 'Move',
+          icon: 'Move',
+          active: inspectorSubPage === 'move',
+          onClick: () => {
+            inspectorSubPage = inspectorSubPage === 'move' ? '' : 'move'
+            show()
+          }
+        }
+      ]
+
+      return {
+        title,
+        subtitle: profileNames[profile] || 'Wall',
+        count: walls.length,
+        kind: 'wall',
+        subPage: inspectorSubPage,
+        swatchColor: faces.tintA || WALL_FINISH_MAP[faces.styleA],
+        activeWallProfile: profile,
+        actions
+      }
+    }
+
+    if (kind === 'railing') {
+      const first = rails[0]
+      const labelKind = first.kind === 'fence' ? 'Fence' : 'Railing'
+      return {
+        title: rails.length === 1 ? `${first.style || 'Wood'} ${labelKind}` : `${rails.length} ${labelKind.toLowerCase()}s`,
+        subtitle: first.style || 'Wood',
+        count: rails.length,
+        kind: 'railing',
+        subPage: inspectorSubPage,
+        swatchColor: first.color || '#b88254',
+        surfaceChoices:
+          inspectorSubPage === 'rail-style'
+            ? RAILING_STYLES.map(id => ({
+                id,
+                label: id,
+                color: id === 'White' ? '#f4ead6' : id === 'Iron' ? '#3d474d' : id === 'Glass' ? '#9edce4' : id === 'Stone' ? '#9aa19c' : '#b88254',
+                active: (first.style || 'Wood') === id
+              }))
+            : undefined,
+        tintChoices:
+          inspectorSubPage === 'rail-style'
+            ? BUILDING_TINTS.map(t => ({
+                label: t.label,
+                color: t.color,
+                active: (first.color ?? null) === t.color
+              }))
+            : undefined,
+        actions: [
+          {
+            id: 'style',
+            label: 'Style',
+            icon: 'Style',
+            onClick: () => {
+              inspectorSubPage = 'rail-style'
+              show()
+            }
+          },
+          {
+            id: 'move',
+            label: 'Move',
+            icon: 'Move',
+            active: inspectorSubPage === 'move',
+            onClick: () => {
+              inspectorSubPage = inspectorSubPage === 'move' ? '' : 'move'
+              show()
+            }
+          }
+        ]
+      }
+    }
+
+    if (kind === 'stair') {
+      const first = stairs[0]
+      return {
+        title:
+          stairs.length === 1
+            ? `${first.style || 'Oak'} stairs · ${(first.rise || story).toFixed(1)} m rise`
+            : `${stairs.length} staircases`,
+        subtitle: first.rail !== false ? 'With handrail' : 'Open sides',
+        count: stairs.length,
+        kind: 'stair',
+        subPage: inspectorSubPage,
+        swatchColor: '#dca873',
+        surfaceChoices:
+          inspectorSubPage === 'stair-style'
+            ? STAIR_STYLES.map(id => ({
+                id,
+                label: id,
+                color: id === 'Steel' ? '#363f45' : id === 'Concrete' ? '#c8c6be' : id === 'Stone' ? '#aeb4af' : '#e2ac70',
+                active: (first.style || 'Oak') === id
+              }))
+            : undefined,
+        actions: [
+          {
+            id: 'style',
+            label: 'Material',
+            icon: 'Style',
+            onClick: () => {
+              inspectorSubPage = 'stair-style'
+              show()
+            }
+          },
+          {
+            id: 'rotate',
+            label: 'Rotate 45°',
+            icon: 'Orbit',
+            onClick: () => {
+              commit(() => {
+                for (const st of stairs) st.yaw = ((st.yaw || 0) + Math.PI / 4) % (Math.PI * 2)
+              })
+            }
+          },
+          {
+            id: 'rail',
+            label: first.rail !== false ? 'Hide rail' : 'Add rail',
+            icon: 'Decks',
+            active: first.rail !== false,
+            onClick: () => {
+              const next = first.rail === false
+              commit(() => {
+                for (const st of stairs) st.rail = next
+              })
+            }
+          },
+          {
+            id: 'move',
+            label: 'Move',
+            icon: 'Move',
+            active: inspectorSubPage === 'move',
+            onClick: () => {
+              inspectorSubPage = inspectorSubPage === 'move' ? '' : 'move'
+              show()
+            }
+          }
+        ]
+      }
+    }
+
+    if (kind === 'support') {
+      const first = supports[0]
+      const noun = first.kind === 'beam' ? 'beam' : 'column'
+      return {
+        title: supports.length === 1 ? `${first.style || 'Wood'} ${noun}` : `${supports.length} supports`,
+        subtitle: first.style || 'Wood',
+        count: supports.length,
+        kind: 'support',
+        subPage: inspectorSubPage,
+        swatchColor: '#8a5a3a',
+        surfaceChoices:
+          inspectorSubPage === 'support-style'
+            ? ['Wood', 'White', 'Steel', 'Concrete', 'Brick'].map(id => ({
+                id,
+                label: id,
+                color: id === 'White' ? '#f4ead6' : id === 'Steel' ? '#384248' : id === 'Concrete' ? '#b2b0a8' : id === 'Brick' ? '#b96147' : '#8a5a3a',
+                active: (first.style || 'Wood') === id
+              }))
+            : undefined,
+        actions: [
+          {
+            id: 'style',
+            label: 'Material',
+            icon: 'Style',
+            onClick: () => {
+              inspectorSubPage = 'support-style'
+              show()
+            }
+          }
+        ]
+      }
+    }
+
+    // Mixed multi-selection
+    return {
+      title: `${count} structural items`,
+      subtitle: 'Mixed selection',
+      count,
+      kind: 'mixed',
+      subPage: inspectorSubPage,
+      swatchColor: null,
+      actions: [
+        {
+          id: 'move',
+          label: 'Move',
+          icon: 'Move',
+          active: inspectorSubPage === 'move',
+          onClick: () => {
+            inspectorSubPage = inspectorSubPage === 'move' ? '' : 'move'
+            show()
+          }
+        }
+      ]
+    }
   }
 
   const pushUi = () => {
     const selPaths = selectedPaths()
     const activePath = selPaths[0]
-    const selectionCount = ids.size + deckIds.size + railIds.size + pathIds.size
+    const selectionCount = totalSelectedCount()
+    const canMergePaths =
+      selPaths.length === 2 &&
+      selectionCount === 2 &&
+      pathsOverlap(selPaths[0], selPaths[1])
+
+    const currentFloorHasWalls = state.walls.some(w => (w.f || 0) === f)
+    const belowFloorHasWalls = f > 0 && state.walls.some(w => (w.f || 0) === f - 1 && (w.kind || 'full') === 'full')
+
     ui?.sync({
       mode,
       storey: f,
-      hasUpperFloor: state.walls.some(edge => edge.f) || state.decks.some(d => d.f),
+      storeys: state.storeys,
+      hasUpperFloor: state.storeys.length > 1,
+      showBlueprintGuide,
+      canTraceFloorBelow: f > 0 && !currentFloorHasWalls && belowFloorHasWalls,
       wallView,
       isGridEnabled,
       buildTool: tool,
       selectFilter,
       isMultiSelect,
       selectionCount,
-      deckTool,
+      structureSelection: mode === 'build' && selectionCount > 0 ? buildStructureSelectionState() : null,
+      floorDrawMode,
+      floorPiece,
+      wedgeCorner: WEDGE_CORNERS[wedgeIndex],
+      shapePointCount: shapePoints.length,
+      activeFloorFinish,
+      activeFloorTint,
+      wallProfile,
+      wallDrawMode,
+      activeOpeningId,
+      structureKind,
+      stairStyle,
+      stairWidth,
+      supportKind,
+      supportStyle,
+      activeRoofStyle,
+      activeRoofTint,
+      finishScope,
+      finishTarget,
+      isEyedropper,
+      activeWallFinish,
+      activeWallTint,
+      groundKind,
       pathSurface: activePath?.surface ?? pathSurface,
       pathWidth: activePath?.width ?? pathWidth,
       hasSelectedPath: selPaths.length > 0,
+      canMergePaths,
       greeneryMix,
       greeneryAssetId: greeneryAsset?.id ?? '',
       greeneryMode,
       greenerySize,
       greeneryDensity,
       greeneryScaleVar,
-      isRoomTool,
-      buildCaption: captionText,
-      buildCaptionHidden: captionHidden,
-      buildDetails: detailChoices
+      buildCaption: '',
+      buildCaptionHidden: true,
+      buildDetails: []
     })
   }
 
-  const choice = (label,run,active=false,customSwatch=undefined) => {
-    const swatch = customSwatch ?? colors[label]
-    detailChoices.push({
-      label,
-      active,
-      swatch,
-      skin: swatch ? label : undefined,
-      onClick: run
-    })
+  const show = () => {
+    const active = mode === 'build'
+    const editing = mode !== 'play'
+    document.body.classList.toggle('architect', active)
+    document.body.classList.toggle('editing', editing)
+    rebuildBlueprintGuide()
+    pushUi()
   }
 
-  const finish = (property,value,edges) => {
-    commit(()=>{
-      for (const edge of edges) edge[property] = value
-    })
+  // ---- Selection & Whole-Structure Operations ------------------------------
+
+  const selectConnectedStructure = startEdge => {
+    const group = connected(state.walls, startEdge, false)
+    clearAllSelections()
+    tool = 'Select'
+    for (const e of group) {
+      const knd = e.kind || 'full'
+      if (knd === 'railing' || knd === 'fence') railIds.add(key(e))
+      else wallIds.add(key(e))
+    }
+    const owner = plan.owners.get(startEdge)
+    if (owner !== undefined) {
+      for (const rm of plan.roomList) {
+        if (rm.owner !== owner) continue
+        const cx = (rm.bounds.minU + rm.bounds.maxU) * 0.5
+        const cz = (rm.bounds.minW + rm.bounds.maxW) * 0.5
+        for (const fl of state.floors) {
+          if (fl.f !== rm.f) continue
+          const fb = getPolygonBounds(fl.poly)
+          const fcx = (fb.minU + fb.maxU) * 0.5
+          const fcz = (fb.minW + fb.maxW) * 0.5
+          if (pointInPolygon(fcx, fcz, rm.poly, 0.1) || pointInPolygon(cx, cz, fl.poly, 0.1)) {
+            floorIds.add(fl.id)
+          }
+        }
+      }
+    }
+    syncHighlights()
+    show()
   }
 
-  const changeOpening = (kind,style,count) => {
-    const edges = getRun(selected()).slice(0,count)
-    const id = game.uid()
-    commit(()=>{
-      clearPorts(state.walls,edges)
-      for (const [index,edge] of edges.entries()) edge.port = {id,index,n:count,style,kind}
-    })
-  }
-
-  const showOpenings = (doors,run) => {
-    const n = run.length
-    const hasPort = run.some(edge=>edge.port)
-    if (hasPort) choice('Remove',()=>commit(()=>clearPorts(state.walls,run)))
-    if (doors) {
-      choice('Oak',()=>changeOpening('door','Oak',1))
-      if (n>=2) choice('Double',()=>changeOpening('door','Double',2))
-      const garages = ['','','Cart','1-car','2-car']
-      if (n>=2 && n<=4) choice(garages[n]+' garage',()=>changeOpening('garage','Roll',n))
+  const deleteSelection = () => {
+    const walls = selectedWalls()
+    const floors = selectedFloors()
+    const rails = selectedRails()
+    const stairs = selectedStairs()
+    const supports = selectedSupports()
+    const selPaths = selectedPaths()
+    if (!walls.length && !floors.length && !rails.length && !stairs.length && !supports.length && !selPaths.length) {
       return
     }
-    const width = Math.min(n,2)
-    const styles = ['Picture','Divided','Full glass','High']
-    for (const style of styles) choice(style,()=>changeOpening('window',style,width))
-    if (n===2) choice('Single pane',()=>changeOpening('window','Picture',1))
-  }
+    commit(() => {
+      if (walls.length) {
+        clearPorts(state.walls, walls)
+        state.walls = state.walls.filter(e => !wallIds.has(key(e)))
+      }
+      if (rails.length) {
+        state.walls = state.walls.filter(e => !railIds.has(key(e)))
+      }
+      if (floors.length) {
+        // Explicit floor deletion: leaves walls intact!
+        state.floors = state.floors.filter(fl => !floorIds.has(fl.id))
+      }
+      if (stairs.length) {
+        state.stairs = state.stairs.filter(st => !stairIds.has(st.id))
+      }
+      if (supports.length) {
+        state.supports = state.supports.filter(sp => !supportIds.has(sp.id))
+      }
+      if (selPaths.length) {
+        state.paths = state.paths.filter(p => !pathIds.has(p.id))
+      }
+      clearAllSelections()
+    })
 
-  const showTintChoices = (colorProp, targets) => {
-    const currentTint = targets[0]?.[colorProp] ?? null
-    for (const tint of BUILDING_TINTS) {
-      choice(
-        tint.label,
-        () => finish(colorProp, tint.color || undefined, targets),
-        (currentTint ?? null) === tint.color,
-        tint.color ?? '#8b8b90'
-      )
-    }
-  }
-
-  const getSelectionBounds = () => {
-    const xs = []
-    const zs = []
-    for (const e of selected()) {
-      xs.push(e.x * 2, (e.x + 1 - e.v) * 2)
-      zs.push(e.z * 2, (e.z + e.v) * 2)
-    }
-    for (const d of selectedDecks()) {
-      xs.push(d.x * 2, (d.x + 1) * 2)
-      zs.push(d.z * 2, (d.z + 1) * 2)
-    }
-    for (const r of selectedRails()) {
-      xs.push(r.x * 2, (r.x + 1 - r.v) * 2)
-      zs.push(r.z * 2, (r.z + r.v) * 2)
-    }
-    if (!xs.length) return null
-    return {
-      minX: Math.min(...xs),
-      maxX: Math.max(...xs),
-      minZ: Math.min(...zs),
-      maxZ: Math.max(...zs)
+    if (walls.length && game.vfx) {
+      const maxBursts = 6
+      const step = walls.length > maxBursts ? walls.length / maxBursts : 1
+      for (let cursor = 0; cursor < walls.length; cursor += step) {
+        const edge = walls[Math.floor(cursor)]
+        const cx = (edge.u1 + edge.u2) * 0.5
+        const cz = (edge.w1 + edge.w2) * 0.5
+        const baseY = elevation(edge, state.storeys)
+        game.vfx.emitDeleteBurst(cx, baseY + story * 0.42, cz, baseY, 0.85)
+      }
     }
   }
 
-  const shiftFurnitureRecords = (shifts, direction) => {
-    for (const item of shifts) {
-      const obj = game.objects.get(item.uid)
-      const rec = obj?.userData?.record
-      if (!rec) continue
-      rec.x = direction > 0 ? item.afterX : item.beforeX
-      rec.z = direction > 0 ? item.afterZ : item.beforeZ
-      obj.position.x = rec.x
-      obj.position.z = rec.z
-      houses.anchorObject(obj)
-    }
-    if (shifts.length) game.save?.()
-  }
+  const moveSelectionByLattice = (du, dw) => {
+    if (du === 0 && dw === 0) return
+    const walls = [...selectedWalls(), ...selectedRails()]
+    const floors = selectedFloors()
+    const stairs = selectedStairs()
+    const supports = selectedSupports()
+    if (!walls.length && !floors.length && !stairs.length && !supports.length) return
 
-  const moveSelectionBy = (dx, dz) => {
-    if (game.history.getIsRestoring()) return
-    const walls = selected()
-    const decks = selectedDecks()
-    const rails = selectedRails()
-    if (!walls.length && !decks.length && !rails.length) return
-    const wallOk = walls.every(e => land((e.x + dx) * 2 + 1 - e.v, (e.z + dz) * 2 + e.v))
-    const deckOk = decks.every(d => land((d.x + dx) * 2 + 1, (d.z + dz) * 2 + 1))
-    const railOk = rails.every(r => land((r.x + dx) * 2 + 1 - r.v, (r.z + dz) * 2 + r.v))
-    if (!wallOk || !deckOk || !railOk) return game.toast('Cannot move over water')
-    const movedOwners = new Set(walls.map(e => plan.owners.get(e)).filter(o => o !== undefined))
-    const wholeOwners = new Set()
-    for (const owner of movedOwners) {
-      const group = plan.groups[owner]
-      if (group && group.every(e => ids.has(key(e)))) wholeOwners.add(owner)
-    }
+    const wallsOk = walls.every(e => land((e.u1 + e.u2) * 0.5 + du, (e.w1 + e.w2) * 0.5 + dw))
+    const floorsOk = floors.every(fl => fl.poly.every(([u, w]) => land(u + du, w + dw)))
+    const stairsOk = stairs.every(st => land(st.worldX + du, st.worldZ + dw))
+    if (!wallsOk || !floorsOk || !stairsOk) return game.toast('Cannot move over water')
+
+    // Shift placed furniture sitting on moved floor slabs!
     const furnitureShifts = []
-    if (wholeOwners.size || decks.length) {
+    if (floors.length) {
       for (const obj of game.objects.values()) {
         const rec = obj.userData.record
         if (!rec || rec.lift === undefined) continue
-        const tx = Math.floor(rec.x / 2)
-        const tz = Math.floor(rec.z / 2)
         const tf = rec.storey || 0
-        const cell = plan.rooms.get(tile(tx, tz, tf))
-        const onMovedRoom = cell && wholeOwners.has(cell.owner)
-        const onMovedDeck = deckIds.has(tile(tx, tz, tf))
-        if (onMovedRoom || onMovedDeck) {
+        const onMovedSlab = floors.some(
+          fl => (fl.f || 0) === tf && pointInPolygon(rec.x, rec.z, fl.poly, 0.05)
+        )
+        if (onMovedSlab) {
           furnitureShifts.push({
             uid: rec.uid,
             beforeX: rec.x,
             beforeZ: rec.z,
-            afterX: rec.x + dx * 2,
-            afterZ: rec.z + dz * 2
+            afterX: rec.x + du,
+            afterZ: rec.z + dw
           })
         }
       }
     }
-    const before = getSnapshot()
-    const nextWallIds = new Set()
-    for (const e of walls) {
-      e.x += dx
-      e.z += dz
-      nextWallIds.add(key(e))
+
+    const applyFurnShift = dir => {
+      for (const item of furnitureShifts) {
+        const obj = game.objects.get(item.uid)
+        const rec = obj?.userData?.record
+        if (!rec) continue
+        rec.x = dir > 0 ? item.afterX : item.beforeX
+        rec.z = dir > 0 ? item.afterZ : item.beforeZ
+        obj.position.x = rec.x
+        obj.position.z = rec.z
+        houses.anchorObject(obj)
+      }
+      if (furnitureShifts.length) game.save?.()
     }
-    ids.clear()
-    for (const id of nextWallIds) ids.add(id)
-    for (const stair of state.stairs) {
-      const cell = plan.rooms.get(tile(stair.x, stair.z, 0))
-      if (cell && wholeOwners.has(cell.owner)) {
-        stair.x += dx
-        stair.z += dz
+
+    const before = getSnapshot()
+    const nextWIds = new Set()
+    const nextRIds = new Set()
+    for (const e of walls) {
+      e.u1 += du
+      e.w1 += dw
+      e.u2 += du
+      e.w2 += dw
+      Object.assign(e, canonicalizeEdge(e))
+      if (e.kind === 'railing' || e.kind === 'fence') nextRIds.add(key(e))
+      else nextWIds.add(key(e))
+    }
+    wallIds.clear()
+    railIds.clear()
+    for (const k of nextWIds) wallIds.add(k)
+    for (const k of nextRIds) railIds.add(k)
+
+    for (const fl of floors) {
+      fl.poly = fl.poly.map(([u, w]) => [u + du, w + dw])
+    }
+    for (const st of stairs) {
+      st.worldX += du
+      st.worldZ += dw
+    }
+    for (const sp of supports) {
+      if (sp.kind === 'beam') {
+        sp.u1 += du
+        sp.w1 += dw
+        sp.u2 += du
+        sp.w2 += dw
+      } else {
+        sp.u += du
+        sp.w += dw
       }
     }
-    const nextDeckIds = new Set()
-    for (const d of decks) {
-      d.x += dx
-      d.z += dz
-      nextDeckIds.add(tile(d.x, d.z, d.f || 0))
-    }
-    deckIds.clear()
-    for (const id of nextDeckIds) deckIds.add(id)
-    const nextRailIds = new Set()
-    for (const r of rails) {
-      r.x += dx
-      r.z += dz
-      nextRailIds.add(key(r))
-    }
-    railIds.clear()
-    for (const id of nextRailIds) railIds.add(id)
+
     const after = getSnapshot()
     if (before === after) return
     sync()
-    shiftFurnitureRecords(furnitureShifts, 1)
+    applyFurnShift(1)
     game.history.record({
       undo: () => {
         restore(before)
-        shiftFurnitureRecords(furnitureShifts, -1)
+        applyFurnShift(-1)
       },
       redo: () => {
         restore(after)
-        shiftFurnitureRecords(furnitureShifts, 1)
+        applyFurnShift(1)
       }
     })
   }
 
-  const copySelection = () => {
-    const walls = selected()
-    const decks = selectedDecks()
-    const rails = selectedRails()
-    if (!walls.length && !decks.length && !rails.length) return
-    const dx = 1
-    const dz = 1
-    const portIdMap = new Map()
-    commit(() => {
-      const nextWallIds = new Set()
-      for (const e of walls) {
-        const copy = structuredClone(e)
-        copy.x += dx
-        copy.z += dz
-        if (copy.port?.id) {
-          if (!portIdMap.has(copy.port.id)) portIdMap.set(copy.port.id, game.uid())
-          copy.port.id = portIdMap.get(copy.port.id)
-        }
-        const k = key(copy)
-        if (!state.walls.some(old => key(old) === k)) state.walls.push(copy)
-        nextWallIds.add(k)
-      }
-      const nextDeckIds = new Set()
-      for (const d of decks) {
-        const copy = structuredClone(d)
-        copy.id = game.uid()
-        copy.x += dx
-        copy.z += dz
-        const k = tile(copy.x, copy.z, copy.f || 0)
-        if (!state.decks.some(old => tile(old.x, old.z, old.f || 0) === k)) state.decks.push(copy)
-        nextDeckIds.add(k)
-      }
-      const nextRailIds = new Set()
-      for (const r of rails) {
-        const copy = structuredClone(r)
-        copy.id = game.uid()
-        copy.x += dx
-        copy.z += dz
-        const k = key(copy)
-        if (!state.railings.some(old => key(old) === k)) state.railings.push(copy)
-        nextRailIds.add(k)
-      }
-      ids.clear()
-      deckIds.clear()
-      railIds.clear()
-      for (const id of nextWallIds) ids.add(id)
-      for (const id of nextDeckIds) deckIds.add(id)
-      for (const id of nextRailIds) railIds.add(id)
-    })
-    game.toast('Copied selection · Use Move to position')
-  }
-
-  const showDetails = edges => {
-    choice('Back',()=>setPage(''))
-    if (page === 'Move') {
-      captionText = 'Nudge selection by 2 m · Or drag on the grid'
-      choice('← West', () => moveSelectionBy(-1, 0))
-      choice('→ East', () => moveSelectionBy(1, 0))
-      choice('↑ North', () => moveSelectionBy(0, -1))
-      choice('↓ South', () => moveSelectionBy(0, 1))
-      return
-    }
-    const decks = selectedDecks()
-    const rails = selectedRails()
-    if (page === 'DeckFinish' && decks.length) {
-      const cur = decks[0].finish || 'Cedar'
-      captionText = 'Deck surface · ' + decks.length + ' tiles'
-      for (const name of ['Oak', 'Cedar', 'Stone', 'Clay']) {
-        choice(name, () => finish('finish', name, decks), cur === name)
-      }
-      showTintChoices('floorColor', decks)
-      return
-    }
-    if (page === 'DeckBase' && decks.length) {
-      const firstDeck = decks[0]
-      captionText = 'Deck height · ' + (firstDeck.lift || 0).toFixed(1) + ' m'
-      const raise = delta => {
-        const val = T.MathUtils.clamp((firstDeck.lift || 0) + delta, 0, 4)
-        finish('lift', val, decks)
-      }
-      choice('− 0.5 m', () => raise(-.5))
-      choice('+ 0.5 m', () => raise(.5))
-      for (const type of ['Stilts', 'Slab', 'Columns']) {
-        choice(type, () => finish('support', type, decks), (firstDeck.support || 'Stilts') === type)
-      }
-      return
-    }
-    if (page === 'RailStyle' && rails.length) {
-      const cur = rails[0].style || 'Wood'
-      captionText = (rails[0].kind === 'fence' ? 'Fence' : 'Railing') + ' style · ' + rails.length + ' selected'
-      for (const type of ['Wood', 'White', 'Iron', 'Stone']) {
-        choice(type, () => finish('style', type, rails), cur === type)
-      }
-      showTintChoices('color', rails)
-      return
-    }
-    const group = whole()
-    const run = getRun(edges)
-    const first = group[0]
-    if (!first) return
-    if (page==='Doors' || page==='Windows') {
-      captionText = run.length+' sections · '+run.length*2+' m wide'
-      showOpenings(page==='Doors',run)
-      return
-    }
-    if (page==='Base') {
-      captionText = 'Whole house · '+first.lift.toFixed(1)+' m · Entry steps attach to doors'
-      const raise = delta => {
-        const value = T.MathUtils.clamp(first.lift+delta,0,4)
-        finish('lift',value,group)
-      }
-      choice('− 0.5 m',()=>raise(-.5))
-      choice('+ 0.5 m',()=>raise(.5))
-      for (const type of ['Slab','Stilts','Columns']) choice(type,()=>finish('support',type,group),first.support===type)
-      return
-    }
-    if (page==='Roof') {
-      captionText = 'Whole house · Close walls to form a roof'
-      for (const type of ['Gable','Shed','Flat','Glass','Skylight']) {
-        choice(type,()=>{
-          showRoof = true
-          finish('roof',type,group)
-        },first.roof===type)
-      }
-      showTintChoices('roofColor', group)
-      return
-    }
-    if (page === 'Floor') {
-      const storeyWalls = group.filter(edge => edge.f === f)
-      const currentFinish = storeyWalls[0]?.floorFinish ?? 'Oak'
-      for (const name of ['Oak','Cedar','Stone','Clay']) {
-        choice(name,() => finish('floorFinish',name,storeyWalls),currentFinish===name)
-      }
-      showTintChoices('floorColor', storeyWalls)
-      return
-    }
-    const exterior = page==='Outside'
-    const property = exterior ? 'outer' : 'inner'
-    const colorProp = exterior ? 'outerColor' : 'innerColor'
-    const finishes = exterior ? ['Plaster','Cedar','Brick','Tin'] : ['Linen','Sage','Stripe','Panel']
-    captionText = page+' · '+edges.length+' selected'
-    for (const type of finishes) choice(type,()=>finish(property,type,edges),edges[0][property]===type)
-    showTintChoices(colorProp, edges)
-  }
-
-  const erase = () => {
-    const removed = selected()
-    const removedDecks = selectedDecks()
-    const removedRails = selectedRails()
-    const removedPaths = selectedPaths()
-    commit(()=>{
-      if (removed.length) {
-        clearPorts(state.walls, removed)
-        state.walls = state.walls.filter(edge=>!ids.has(key(edge)))
-      }
-      if (removedDecks.length) {
-        state.decks = state.decks.filter(d=>!deckIds.has(tile(d.x, d.z, d.f || 0)))
-      }
-      if (removedRails.length) {
-        state.railings = state.railings.filter(r=>!railIds.has(key(r)))
-      }
-      if (removedPaths.length) {
-        state.paths = state.paths.filter(p=>!pathIds.has(p.id))
-      }
-      ids.clear()
-      deckIds.clear()
-      railIds.clear()
-      pathIds.clear()
-      page = ''
-      const upper = state.walls.some(edge=>edge.f) || state.decks.some(d=>d.f)
-      if (!upper) {
-        f = 0
-        state.stairs = []
-      }
-    })
-    if (!removed.length || !game.vfx) return
-    const maxBursts = 6
-    const step = removed.length > maxBursts ? removed.length/maxBursts : 1
-    for (let cursor = 0; cursor < removed.length; cursor += step) {
-      const edge = removed[Math.floor(cursor)]
-      const cx = edge.x*2+1-edge.v
-      const cz = edge.z*2+edge.v
-      const baseY = elevation(edge)
-      game.vfx.emitDeleteBurst(cx,baseY+story*.42,cz,baseY,.85)
-    }
-  }
-
-  const showSelection = (edges, decks, rails, selPaths) => {
-    const total = edges.length + decks.length + rails.length + selPaths.length
-    if (selPaths.length && !edges.length && !decks.length && !rails.length) {
-      captionHidden = true
-      captionText = ''
-      return
-    }
-    const run = getRun(edges)
-    captionText = total+' selected · Tap more or hold a wall for building'
-    choice('Clear',()=>{ clearAllSelections(); show() })
-    if (edges.length) {
-      choice('Outside',()=>setPage('Outside'))
-      choice('Inside',()=>setPage('Inside'))
-      if (run.length && run.length<=4) choice('Doors',()=>setPage('Doors'))
-      if (run.length && run.length<=2) choice('Windows',()=>setPage('Windows'))
-      const canHalf = edges.every(e => !e.port)
-      if (canHalf) {
-        const isHalf = edges.every(e => e.wallHeight === 'Half')
-        choice(isHalf ? 'Full wall' : 'Half wall', () => finish('wallHeight', isHalf ? undefined : 'Half', edges), isHalf)
-      }
-      const owners = new Set(edges.map(edge=>plan.owners.get(edge)))
-      const oneHouse = owners.size===1
-      if (oneHouse) {
-        choice('Floor',()=>setPage('Floor'))
-        choice('Roof',()=>setPage('Roof'))
-        choice('Base',()=>setPage('Base'))
-        if (f === 1) {
-          const upperCells = [...plan.rooms.entries()]
-            .filter(([, c]) => c.owner === [...owners][0] && c.f === 1)
-            .map(([k]) => k)
-          if (upperCells.length) {
-            const hasHole = upperCells.some(k => state.holes.includes(k))
-            choice(hasHole ? 'Close loft' : 'Open below', () => {
-              commit(() => {
-                if (hasHole) {
-                  state.holes = state.holes.filter(k => !upperCells.includes(k))
-                } else {
-                  const next = new Set(state.holes)
-                  for (const k of upperCells.slice(0, Math.max(1, Math.floor(upperCells.length / 2)))) next.add(k)
-                  state.holes = [...next]
-                }
-              })
-            }, hasHole)
-          }
-        }
-      }
-    }
-    if (decks.length) {
-      choice('Deck surface', () => setPage('DeckFinish'))
-      choice('Base', () => setPage('DeckBase'))
-      const isCovered = decks.every(d => d.covered)
-      choice(isCovered ? 'Open deck' : 'Porch roof', () => {
-        showRoof = !isCovered
-        finish('covered', !isCovered, decks)
-      }, isCovered)
-      if (decks.some(d => !d.f && (d.lift || 0) > 0.2)) {
-        const hasSteps = decks.some(d => d.steps)
-        choice(hasSteps ? 'No steps' : 'Steps', () => finish('steps', !hasSteps, decks), hasSteps)
-      }
-    }
-    if (rails.length) {
-      choice('Style', () => setPage('RailStyle'))
-    }
-    if (edges.length || decks.length || rails.length) {
-      choice('Move', () => setPage('Move'))
-      choice('Copy', copySelection)
-    }
-    choice('Erase',erase)
-  }
-
-  const show = () => {
-    const active = mode==='build'
-    const editing = mode!=='play'
-    document.body.classList.toggle('architect',active)
-    document.body.classList.toggle('editing',editing)
-    detailChoices = []
-    if (!active) {
-      pushUi()
-      return
-    }
-    captionHidden = false
-    const showWallOptions = tool === 'Walls'
-    const edges = selected()
-    const decks = selectedDecks()
-    const rails = selectedRails()
-    const selPaths = selectedPaths()
-    const anySelected = edges.length || decks.length || rails.length || selPaths.length
-    if (anySelected && page) {
-      showDetails(edges)
-      pushUi()
-      return
-    }
-    if (anySelected && tool === 'Select') {
-      showSelection(edges, decks, rails, selPaths)
-      pushUi()
-      return
-    }
-    if (edges.length && tool === 'Openings') {
-      const run = getRun(edges)
-      captionText = 'Choose an opening'
-      if (run.length && run.length <= 4) choice('Doors',() => setPage('Doors'))
-      if (run.length && run.length <= 2) choice('Windows',() => setPage('Windows'))
-      choice('Clear',() => { clearAllSelections(); show() })
-      pushUi()
-      return
-    }
-    if ((edges.length || decks.length || rails.length) && tool === 'Surfaces') {
-      captionText = 'Choose a surface'
-      if (edges.length) {
-        choice('Outside',() => setPage('Outside'))
-        choice('Inside',() => setPage('Inside'))
-        choice('Floor',() => setPage('Floor'))
-        choice('Roof',() => setPage('Roof'))
-      }
-      if (decks.length) choice('Deck surface',() => setPage('DeckFinish'))
-      if (rails.length) choice('Style',() => setPage('RailStyle'))
-      choice('Clear',() => { clearAllSelections(); show() })
-      pushUi()
-      return
-    }
-    if (tool === 'Paths' || tool === 'Greenery') {
-      captionHidden = true
-      captionText = ''
-      pushUi()
-      return
-    }
-    const hints = {
-      Walls:'Drag a wall · Join the ends to make a room',
-      Openings:'Select wall sections for a door or window',
-      Decks: deckTool === 'Deck'
-        ? 'Drag a rectangle to build a porch or deck'
-        : deckTool === 'Railing'
-          ? 'Drag along a deck or balcony edge for railings'
-          : 'Drag along ground to build a garden fence',
-      Surfaces:'Select a wall, deck or fence to change its finishes',
-      Select:'Tap walls, decks, fences or paths · Hold a wall for its building',
-      Stairs:'Drag across 3 clear tiles toward the landing',
-      Paths:''
-    }
-    captionHidden = showWallOptions && hasBuiltRoom
-    captionText = hints[tool] ?? ''
-    pushUi()
-  }
-
-  const setMode = next => {
-    if (game.history.getIsRestoring() || mode === next) return
-    cancel()
-    game.cancelOrbit()
-    const entering = mode==='play'
-    if (entering) {
-      previousYaw = game.orbit.yaw
-      previousPitch = game.orbit.pitch
-      center.copy(game.avatar.position)
-      siteY = height(center.x,center.z)
-      const cell = houses.locate(game.avatar.position)
-      f = cell?.f || 0
-      game.orbit.yaw = 0
-      game.orbit.pitch = Math.PI/4
-      gridReveal.value = 0
-    }
-    if (mode==='furnish') game.builder.toggle()
-    mode = next
-    if (next==='furnish') game.builder.toggle()
-    game.setBuilding(next!=='play')
-    if (next==='play') {
-      const feet = game.avatar.position
-      const ground = houses.floorAt(feet.x,feet.z,0)
-      const isBelow = feet.y<ground
-      if (isBelow) feet.y = ground
-      f = 0
-      game.orbit.yaw = previousYaw
-      game.orbit.pitch = previousPitch
-    }
-    changeTool('Walls')
-  }
+  // ---- Raycasting & Lattice Coordinate Snapping ----------------------------
 
   const setRay = event => {
-    pointer.set(event.clientX/innerWidth*2-1,1-event.clientY/innerHeight*2)
-    ray.setFromCamera(pointer,game.camera)
+    pointer.set((event.clientX / innerWidth) * 2 - 1, 1 - (event.clientY / innerHeight) * 2)
+    ray.setFromCamera(pointer, game.camera)
   }
 
-  const pointAt = event => {
+  const planePointAt = event => {
     setRay(event)
     const point = new T.Vector3()
     plane.constant = -grid.position.y
-    const hit = ray.ray.intersectPlane(plane,point)
+    const hit = ray.ray.intersectPlane(plane, point)
     if (!hit) return null
-    const x = Math.round(point.x/2)
-    const z = Math.round(point.z/2)
-    return {x,z,point}
-  }
-
-  const getWallRun = (from,to) => {
-    if (!isRoomTool) return drawRun(from,to,f)
-    const hasArea = from.x !== to.x && from.z !== to.z
-    if (!hasArea) return []
-    const cornerA = {x:to.x,z:from.z}
-    const cornerB = {x:from.x,z:to.z}
-    return [
-      ...drawRun(from,cornerA,f),...drawRun(cornerA,to,f),
-      ...drawRun(to,cornerB,f),...drawRun(cornerB,from,f)
-    ]
-  }
-
-  const addRun = run => {
-    const fresh = run.filter(edge=>!state.walls.some(old=>key(edge)===key(old)))
-    if (!fresh.length) return
-    const mixed = connected([...state.walls,...fresh],fresh[0])
-    const existing = mixed.find(edge=>state.walls.includes(edge))
-    const first = fresh[0]
-    const base = existing?.base ?? height(first.x*2,first.z*2)+.12
-    const invalid = fresh.some(edge=>{
-      const x = edge.x*2+1-edge.v
-      const z = edge.z*2+edge.v
-      const unsuitable = !land(x,z) || Math.abs(height(x,z)+.12-base)>.42
-      return unsuitable
-    })
-    if (invalid) return game.toast('Choose a flat patch of dry land')
-    commit(()=>{
-      for (const edge of fresh) {
-        const lift = existing?.lift || 0
-        const roof = existing?.roof || 'Gable'
-        const support = existing?.support || 'Slab'
-        state.walls.push({...edge,base,lift,roof,support})
-      }
-      const joined = connected(state.walls,state.walls.at(-1))
-      for (const edge of joined) {
-        edge.base = base
-        edge.lift = existing?.lift || 0
-      }
-    })
-    if (game.vfx) {
-      const lift = existing?.lift || 0
-      const wallY = base+lift+story*f
-      const segments = []
-      const nodeOrientations = new Map()
-      for (const edge of state.walls) {
-        if (edge.f !== f) continue
-        const bit = edge.v ? 2 : 1
-        for (const pt of [edge,end(edge)]) {
-          const nodeKey = tile(pt.x,pt.z,f)
-          nodeOrientations.set(nodeKey,(nodeOrientations.get(nodeKey) ?? 0) | bit)
-        }
-      }
-      const seenCorners = new Set()
-      const corners = []
-      for (const edge of fresh) {
-        const finish = end(edge)
-        segments.push({startX:edge.x*2,startZ:edge.z*2,endX:finish.x*2,endZ:finish.z*2,y:wallY})
-        for (const pt of [edge,finish]) {
-          const nodeKey = tile(pt.x,pt.z,f)
-          if (seenCorners.has(nodeKey)) continue
-          seenCorners.add(nodeKey)
-          if (nodeOrientations.get(nodeKey) === 3) {
-            corners.push({x:pt.x*2,y:wallY,z:pt.z*2})
-          }
-        }
-      }
-      game.vfx.emitWallPlace(segments,corners)
+    return {
+      point,
+      // 1.0m lattice coordinates
+      u1: Math.round(point.x),
+      w1: Math.round(point.z),
+      // 2.0m macro-grid coordinates
+      u2: Math.round(point.x / 2) * 2,
+      w2: Math.round(point.z / 2) * 2,
+      cell1U: Math.floor(point.x),
+      cell1W: Math.floor(point.z),
+      cell2U: Math.floor(point.x / 2) * 2,
+      cell2W: Math.floor(point.z / 2) * 2
     }
-    hasBuiltRoom ||= plan.rooms.size > 0
-    captionHidden = hasBuiltRoom
-    captionText = run.length*2+' m · '+plan.rooms.size*4+' m² enclosed'
-    pending = null
-    pushUi()
-  }
-
-  const getFlight = (from,to) => {
-    const x = Math.floor(from.point.x/2)
-    const z = Math.floor(from.point.z/2)
-    const east = to.point.x-from.point.x
-    const south = to.point.z-from.point.z
-    const vertical = Math.abs(south)>Math.abs(east)
-    const dx = vertical ? 0 : Math.sign(east) || 1
-    const dz = vertical ? Math.sign(south) : 0
-    return {x,z,dx,dz}
-  }
-
-  const previewStairs = (from,to) => {
-    const flight = getFlight(from,to)
-    const x = 2*(flight.x+flight.dx)+1
-    const z = 2*(flight.z+flight.dz)+1
-    const width = flight.dx ? 6 : 1.84
-    const depth = flight.dz ? 6 : 1.84
-    ghost.position.set(x,grid.position.y+.17,z)
-    ghost.scale.set(width,.19,depth)
-    ghost.visible = true
-  }
-
-  const addStairs = (from,to) => {
-    const {x,z,dx,dz} = getFlight(from,to)
-    const cells = [0,1,2].map(index=>plan.rooms.get(tile(x+dx*index,z+dz*index)))
-    const first = cells[0]
-    const valid = first && cells.every(cell=>cell?.owner===first.owner)
-    if (!valid || f) return game.toast('Start downstairs · Allow three clear tiles')
-    const crossing = [0,1].some(index=>{
-      const east = x+dx*index+Math.max(dx,0)
-      const south = z+dz*index+Math.max(dz,0)
-      const v = Math.abs(dx)
-      const boundary = key({x:east,z:south,f:0,v})
-      return state.walls.some(edge=>key(edge)===boundary)
-    })
-    if (crossing) return game.toast('Stairs need an uninterrupted run')
-    const group = plan.groups[first.owner]
-    const hasUpper = group.some(edge=>edge.f)
-    commit(()=>{
-      if (!hasUpper) {
-        for (const edge of group) {
-          const copy = {...edge,f:1}
-          delete copy.port
-          state.walls.push(copy)
-        }
-      }
-      state.stairs = state.stairs.filter(stair=>stair.x!==x || stair.z!==z)
-      state.stairs.push({x,z,dx,dz})
-      f = 1
-      tool = 'Select'
-    })
-    game.toast('Upstairs · Edit this floor independently')
-  }
-
-  const addDecks = (from, to) => {
-    const x0 = Math.min(from.x, to.x)
-    const x1 = Math.max(from.x, to.x)
-    const z0 = Math.min(from.z, to.z)
-    const z1 = Math.max(from.z, to.z)
-    if (x0 === x1 || z0 === z1) return
-    const fresh = []
-    const existing = state.decks.find(d => (d.f || 0) === f && Math.hypot(d.x - x0, d.z - z0) <= 6)
-    const nearWall = state.walls.find(e => Math.hypot(e.x - x0, e.z - z0) <= 4)
-    const base = existing?.base ?? nearWall?.base ?? (height(x0 * 2 + 1, z0 * 2 + 1) + .12)
-    const lift = existing?.lift ?? nearWall?.lift ?? 0
-    for (let x = x0; x < x1; x++) {
-      for (let z = z0; z < z1; z++) {
-        const wx = x * 2 + 1
-        const wz = z * 2 + 1
-        if (!land(wx, wz)) return game.toast('Choose dry ground for a deck')
-        const k = tile(x, z, f)
-        if (state.decks.some(d => tile(d.x, d.z, d.f || 0) === k)) continue
-        fresh.push({
-          id: game.uid(),
-          x,
-          z,
-          f,
-          base,
-          lift,
-          finish: existing?.finish || 'Cedar',
-          support: existing?.support || 'Stilts',
-          covered: false,
-          roof: 'Flat'
-        })
-      }
-    }
-    if (!fresh.length) return
-    commit(() => {
-      state.decks.push(...fresh)
-    })
-  }
-
-  const addRailings = (run, kind) => {
-    const fresh = run.filter(edge => !state.railings.some(old => key(old) === key(edge)))
-    if (!fresh.length) return
-    const first = fresh[0]
-    const nearWall = state.walls.find(e => Math.hypot(e.x - first.x, e.z - first.z) <= 4)
-    const nearDeck = state.decks.find(d => Math.hypot(d.x - first.x, d.z - first.z) <= 4)
-    const base = nearDeck?.base ?? nearWall?.base ?? (height(first.x * 2, first.z * 2) + .12)
-    const lift = nearDeck?.lift ?? nearWall?.lift ?? 0
-    const invalid = fresh.some(edge => !land(edge.x * 2 + 1 - edge.v, edge.z * 2 + edge.v))
-    if (invalid) return game.toast('Place railings and fences on dry ground')
-    commit(() => {
-      for (const edge of fresh) {
-        state.railings.push({
-          id: game.uid(),
-          ...edge,
-          kind,
-          style: kind === 'fence' ? 'Wood' : 'White',
-          base,
-          lift
-        })
-      }
-    })
-  }
-
-  const addPath = rawPoints => {
-    const simplified = simplifyPathPoints(rawPoints, 1.5)
-    if (simplified.length < 2) return
-    commit(() => {
-      state.paths.push({
-        id: game.uid(),
-        points: simplified,
-        surface: pathSurface,
-        width: pathWidth
-      })
-    })
-  }
-
-  const getWallId = event => {
-    setRay(event)
-    return houses.pick(ray,f)
-  }
-
-  const chooseWall = (event,all) => {
-    setRay(event)
-    const isSelect = tool === 'Select'
-    const isAdditive = isMultiSelect || Boolean(event?.shiftKey)
-    const canPickWall = !isSelect || !selectFilter || selectFilter === 'Walls' || selectFilter === 'Openings' || selectFilter === 'Surfaces'
-    const canPickDeckOrRail = isSelect
-      ? (!selectFilter || selectFilter === 'Decks' || selectFilter === 'Surfaces')
-      : tool === 'Surfaces'
-    const canPickPath = isSelect
-      ? (!selectFilter || selectFilter === 'Paths')
-      : tool === 'Paths'
-    const canPickObject = isSelect && !selectFilter
-
-    if (canPickWall) {
-      const id = houses.pick(ray,f)
-      if (id) {
-        const edge = state.walls.find(wall=>key(wall)===id)
-        if (!edge) return
-        if (all) return select(connected(state.walls,edge))
-        const already = ids.has(id)
-        if (isSelect && !isAdditive) {
-          const wasOnly = already && ids.size === 1 && !deckIds.size && !railIds.size && !pathIds.size
-          clearAllSelections()
-          if (!wasOnly) ids.add(id)
-        } else {
-          if (already) ids.delete(id)
-          else ids.add(id)
-        }
-        houses.highlight(ids, deckIds, railIds)
-        paths.highlight(pathIds)
-        show()
-        return
-      }
-    }
-    if (canPickDeckOrRail) {
-      const railId = houses.pickRailing(ray, f)
-      if (railId) {
-        const already = railIds.has(railId)
-        if (isSelect && !isAdditive) {
-          const wasOnly = already && railIds.size === 1 && !ids.size && !deckIds.size && !pathIds.size
-          clearAllSelections()
-          if (!wasOnly) railIds.add(railId)
-        } else {
-          if (already) railIds.delete(railId)
-          else railIds.add(railId)
-        }
-        houses.highlight(ids, deckIds, railIds)
-        paths.highlight(pathIds)
-        show()
-        return
-      }
-      const deckId = houses.pickDeck(ray, f)
-      if (deckId) {
-        const already = deckIds.has(deckId)
-        if (isSelect && !isAdditive) {
-          const wasOnly = already && deckIds.size === 1 && !ids.size && !railIds.size && !pathIds.size
-          clearAllSelections()
-          if (!wasOnly) deckIds.add(deckId)
-        } else {
-          if (already) deckIds.delete(deckId)
-          else deckIds.add(deckId)
-        }
-        houses.highlight(ids, deckIds, railIds)
-        paths.highlight(pathIds)
-        show()
-        return
-      }
-    }
-    if (canPickPath) {
-      const pId = paths.pick(ray)
-      if (pId) {
-        const already = pathIds.has(pId)
-        if (tool === 'Paths' || (isSelect && !isAdditive)) {
-          const wasOnly = already && pathIds.size === 1 && !ids.size && !deckIds.size && !railIds.size
-          clearAllSelections()
-          if (!wasOnly) pathIds.add(pId)
-        } else {
-          if (already) pathIds.delete(pId)
-          else pathIds.add(pId)
-        }
-        houses.highlight(ids, deckIds, railIds)
-        paths.highlight(pathIds)
-        show()
-        return
-      }
-    }
-    if (canPickObject) {
-      const record = game.builder.pickObject(event)
-      if (record) return inspect(record)
-    }
-    clearAllSelections()
-    show()
-  }
-
-  const getCameraDrag = event => {
-    const isPan = event.button === 1 || event.button === 2 && event.shiftKey
-    if (isPan) return 'pan'
-    if (event.button === 2) return 'orbit'
-    if (mode === 'furnish') return 'pan'
-    if (tool === 'Select' && page !== 'Move') return 'pan'
-    return 'tool'
   }
 
   const groundPointAt = event => {
     setRay(event)
     const hit = game.ground ? ray.intersectObject(game.ground, false)[0] : null
     if (hit) return { x: hit.point.x, z: hit.point.z }
-    const pt = pointAt(event)
+    if (tool === 'Wallpaper') {
+      setRay(event)
+      const hit = houses.pickWallHit(ray, f)
+      if (hit) {
+        showWallFacePreview([{ key: hit.id, side: hit.side }])
+        if (isEyedropper) setTelemetryAt(event, 'Sample wallpaper')
+        else setTelemetryAt(event, '')
+      } else {
+        clearDynamicPreviews()
+      }
+      return
+    }
+
+    const pt = planePointAt(event)
     return pt ? { x: pt.point.x, z: pt.point.z } : null
+  }
+
+  // Find nearest perimeter edge of any FloorSlab on active storey `f`
+  const findNearestFloorEdge = (px, pz, maxDist = 0.9) => {
+    let best = null
+    let bestDistSq = maxDist * maxDist
+    for (const slab of state.floors) {
+      if ((slab.f || 0) !== f || !slab.poly?.length) continue
+      for (let i = 0; i < slab.poly.length; i++) {
+        const a = slab.poly[i]
+        const b = slab.poly[(i + 1) % slab.poly.length]
+        const dSq = distToSegmentSq(px, pz, a[0], a[1], b[0], b[1])
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq
+          best = { slab, u1: a[0], w1: a[1], u2: b[0], w2: b[1] }
+        }
+      }
+    }
+    return best
+  }
+
+  const isBuildableAt = (x, z, storeyF = f) => {
+    if (storeyF > 0) return Math.abs(x) <= 138 && Math.abs(z) <= 138
+    return shore(x, z) > -6
+  }
+
+  const inferSiteElevation = (u, w) => {
+    const nearWall = state.walls.find(
+      e => Math.hypot((e.u1 + e.u2) * 0.5 - u, (e.w1 + e.w2) * 0.5 - w) <= 8
+    )
+    const nearFloor = state.floors.find(fl => {
+      const b = getPolygonBounds(fl.poly)
+      return u >= b.minU - 6 && u <= b.maxU + 6 && w >= b.minW - 6 && w <= b.maxW + 6
+    })
+    const terrainBase = Math.max(waterLine + 0.18, height(u, w) + 0.12)
+    const base = nearFloor?.base ?? nearWall?.base ?? terrainBase
+    const lift = nearFloor?.lift ?? nearWall?.lift ?? 0
+    return { base, lift }
+  }
+
+  // ---- Architectural Creation Operations -----------------------------------
+
+  const commitFloorPolygons = (polys, extraProps = {}) => {
+    const valid = []
+    const existingSigs = new Set(
+      state.floors.filter(fl => (fl.f || 0) === f).map(fl => polySignature(fl.poly, f))
+    )
+    for (const rawPoly of polys) {
+      const poly = cleanPolygon(rawPoly)
+      if (poly.length < 3 || Math.abs(polygonAreaSigned(poly)) < 0.2) continue
+      if (poly.some(([u, w]) => !isBuildableAt(u, w, f))) {
+        return game.toast('Place floor slabs within the island')
+      }
+      const sig = polySignature(poly, f)
+      if (!sig || existingSigs.has(sig)) continue
+      existingSigs.add(sig)
+      const { base, lift } = inferSiteElevation(poly[0][0], poly[0][1])
+      valid.push({
+        id: makeId('flr'),
+        f,
+        poly,
+        base,
+        lift,
+        support: lift > 0.2 ? 'Stilts' : 'Slab',
+        finish: activeFloorFinish,
+        color: activeFloorTint,
+        ...extraProps
+      })
+    }
+    if (!valid.length) return
+    commit(() => {
+      state.floors.push(...valid)
+    })
+  }
+
+  const commitWallSegments = (rawSegments, profile = wallProfile) => {
+    if (!rawSegments.length) return
+    const existingByKey = new Map(state.walls.map(e => [key(e), e]))
+    const fresh = []
+
+    for (const seg of rawSegments) {
+      const edge = canonicalizeEdge({ ...seg, f, kind: profile })
+      const mx = (edge.u1 + edge.u2) * 0.5
+      const mz = (edge.w1 + edge.w2) * 0.5
+      if (!isBuildableAt(mx, mz, f)) return game.toast('Build walls within the island')
+      const k = key(edge)
+      const old = existingByKey.get(k)
+      if (old) {
+        if ((old.kind || 'full') !== profile) {
+          // Upgrade/convert existing barrier profile in place (e.g. Railing -> Half wall -> Full wall!)
+          fresh.push({ replaceOld: old, edge })
+        }
+        continue
+      }
+      fresh.push({ replaceOld: null, edge })
+    }
+    if (!fresh.length) return
+
+    const sampleEdge = fresh[0].edge
+    const { base, lift } = inferSiteElevation(sampleEdge.u1, sampleEdge.w1)
+    const prevRoomIds = new Set(plan.roomList.filter(r => r.f === f).map(r => polySignature(r.poly, f)))
+
+    commit(() => {
+      for (const item of fresh) {
+        if (item.replaceOld) {
+          item.replaceOld.kind = profile
+          if (profile !== 'full') delete item.replaceOld.port
+          continue
+        }
+        const e = {
+          id: makeId(profile === 'railing' || profile === 'fence' ? 'ral' : 'wal'),
+          ...item.edge,
+          base,
+          lift,
+          roof: activeRoofStyle === 'None' ? 'Flat' : activeRoofStyle,
+          support: 'Slab',
+          ...(profile === 'railing' || profile === 'fence'
+            ? { style: profile === 'fence' ? 'Wood' : 'White' }
+            : { outer: activeWallFinish })
+        }
+        state.walls.push(e)
+      }
+
+      // If full walls closed a brand-new room loop, smartly seed missing floor slabs & trim 45° corners!
+      if (profile === 'full') {
+        const nextPlan = analyze(state.walls, state.storeys)
+        const brandNewRooms = nextPlan.roomList.filter(
+          rm => rm.f === f && !prevRoomIds.has(polySignature(rm.poly, f))
+        )
+        if (brandNewRooms.length) {
+          const seeded = seedRoomFloors(state.floors, brandNewRooms, {
+            base,
+            lift,
+            storeys: state.storeys,
+            finish: activeFloorFinish,
+            color: activeFloorTint,
+            support: lift > 0.2 ? 'Stilts' : 'Slab'
+          })
+          if (seeded.length) state.floors.push(...seeded)
+        }
+        state.floors = trimFloorsAlongDiagonalWalls(state.floors, state.walls, nextPlan)
+      }
+    })
+
+    if (game.vfx && profile !== 'railing' && profile !== 'fence') {
+      const wallY = base + lift + storeyOffsetY(f, state.storeys)
+      const vfxSegs = fresh.slice(0, 12).map(({ edge }) => ({
+        startX: edge.u1,
+        startZ: edge.w1,
+        endX: edge.u2,
+        endZ: edge.w2,
+        y: wallY
+      }))
+      game.vfx.emitWallPlace(vfxSegs, [])
+    }
+  }
+
+  const outlineFloorsWithProfile = (slabs, profile) => {
+    const segs = []
+    for (const slab of slabs) {
+      for (let i = 0; i < slab.poly.length; i++) {
+        const a = slab.poly[i]
+        const b = slab.poly[(i + 1) % slab.poly.length]
+        const { segments } = drawLatticeSegments(
+          { u: a[0], w: a[1] },
+          { u: b[0], w: b[1] },
+          slab.f || f,
+          { snap8Way: false, step: 2, kind: profile }
+        )
+        segs.push(...segments)
+      }
+    }
+    commitWallSegments(segs, profile)
+  }
+
+  const applyOpeningToWalls = targetEdges => {
+    const entry = OPENING_CATALOG.find(o => o.id === activeOpeningId) ?? OPENING_CATALOG[0]
+    const fullOnly = targetEdges.filter(e => (e.kind || 'full') === 'full')
+    const run = lineUp(fullOnly)
+    if (!run.length) return game.toast('Select a straight full-height wall for an opening')
+
+    const selectedSpan = run.slice(0, entry.maxBays)
+    const totalLen = selectedSpan.reduce((s, e) => s + Math.hypot(e.u2 - e.u1, e.w2 - e.w1), 0)
+    if (totalLen + 0.05 < entry.minLen) {
+      return game.toast(`${entry.label} needs at least ${entry.minLen.toFixed(1)} m of wall`)
+    }
+    const id = makeId('prt')
+    commit(() => {
+      clearPorts(state.walls, selectedSpan)
+      for (const [index, edge] of selectedSpan.entries()) {
+        edge.port = {
+          id,
+          index,
+          n: selectedSpan.length,
+          style: entry.style,
+          kind: entry.kind
+        }
+      }
+    })
+  }
+
+  const resolveStairPlacement = (fromPt, toPt) => {
+    const dx = toPt.x - fromPt.x
+    const dz = toPt.z - fromPt.z
+    const dist = Math.hypot(dx, dz)
+    let yaw = stairYawOffset
+    if (dist > 0.45) {
+      const rawYaw = Math.atan2(dx, dz)
+      const step45 = Math.PI / 4
+      yaw = Math.round(rawYaw / step45) * step45
+    }
+    const dirX = Math.sin(yaw)
+    const dirZ = Math.cos(yaw)
+
+    // Snap foot cleanly to 0.5m precision
+    let footX = Math.round(fromPt.x * 2) / 2
+    let footZ = Math.round(fromPt.z * 2) / 2
+    const footFloorY = houses.floorAt(footX, footZ, f)
+    let baseY = footFloorY ?? height(footX, footZ)
+
+    const storeyH = getStoreyHeight(f, state.storeys)
+    let rise = storeyH
+    let length = 4.0
+
+    // Smart check 1: Is there a raised deck/foundation on the SAME storey right ahead?
+    for (const probeDist of [1.6, 2.4, 3.2]) {
+      const px = footX + dirX * probeDist
+      const pz = footZ + dirZ * probeDist
+      const aheadSlabY = houses.floorAt(px, pz, f)
+      if (aheadSlabY !== undefined && aheadSlabY > baseY + 0.18 && aheadSlabY - baseY < storeyH * 0.92) {
+        rise = aheadSlabY - baseY
+        length = Math.max(1.2, Math.min(probeDist, Math.round(rise * 1.65 * 2) / 2))
+        break
+      }
+    }
+
+    // Smart check 2: Did the player start ON a raised 1F deck and drag OFF onto lower grass?
+    if (f === 0 && footFloorY !== undefined) {
+      const outX = footX + dirX * 2.2
+      const outZ = footZ + dirZ * 2.2
+      const outSlabY = houses.floorAt(outX, outZ, 0)
+      const outGroundY = height(outX, outZ)
+      if (outSlabY === undefined && footFloorY - outGroundY > 0.22 && dist > 0.6) {
+        const stepRise = footFloorY - outGroundY
+        const stepLen = Math.max(1.2, Math.round(stepRise * 1.6 * 2) / 2)
+        footX = footX + dirX * stepLen
+        footZ = footZ + dirZ * stepLen
+        baseY = height(footX, footZ)
+        rise = footFloorY - baseY
+        length = stepLen
+        yaw = yaw + Math.PI
+      }
+    }
+
+    return {
+      f,
+      worldX: footX,
+      worldZ: footZ,
+      baseY,
+      yaw,
+      rise,
+      length,
+      width: STAIR_WIDTHS[stairWidth] || 1.84,
+      style: stairStyle,
+      rail: true,
+      cutout: rise >= storeyH * 0.72
+    }
+  }
+
+  const commitStair = (fromPt, toPt) => {
+    const spec = resolveStairPlacement(fromPt, toPt)
+    if (!isBuildableAt(spec.worldX, spec.worldZ, f)) return game.toast('Place stairs within the island')
+    commit(() => {
+      state.stairs.push({
+        id: makeId('str'),
+        ...spec
+      })
+    })
+  }
+
+  // ---- Wallpaper Click, Connected Wall-Run Drag & Eyedropper ---------------
+
+  const sampleWallpaperAtEvent = event => {
+    setRay(event)
+    const hit = houses.pickWallHit(ray, f)
+    if (!hit) return
+    const wall = state.walls.find(e => key(e) === hit.id)
+    if (!wall) return
+    const info = wallInfo(wall, plan, state.storeys)
+    const faces = resolveWallFaces(wall, info)
+    activeWallFinish = hit.side === 'A' ? faces.styleA : faces.styleB
+    activeWallTint = (hit.side === 'A' ? faces.tintA : faces.tintB) ?? null
+    isEyedropper = false
+    show()
+  }
+
+  const applyWallpaperPath = pathItems => {
+    if (!pathItems?.length) return
+    const byKey = new Map(state.walls.map(e => [key(e), e]))
+    commit(() => {
+      for (const item of pathItems) {
+        const wall = byKey.get(item.key)
+        if (!wall) continue
+        const knd = wall.kind || 'full'
+        if (knd === 'railing' || knd === 'fence') continue
+        if (item.side === 'A') {
+          wall.faceA = activeWallFinish
+          wall.colorA = activeWallTint
+        } else {
+          wall.faceB = activeWallFinish
+          wall.colorB = activeWallTint
+        }
+      }
+    })
+  }
+
+  // ---- Selection Click Handler (Single-Select Default; Shift+Click Multi) --
+
+  const chooseElement = (event, selectWhole = false) => {
+    setRay(event)
+    // Desktop: Shift+Click ONLY for multi-select; Coarse Touch: optional Multi latch
+    const isAdditive =
+      Boolean(event?.shiftKey) || (isMultiSelect && event?.pointerType === 'touch')
+
+    const filterMap = {
+      Walls: ['wall', 'railing'],
+      Floors: ['floor'],
+      Openings: ['wall'],
+      Structure: ['stair', 'support'],
+      Ground: ['path']
+    }
+    const allowed = selectFilter ? filterMap[selectFilter] || null : null
+
+    if (!allowed || allowed.includes('wall') || allowed.includes('railing') || allowed.includes('floor') || allowed.includes('stair') || allowed.includes('support')) {
+      const hit = houses.pickAny(ray, f, allowed)
+      if (hit) {
+        if (selectWhole && hit.kind === 'wall') {
+          const edge = state.walls.find(w => key(w) === hit.id)
+          if (edge) return selectConnectedStructure(edge)
+        }
+
+        const bucket =
+          hit.kind === 'wall'
+            ? wallIds
+            : hit.kind === 'railing'
+              ? railIds
+              : hit.kind === 'floor'
+                ? floorIds
+                : hit.kind === 'stair'
+                  ? stairIds
+                  : supportIds
+
+        if (hit.kind === 'wall' && hit.side) lastHitWallSide = hit.side
+        const already = bucket.has(hit.id)
+        const wasOnlySelection = already && totalSelectedCount() === 1
+
+        if (!isAdditive) {
+          clearAllSelections()
+          if (!wasOnlySelection) bucket.add(hit.id)
+        } else {
+          if (already) bucket.delete(hit.id)
+          else bucket.add(hit.id)
+        }
+        inspectorSubPage = ''
+        syncHighlights()
+        show()
+        return
+      }
+    }
+
+    if (!allowed || allowed.includes('path')) {
+      const pId = paths.pick(ray)
+      if (pId) {
+        const already = pathIds.has(pId)
+        const wasOnly = already && totalSelectedCount() === 1
+        if (!isAdditive) {
+          clearAllSelections()
+          if (!wasOnly) pathIds.add(pId)
+        } else {
+          if (already) pathIds.delete(pId)
+          else pathIds.add(pId)
+        }
+        inspectorSubPage = ''
+        syncHighlights()
+        show()
+        return
+      }
+    }
+
+    // Allow selecting placed furniture directly in unfiltered Select to jump smoothly to Furnish
+    if (!selectFilter && !isAdditive) {
+      const record = game.builder.pickObject(event)
+      if (record) return inspect(record)
+    }
+
+    if (!isAdditive) {
+      clearAllSelections()
+      show()
+    }
+  }
+
+  // ---- Mode & Storey Management --------------------------------------------
+
+  const changeTool = next => {
+    // Map legacy tool names if invoked externally
+    const mapped =
+      next === 'Decks'
+        ? 'Floors'
+        : next === 'Stairs'
+          ? 'Structure'
+          : next === 'Surfaces' || next === 'Finishes'
+            ? 'Wallpaper'
+            : next === 'Paths' || next === 'Greenery'
+              ? 'Ground'
+              : next
+
+    if (next === 'Paths') groundKind = 'paths'
+    if (next === 'Greenery') groundKind = 'greenery'
+
+    if (mapped !== 'Select') {
+      lastBuildTool = mapped
+      selectFilter = ''
+      isMultiSelect = false
+    }
+    if (mapped === 'Ground' && groundKind === 'greenery') {
+      game.builder?.ensureCatalog?.()
+    }
+    tool = mapped
+    inspectorSubPage = ''
+    pendingStart = null
+    shapePoints = []
+    showRoof = mapped === 'Structure' && structureKind === 'roofs'
+    paths.clearPreview()
+    greenery.cancel()
+    clearDynamicPreviews()
+    clearAllSelections()
+    show()
+  }
+
+  const setMode = next => {
+    if (game.history.getIsRestoring() || mode === next) return
+    cancel()
+    shapePoints = []
+    pendingStart = null
+    clearDynamicPreviews()
+    game.cancelOrbit()
+    const entering = mode === 'play'
+    if (entering) {
+      previousYaw = game.orbit.yaw
+      previousPitch = game.orbit.pitch
+      center.copy(game.avatar.position)
+      siteY = height(center.x, center.z)
+      const cell = houses.locate(game.avatar.position)
+      f = cell?.f || 0
+      game.orbit.yaw = 0
+      game.orbit.pitch = Math.PI / 4
+      gridReveal.value = 0
+    }
+    if (mode === 'furnish') game.builder.toggle()
+    mode = next
+    if (next === 'furnish') game.builder.toggle()
+    game.setBuilding(next !== 'play')
+    if (next === 'play') {
+      const feet = game.avatar.position
+      const ground = houses.floorAt(feet.x, feet.z, 0)
+      if (ground !== undefined && feet.y < ground) feet.y = ground
+      f = 0
+      game.orbit.yaw = previousYaw
+      game.orbit.pitch = previousPitch
+    }
+    changeTool(next === 'build' ? lastBuildTool || 'Walls' : 'Walls')
+  }
+
+  const selectStorey = targetF => {
+    const clamped = Math.max(0, Math.min(11, Math.floor(targetF)))
+    if (clamped === f) return
+    cancelSingleTouch()
+    game.builder.deselect()
+    while (state.storeys.length <= clamped) {
+      state.storeys.push({ f: state.storeys.length, height: story })
+    }
+    f = clamped
+    clearAllSelections()
+    shapePoints = []
+    pendingStart = null
+    clearDynamicPreviews()
+    show()
+  }
+
+  const addStorey = () => {
+    if (state.storeys.length >= 12) return game.toast('Maximum storey height reached')
+    const nextF = state.storeys.length
+    commit(() => {
+      state.storeys.push({ f: nextF, height: story })
+      f = nextF
+    })
+    clearAllSelections()
+    shapePoints = []
+    pendingStart = null
+    show()
+  }
+
+  const toggleStorey = () => {
+    if (state.storeys.length <= 1) {
+      addStorey()
+      return
+    }
+    selectStorey((f + 1) % state.storeys.length)
+  }
+
+  const setStoreyHeight = nextH => {
+    const h = T.MathUtils.clamp(Number(nextH) || story, 2.6, 5.2)
+    commit(() => {
+      while (state.storeys.length <= f) state.storeys.push({ f: state.storeys.length, height: story })
+      state.storeys[f].height = h
+    })
+  }
+
+  const traceFloorBelow = () => {
+    if (f <= 0) return
+    const belowWalls = state.walls.filter(
+      e => (e.f || 0) === f - 1 && (e.kind || 'full') === 'full'
+    )
+    if (!belowWalls.length) return
+    const existingKeys = new Set(state.walls.map(key))
+    commit(() => {
+      for (const e of belowWalls) {
+        const copy = canonicalizeEdge({
+          ...e,
+          id: makeId('wal'),
+          f
+        })
+        delete copy.port
+        const k = key(copy)
+        if (!existingKeys.has(k)) {
+          existingKeys.add(k)
+          state.walls.push(copy)
+        }
+      }
+      const nextPlan = analyze(state.walls, state.storeys)
+      const upperRooms = nextPlan.roomList.filter(rm => rm.f === f)
+      const seeded = seedRoomFloors(state.floors, upperRooms, {
+        base: belowWalls[0].base,
+        lift: belowWalls[0].lift || 0,
+        storeys: state.storeys,
+        finish: activeFloorFinish,
+        color: activeFloorTint
+      })
+      if (seeded.length) state.floors.push(...seeded)
+    })
+  }
+
+  // ---- Pointer & Touch Gesture Machine (`DESIGN.md` §4 Compliant) ----------
+
+  const isDragDrawTool = () => {
+    if (mode !== 'build') return false
+    if (tool === 'Select' && inspectorSubPage === 'move') return true
+    if (tool === 'Walls' && (wallDrawMode === 'line' || wallDrawMode === 'box')) return true
+    if (tool === 'Floors' && floorDrawMode === 'tile') return true
+    if (tool === 'Openings') return true
+    if (tool === 'Structure' && (structureKind === 'stairs' || (structureKind === 'columns' && supportKind === 'beam'))) return true
+    if (tool === 'Ground') return true
+    return false
   }
 
   const getGreeneryOptions = () => ({
@@ -1291,87 +1898,364 @@ export const createStudio = game => {
     })
   }
 
+  const startGreeneryAt = pt => {
+    greenery.startStroke(state.paths)
+    const opts = getGreeneryOptions()
+    if (greeneryMode === 'erase') greenery.sampleEraseAt(pt.x, pt.z, opts, game.objects)
+    else if (greeneryMode === 'place') greenery.sampleSingleAt(pt.x, pt.z, opts)
+    else greenery.sampleScatterAt(pt.x, pt.z, opts, game.objects, houses.floorAt)
+  }
+
+  const pan = (session, event) => {
+    const unit = (zoom * 0.788) / innerHeight
+    const dx = (session.x - event.clientX) * unit
+    const dz = ((session.y - event.clientY) * unit) / Math.sin(session.pitch)
+    center.x = T.MathUtils.clamp(
+      session.origin.x + dx * Math.cos(session.yaw) + dz * Math.sin(session.yaw),
+      -140,
+      140
+    )
+    center.z = T.MathUtils.clamp(
+      session.origin.z - dx * Math.sin(session.yaw) + dz * Math.cos(session.yaw),
+      -140,
+      140
+    )
+  }
+
+  const orbitDrag = (session, event) => {
+    game.orbit.yaw = session.yaw + ((session.x - event.clientX) * 5) / innerWidth
+    game.orbit.pitch = T.MathUtils.clamp(
+      session.pitch + ((event.clientY - session.y) * 1.4) / innerHeight,
+      0.52,
+      1.32
+    )
+  }
+
   const begin = event => {
     if (mode === 'play' || game.isPaused?.() || game.history.getIsRestoring()) return
-    const cameraDrag = getCameraDrag(event)
     const isFurnitureTap = mode === 'furnish' && event.button === 0
     if (isFurnitureTap && game.builder.pickObject(event)) return
+
     event.preventDefault()
     event.stopImmediatePropagation()
     if (gesture) return
-    const from = pointAt(event)
+
+    setRay(event)
+    const wallpaperStartHit =
+      mode === 'build' && tool === 'Wallpaper' && event.button === 0
+        ? houses.pickWallHit(ray, f)
+        : null
+    const openingWallId =
+      mode === 'build' && tool === 'Openings' ? houses.pick(ray, f) : null
+    const groundStart =
+      mode === 'build' && tool === 'Ground' ? groundPointAt(event) : null
+
+    const rawFrom = planePointAt(event)
+    const from =
+      rawFrom ||
+      (wallpaperStartHit
+        ? {
+            point: wallpaperStartHit.point.clone(),
+            u1: Math.round(wallpaperStartHit.point.x),
+            w1: Math.round(wallpaperStartHit.point.z),
+            u2: Math.round(wallpaperStartHit.point.x / 2) * 2,
+            w2: Math.round(wallpaperStartHit.point.z / 2) * 2,
+            cell1U: Math.floor(wallpaperStartHit.point.x),
+            cell1W: Math.floor(wallpaperStartHit.point.z),
+            cell2U: Math.floor(wallpaperStartHit.point.x / 2) * 2,
+            cell2W: Math.floor(wallpaperStartHit.point.z / 2) * 2
+          }
+        : null)
     if (!from) return
-    const openingId = tool === 'Openings' ? getWallId(event) : null
-    const pathStart = (tool === 'Paths' || tool === 'Greenery') ? groundPointAt(event) : null
+
+    const isTouch = event.pointerType === 'touch'
+    const isPanBtn = event.button === 1 || (event.button === 2 && event.shiftKey)
+    const isOrbitBtn = event.button === 2
+    const wantsWallpaperDrag = Boolean(wallpaperStartHit && !isEyedropper)
+    let cameraDrag = isPanBtn
+      ? 'pan'
+      : isOrbitBtn
+        ? 'orbit'
+        : mode === 'furnish'
+          ? isTouch
+            ? 'orbit'
+            : 'pan'
+          : !isDragDrawTool() && !wantsWallpaperDrag
+            ? isTouch
+              ? 'orbit'
+              : 'pan'
+            : isTouch
+              ? 'touch-pending'
+              : 'tool'
+
+    const initialWallpaperPath = wantsWallpaperDrag
+      ? [{ key: wallpaperStartHit.id, side: wallpaperStartHit.side }]
+      : null
+    if (initialWallpaperPath && !isTouch) {
+      showWallFacePreview(initialWallpaperPath)
+    }
+
     canvas.setPointerCapture(event.pointerId)
     gesture = {
-      from,origin:center.clone(),id:event.pointerId,x:event.clientX,y:event.clientY,
-      cameraDrag,openingId,button:event.button,yaw:game.orbit.yaw,pitch:game.orbit.pitch,
-      pathPoints: pathStart && land(pathStart.x, pathStart.z) ? [pathStart] : []
+      from,
+      origin: center.clone(),
+      id: event.pointerId,
+      pointerType: event.pointerType,
+      x: event.clientX,
+      y: event.clientY,
+      cameraDrag,
+      openingWallId,
+      wallpaperPath: initialWallpaperPath,
+      button: event.button,
+      yaw: game.orbit.yaw,
+      pitch: game.orbit.pitch,
+      pathPoints: groundStart && land(groundStart.x, groundStart.z) ? [groundStart] : [],
+      wedgeCells: new Map()
     }
-    if (mode === 'build' && tool === 'Greenery' && event.button === 0 && pathStart) {
-      greenery.startStroke(state.paths)
-      const opts = getGreeneryOptions()
-      if (greeneryMode === 'erase') {
-        greenery.sampleEraseAt(pathStart.x, pathStart.z, opts, game.objects)
-      } else if (greeneryMode === 'place') {
-        greenery.sampleSingleAt(pathStart.x, pathStart.z, opts)
-      } else {
-        greenery.sampleScatterAt(pathStart.x, pathStart.z, opts, game.objects, houses.floorAt)
-      }
+
+    // Desktop mouse starts Greenery brush immediately on pointerdown
+    if (!isTouch && mode === 'build' && tool === 'Ground' && groundKind === 'greenery' && event.button === 0 && groundStart) {
+      startGreeneryAt(groundStart)
       return
     }
-    const canHold = mode === 'build' && tool === 'Select' && page !== 'Move' && event.button === 0
-    if (!canHold) return
-    gesture.timer = setTimeout(()=>{
-      gesture.held = true
-      chooseWall(event,true)
-    },480)
+
+    // Touch 380ms hold-to-draw contract (`DESIGN.md` §4)
+    if (cameraDrag === 'touch-pending') {
+      gesture.timer = setTimeout(() => {
+        if (!gesture || gesture.moved) return
+        gesture.cameraDrag = 'tool'
+        gesture.latched = true
+        if (tool === 'Wallpaper' && gesture.wallpaperPath) {
+          showWallFacePreview(gesture.wallpaperPath)
+          return
+        }
+        snapDot.position.set(from.u1, grid.position.y + 0.06, from.w1)
+        snapDot.visible = true
+        if (tool === 'Ground' && groundKind === 'greenery' && groundStart) {
+          startGreeneryAt(groundStart)
+        }
+      }, 380)
+      return
+    }
+
+    // Hold-to-select-building in Select mode
+    if (mode === 'build' && tool === 'Select' && inspectorSubPage !== 'move' && event.button === 0) {
+      gesture.timer = setTimeout(() => {
+        if (!gesture || gesture.moved) return
+        gesture.held = true
+        chooseElement(event, true)
+      }, 440)
+    }
   }
 
-  const pan = (session,event) => {
-    const unit = zoom*.788/innerHeight
-    const dx = (session.x-event.clientX)*unit
-    const dz = (session.y-event.clientY)*unit/Math.sin(session.pitch)
-    center.x = T.MathUtils.clamp(session.origin.x+dx*Math.cos(session.yaw)+dz*Math.sin(session.yaw),-140,140)
-    center.z = T.MathUtils.clamp(session.origin.z-dx*Math.sin(session.yaw)+dz*Math.cos(session.yaw),-140,140)
-  }
-
-  const orbitDrag = (session,event) => {
-    game.orbit.yaw = session.yaw+(session.x-event.clientX)*5/innerWidth
-    game.orbit.pitch = T.MathUtils.clamp(session.pitch+(event.clientY-session.y)*1.4/innerHeight,.52,1.32)
-  }
-
-  const move = event => {
-    if (!gesture && mode === 'build' && tool === 'Greenery' && !game.isPaused?.()) {
+  // Hover previews (even without pointer down!) for Shape, Wedge, Fill, Trace & Openings
+  const updateHoverPreview = event => {
+    if (mode !== 'build' || game.isPaused?.()) return
+    if (tool === 'Ground' && groundKind === 'greenery') {
       const pt = groundPointAt(event)
       if (pt && land(pt.x, pt.z)) greenery.hover(pt.x, pt.z, getGreeneryOptions())
       return
     }
-    if (gesture?.id!==event.pointerId) return
-    event.stopImmediatePropagation()
-    const distance = Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y)
-    if (distance<6 && !gesture.moved) return
-    clearTimeout(gesture.timer)
-    gesture.moved = true
-    if (gesture.cameraDrag === 'pan') return pan(gesture,event)
-    if (gesture.cameraDrag === 'orbit') return orbitDrag(gesture,event)
 
-    if (tool === 'Greenery') {
-      const pt = groundPointAt(event)
-      if (!pt) return
-      const opts = getGreeneryOptions()
-      if (greeneryMode === 'erase') {
-        greenery.sampleEraseAt(pt.x, pt.z, opts, game.objects)
-      } else if (greeneryMode === 'place') {
-        greenery.sampleSingleAt(pt.x, pt.z, opts)
+    if (tool === 'Wallpaper') {
+      setRay(event)
+      const hit = houses.pickWallHit(ray, f)
+      if (hit) {
+        showWallFacePreview([{ key: hit.id, side: hit.side }])
+        if (isEyedropper) setTelemetryAt(event, 'Sample wallpaper')
+        else setTelemetryAt(event, '')
       } else {
-        greenery.sampleScatterAt(pt.x, pt.z, opts, game.objects, houses.floorAt)
+        clearDynamicPreviews()
       }
       return
     }
 
-    if (tool === 'Paths') {
+    const pt = planePointAt(event)
+    if (!pt) return
+
+    if (tool === 'Floors' && floorDrawMode === 'shape') {
+      let targetU = pt.u1
+      let targetW = pt.w1
+      let canClose = false
+      if (shapePoints.length >= 3) {
+        const [s0u, s0w] = shapePoints[0]
+        if (Math.hypot(pt.point.x - s0u, pt.point.z - s0w) < 0.85) {
+          targetU = s0u
+          targetW = s0w
+          canClose = true
+        }
+      }
+      closeRing.visible = shapePoints.length >= 3
+      if (closeRing.visible) {
+        closeRing.position.set(shapePoints[0][0], grid.position.y + 0.05, shapePoints[0][1])
+      }
+
+      if (!shapePoints.length) {
+        updateSnapGuides(targetU, targetW, event, '')
+        return
+      }
+      const previewPts = canClose ? [...shapePoints] : [...shapePoints, [targetU, targetW]]
+      if (previewPts.length >= 3) {
+        showPolygonPreview(previewPts)
+        const area = Math.abs(polygonAreaSigned(previewPts))
+        updateSnapGuides(
+          targetU,
+          targetW,
+          event,
+          canClose
+            ? `Click to close · ${area.toFixed(1)} m²`
+            : `${previewPts.length} pts · ${area.toFixed(1)} m²`
+        )
+      } else {
+        floorPreviewMesh.visible = false
+        const linePts = previewPts.map(([u, w]) => new T.Vector3(u, grid.position.y + 0.04, w))
+        shapeOutline.geometry?.dispose()
+        shapeOutline.geometry = new T.BufferGeometry().setFromPoints(linePts)
+        shapeOutline.visible = true
+        const last = shapePoints.at(-1)
+        const segLen = Math.hypot(targetU - last[0], targetW - last[1])
+        updateSnapGuides(targetU, targetW, event, `${segLen.toFixed(1)} m`)
+      }
+      return
+    }
+
+    if (tool === 'Floors' && floorDrawMode === 'tile') {
+      if (floorPiece === 'wedge') {
+        const cu = pt.cell1U
+        const cw = pt.cell1W
+        const corner = detectWedgeCorner(state.floors, f, cu, cw, 1, WEDGE_CORNERS[wedgeIndex])
+        showPolygonPreview(makeWedgePoly(cu, cw, 1, corner))
+        return
+      }
+      const size = floorPiece === 'quarter' ? 1 : 2
+      const cu = size === 1 ? pt.cell1U : pt.cell2U
+      const cw = size === 1 ? pt.cell1W : pt.cell2W
+      showPolygonPreview(makeSquarePoly(cu, cw, size))
+      return
+    }
+
+    if (tool === 'Floors' && floorDrawMode === 'fill') {
+      const rm = plan.locateRoom(pt.point.x, pt.point.z, f)
+      if (rm) showPolygonPreview(rm.poly)
+      else clearDynamicPreviews()
+      return
+    }
+
+    if (tool === 'Walls' && wallDrawMode === 'trace') {
+      const edgeHit = findNearestFloorEdge(pt.point.x, pt.point.z, 1.0)
+      if (edgeHit) {
+        const hVal = wallProfile === 'curb' ? 0.45 : wallProfile === 'half' || wallProfile === 'railing' || wallProfile === 'fence' ? 1.1 : 0.6
+        showSegmentBoxesPreview([edgeHit], hVal, 0.24)
+        setTelemetryAt(
+          event,
+          event.shiftKey ? 'Shift+Click: Outline entire floor' : 'Click: Build along floor edge'
+        )
+      } else {
+        clearDynamicPreviews()
+      }
+      return
+    }
+
+    if (tool === 'Walls' && pendingStart) {
+      if (wallDrawMode === 'box') {
+        const u0 = Math.min(pendingStart.u, pt.u1)
+        const u1 = Math.max(pendingStart.u, pt.u1)
+        const w0 = Math.min(pendingStart.w, pt.w1)
+        const w1 = Math.max(pendingStart.w, pt.w1)
+        if (u1 > u0 && w1 > w0) {
+          const s1 = drawLatticeSegments({ u: u0, w: w0 }, { u: u1, w: w0 }, f, { snap8Way: false, step: 2, kind: wallProfile }).segments
+          const s2 = drawLatticeSegments({ u: u1, w: w0 }, { u: u1, w: w1 }, f, { snap8Way: false, step: 2, kind: wallProfile }).segments
+          const s3 = drawLatticeSegments({ u: u1, w: w1 }, { u: u0, w: w1 }, f, { snap8Way: false, step: 2, kind: wallProfile }).segments
+          const s4 = drawLatticeSegments({ u: u0, w: w1 }, { u: u0, w: w0 }, f, { snap8Way: false, step: 2, kind: wallProfile }).segments
+          const hVal = wallProfile === 'curb' ? 0.45 : 1.15
+          showSegmentBoxesPreview([...s1, ...s2, ...s3, ...s4], hVal, 0.22)
+          updateSnapGuides(pt.u1, pt.w1, event, `${u1 - u0} m × ${w1 - w0} m · ${(u1 - u0) * (w1 - w0)} m²`)
+        }
+        return
+      }
+      const { target, segments } = drawLatticeSegments(pendingStart, { u: pt.u1, w: pt.w1 }, f, {
+        snap8Way: false,
+        step: 1,
+        kind: wallProfile
+      })
+      const hVal = wallProfile === 'curb' ? 0.45 : 1.15
+      showSegmentBoxesPreview(segments, hVal, 0.22)
+      const total = Math.hypot(target.u - pendingStart.u, target.w - pendingStart.w)
+      updateSnapGuides(target.u, target.w, event, `${total.toFixed(1).replace(/\.0$/, '')} m`)
+      return
+    }
+
+    if (tool === 'Walls' && wallDrawMode !== 'trace') {
+      updateSnapGuides(pt.u1, pt.w1, event, '')
+      return
+    }
+
+    if (tool === 'Structure' && structureKind === 'columns' && supportKind === 'column') {
+      snapDot.position.set(pt.u1, grid.position.y + 0.05, pt.w1)
+      snapDot.visible = true
+      return
+    }
+  }
+
+  const move = event => {
+    if (!gesture) {
+      updateHoverPreview(event)
+      return
+    }
+    if (gesture.id !== event.pointerId) return
+    event.stopImmediatePropagation()
+
+    const distance = Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y)
+    const threshold = gesture.pointerType === 'touch' ? 8 : 5
+    if (distance < threshold && !gesture.moved) return
+
+    clearTimeout(gesture.timer)
+    if (gesture.cameraDrag === 'touch-pending') {
+      // Finger moved before 380ms hold -> smoothly transitions to Orbit! (`DESIGN.md` §4)
+      gesture.cameraDrag = 'orbit'
+    }
+    gesture.moved = true
+
+    if (gesture.cameraDrag === 'pan') return pan(gesture, event)
+    if (gesture.cameraDrag === 'orbit') return orbitDrag(gesture, event)
+
+    // Tool active drag
+    if (tool === 'Wallpaper') {
+      if (!gesture.wallpaperPath?.length) return
+      setRay(event)
+      const hit = houses.pickWallHit(ray, f)
+      if (hit) {
+        const nextPath = extendWallFacePath(
+          state.walls,
+          plan,
+          f,
+          gesture.wallpaperPath,
+          hit.id,
+          hit.side
+        )
+        if (nextPath !== gesture.wallpaperPath) {
+          gesture.wallpaperPath = nextPath
+          showWallFacePreview(nextPath)
+        }
+      }
+      const wallCount = gesture.wallpaperPath.length
+      setTelemetryAt(
+        event,
+        wallCount > 1 ? `${wallCount} walls · ${activeWallFinish}` : activeWallFinish
+      )
+      return
+    }
+
+    if (tool === 'Ground') {
+      if (groundKind === 'greenery') {
+        const pt = groundPointAt(event)
+        if (!pt) return
+        const opts = getGreeneryOptions()
+        if (greeneryMode === 'erase') greenery.sampleEraseAt(pt.x, pt.z, opts, game.objects)
+        else if (greeneryMode === 'place') greenery.sampleSingleAt(pt.x, pt.z, opts)
+        else greenery.sampleScatterAt(pt.x, pt.z, opts, game.objects, houses.floorAt)
+        return
+      }
       const pt = groundPointAt(event)
       if (!pt || !land(pt.x, pt.z)) return
       const last = gesture.pathPoints.at(-1)
@@ -1380,165 +2264,560 @@ export const createStudio = game => {
         paths.setPreview(gesture.pathPoints, pathWidth, houses.floorAt)
         const spine = samplePathSpine(gesture.pathPoints, 0.8)
         const len = spine.at(-1)?.dist ?? 0
-        ui?.setTelemetry?.({
-          visible: true,
-          text: `${len.toFixed(1)} m · ${pathSurface}`,
-          x: Math.min(innerWidth - 70, Math.max(70, event.clientX)),
-          y: Math.max(66, event.clientY - 28)
-        })
+        setTelemetryAt(event, `${len.toFixed(1)} m · ${pathSurface}`)
       }
       return
     }
 
-    const to = pointAt(event)
+    const to = planePointAt(event)
     if (!to) return
     const start = gesture.from
-    if (tool === 'Select' && page === 'Move') {
-      const dx = to.x - start.x
-      const dz = to.z - start.z
-      gesture.moveDelta = { dx, dz }
-      const bounds = getSelectionBounds()
-      if (bounds) {
-        const cx = (bounds.minX + bounds.maxX) * 0.5 + dx * 2
-        const cz = (bounds.minZ + bounds.maxZ) * 0.5 + dz * 2
-        const w = Math.max(0.5, bounds.maxX - bounds.minX)
-        const d = Math.max(0.5, bounds.maxZ - bounds.minZ)
-        ghost.position.set(cx, grid.position.y + 0.08, cz)
-        ghost.scale.set(w, 0.16, d)
-        ghost.visible = true
-      }
-      updateSnapGuides(to, event, `Move ${dx >= 0 ? '+' : ''}${dx * 2} m, ${dz >= 0 ? '+' : ''}${dz * 2} m`)
+
+    if (tool === 'Select' && inspectorSubPage === 'move') {
+      const du = to.u1 - start.u1
+      const dw = to.w1 - start.w1
+      gesture.moveDelta = { du, dw }
+      updateSnapGuides(
+        to.u1,
+        to.w1,
+        event,
+        `Move ${du >= 0 ? '+' : ''}${du} m, ${dw >= 0 ? '+' : ''}${dw} m`
+      )
       return
     }
-    if (tool==='Stairs') return previewStairs(start,to)
-    if (tool === 'Decks') {
-      if (deckTool === 'Deck') {
-        const w = Math.abs(to.x - start.x) * 2
-        const d = Math.abs(to.z - start.z) * 2
-        ghost.visible = w > 0 && d > 0
-        if (ghost.visible) {
-          ghost.position.set(start.x + to.x, grid.position.y + .02, start.z + to.z)
-          ghost.scale.set(Math.max(.18, w), .08, Math.max(.18, d))
-          updateSnapGuides(to, event, `${w} m × ${d} m · ${w * d} m²`)
+
+    if (tool === 'Openings' && gesture.openingWallId) {
+      setRay(event)
+      const endId = houses.pick(ray, f)
+      const firstEdge = state.walls.find(e => key(e) === gesture.openingWallId)
+      const endEdge = state.walls.find(e => key(e) === endId)
+      if (firstEdge && endEdge) {
+        // Highlight collinear span between firstEdge and endEdge
+        const sameFloor = state.walls.filter(
+          e => (e.f || 0) === f && (e.kind || 'full') === 'full'
+        )
+        // Collect segments whose midpoints lie between firstEdge and endEdge on the same line
+        const candidate = sameFloor.filter(e => {
+          const run = lineUp([firstEdge, e])
+          const mx = (e.u1 + e.u2) * 0.5
+          const mz = (e.w1 + e.w2) * 0.5
+          const minX = Math.min(firstEdge.u1, firstEdge.u2, endEdge.u1, endEdge.u2) - 0.05
+          const maxX = Math.max(firstEdge.u1, firstEdge.u2, endEdge.u1, endEdge.u2) + 0.05
+          const minZ = Math.min(firstEdge.w1, firstEdge.w2, endEdge.w1, endEdge.w2) - 0.05
+          const maxZ = Math.max(firstEdge.w1, firstEdge.w2, endEdge.w1, endEdge.w2) + 0.05
+          return (
+            (e === firstEdge || run.length > 0 || lineUp([firstEdge, endEdge, e]).length > 0) &&
+            mx >= minX &&
+            mx <= maxX &&
+            mz >= minZ &&
+            mz <= maxZ
+          )
+        })
+        const validRun = lineUp(candidate)
+        if (validRun.length) {
+          gesture.openingSpan = validRun
+          showSegmentBoxesPreview(validRun, 2.2, 0.32)
         }
+      }
+      return
+    }
+
+    if (tool === 'Floors' && floorDrawMode === 'tile') {
+      if (floorPiece === 'wedge') {
+        const du = Math.abs(to.u1 - start.u1)
+        const dw = Math.abs(to.w1 - start.w1)
+        if (du >= 1 && dw >= 1) {
+          const spanPoly = makeSpanWedgePoly(
+            state.floors,
+            f,
+            start.u1,
+            start.w1,
+            to.u1,
+            to.w1,
+            wedgeIndex % 2 === 1
+          )
+          if (spanPoly) {
+            gesture.spanWedgePoly = spanPoly
+            showPolygonPreview(spanPoly)
+            const area = Math.abs(polygonAreaSigned(spanPoly))
+            updateSnapGuides(to.u1, to.w1, event, `${du} m × ${dw} m slant · ${area.toFixed(1)} m²`)
+            return
+          }
+        }
+        gesture.spanWedgePoly = null
+        const cu = to.cell1U
+        const cw = to.cell1W
+        const corner = detectWedgeCorner(state.floors, f, cu, cw, 1, WEDGE_CORNERS[wedgeIndex])
+        showPolygonPreview(makeWedgePoly(cu, cw, 1, corner))
         return
       }
-      const run = drawRun(start, to, f)
-      ghost.visible = run.length > 0
-      if (!ghost.visible) return
-      const a = run[0]
-      const b = end(run.at(-1))
-      ghost.position.set(a.x + b.x, grid.position.y + .45, a.z + b.z)
-      ghost.scale.set(Math.max(.16, 2 * (b.x - a.x)), .9, Math.max(.16, 2 * (b.z - a.z)))
-      updateSnapGuides(to, event, `${run.length * 2} m · ${deckTool}`)
+      const step = floorPiece === 'quarter' ? 1 : 2
+      const u0 = step === 1 ? Math.min(start.cell1U, to.cell1U) : Math.min(start.cell2U, to.cell2U)
+      const w0 = step === 1 ? Math.min(start.cell1W, to.cell1W) : Math.min(start.cell2W, to.cell2W)
+      const u1 = (step === 1 ? Math.max(start.cell1U, to.cell1U) : Math.max(start.cell2U, to.cell2U)) + step
+      const w1 = (step === 1 ? Math.max(start.cell1W, to.cell1W) : Math.max(start.cell2W, to.cell2W)) + step
+      const rectPoly = [
+        [u0, w0],
+        [u1, w0],
+        [u1, w1],
+        [u0, w1]
+      ]
+      gesture.floorRect = { u0, w0, u1, w1, step }
+      showPolygonPreview(rectPoly)
+      const widthM = u1 - u0
+      const depthM = w1 - w0
+      updateSnapGuides(u1, w1, event, `${widthM} m × ${depthM} m · ${widthM * depthM} m²`)
       return
     }
-    if (tool!=='Walls') return
-    const from = pending || start
-    const run = getWallRun(from,to)
-    ghost.visible = run.length>0
-    if (!ghost.visible) return
-    if (isRoomTool) {
-      const w = Math.abs(to.x - from.x) * 2
-      const d = Math.abs(to.z - from.z) * 2
-      ghost.position.set(from.x+to.x,grid.position.y+.02,from.z+to.z)
-      ghost.scale.set(Math.max(.18,w),.035,Math.max(.18,d))
-      updateSnapGuides(to, event, `${w} m × ${d} m · ${w * d} m²`)
+
+    if (tool === 'Structure') {
+      if (structureKind === 'stairs') {
+        const spec = resolveStairPlacement(start.point, to.point)
+        const dirX = Math.sin(spec.yaw)
+        const dirZ = Math.cos(spec.yaw)
+        showSegmentBoxesPreview(
+          [
+            {
+              u1: spec.worldX,
+              w1: spec.worldZ,
+              u2: spec.worldX + dirX * spec.length,
+              w2: spec.worldZ + dirZ * spec.length
+            }
+          ],
+          spec.rise * 0.5,
+          spec.width,
+          spec.baseY
+        )
+        setTelemetryAt(event, `Stairs · ${spec.rise.toFixed(1)} m rise`)
+        return
+      }
+      if (structureKind === 'columns' && supportKind === 'beam') {
+        const { target, segments } = drawLatticeSegments(
+          { u: start.u1, w: start.w1 },
+          { u: to.u1, w: to.w1 },
+          f,
+          { snap8Way: false, step: 1 }
+        )
+        const storeyH = getStoreyHeight(f, state.storeys)
+        showSegmentBoxesPreview(segments, 0.24, 0.22, grid.position.y + storeyH - 0.35)
+        const len = Math.hypot(target.u - start.u1, target.w - start.w1)
+        updateSnapGuides(target.u, target.w, event, `Beam · ${len.toFixed(1).replace(/\.0$/, '')} m`)
+        return
+      }
+    }
+
+    if (tool !== 'Walls') return
+
+    const originPt = pendingStart || { u: start.u1, w: start.w1 }
+    if (wallDrawMode === 'box') {
+      const u0 = Math.min(originPt.u, to.u1)
+      const u1 = Math.max(originPt.u, to.u1)
+      const w0 = Math.min(originPt.w, to.w1)
+      const w1 = Math.max(originPt.w, to.w1)
+      if (u1 > u0 && w1 > w0) {
+        const s1 = drawLatticeSegments({ u: u0, w: w0 }, { u: u1, w: w0 }, f, { snap8Way: false, step: 2, kind: wallProfile }).segments
+        const s2 = drawLatticeSegments({ u: u1, w: w0 }, { u: u1, w: w1 }, f, { snap8Way: false, step: 2, kind: wallProfile }).segments
+        const s3 = drawLatticeSegments({ u: u1, w: w1 }, { u: u0, w: w1 }, f, { snap8Way: false, step: 2, kind: wallProfile }).segments
+        const s4 = drawLatticeSegments({ u: u0, w: w1 }, { u: u0, w: w0 }, f, { snap8Way: false, step: 2, kind: wallProfile }).segments
+        const all = [...s1, ...s2, ...s3, ...s4]
+        gesture.wallPreviewSegs = all
+        const hVal = wallProfile === 'curb' ? 0.45 : 1.15
+        showSegmentBoxesPreview(all, hVal, 0.22)
+        updateSnapGuides(to.u1, to.w1, event, `${u1 - u0} m × ${w1 - w0} m · ${(u1 - u0) * (w1 - w0)} m²`)
+      }
       return
     }
-    const a = run[0]
-    const b = end(run.at(-1))
-    ghost.position.set(a.x+b.x,grid.position.y+.16,a.z+b.z)
-    ghost.scale.set(Math.max(.18,2*(b.x-a.x)),.30,Math.max(.18,2*(b.z-a.z)))
-    updateSnapGuides(to, event, `${run.length * 2} m`)
+
+    const { target, segments } = drawLatticeSegments(
+      originPt,
+      { u: to.u1, w: to.w1 },
+      f,
+      { snap8Way: false, step: 1, kind: wallProfile }
+    )
+    gesture.wallPreviewSegs = segments
+    const hVal = wallProfile === 'curb' ? 0.45 : 1.15
+    showSegmentBoxesPreview(segments, hVal, 0.22)
+    const runLen = Math.hypot(target.u - originPt.u, target.w - originPt.w)
+    updateSnapGuides(target.u, target.w, event, `${runLen.toFixed(1).replace(/\.0$/, '')} m`)
   }
 
   const cancel = () => {
     clearTimeout(gesture?.timer)
-    ghost.visible = false
     paths.clearPreview()
     greenery.cancel()
-    clearSnapGuides()
+    if (!(tool === 'Floors' && floorDrawMode === 'shape' && shapePoints.length)) {
+      clearDynamicPreviews()
+    }
     gesture = null
   }
 
-  const selectOpeningRun = (openingId,event) => {
-    const lastId = getWallId(event)
-    const first = state.walls.find(edge => key(edge) === openingId)
-    const last = state.walls.find(edge => key(edge) === lastId)
-    if (!first || !last) return
-    const axis = first.v ? 'z' : 'x'
-    const fixed = first.v ? 'x' : 'z'
-    const isSameRun = first.v === last.v && first.f === last.f && first[fixed] === last[fixed]
-    if (!isSameRun) return
-    const low = Math.min(first[axis],last[axis])
-    const high = Math.max(first[axis],last[axis])
-    const run = state.walls.filter(edge => edge.v === first.v && edge.f === first.f &&
-      edge[fixed] === first[fixed] && edge[axis] >= low && edge[axis] <= high)
-    if (run.length !== high-low+1 || run.length > 4) return
-    ids.clear()
-    for (const edge of run) ids.add(key(edge))
-    houses.highlight(ids, deckIds, railIds)
-    show()
-  }
-
   const release = event => {
-    if (gesture?.id!==event.pointerId) return
+    if (gesture?.id !== event.pointerId) return
     event.stopImmediatePropagation()
     const session = gesture
-    const greeneryResult = tool === 'Greenery' && session.button === 0 ? greenery.finishStroke() : null
+    const greeneryResult =
+      tool === 'Ground' && groundKind === 'greenery' && session.button === 0 && session.cameraDrag === 'tool'
+        ? greenery.finishStroke()
+        : null
     cancel()
-    if (tool === 'Greenery' && session.button === 0 && greeneryResult) {
+
+    if (greeneryResult) {
       void commitGreeneryStroke(greeneryResult)
       return
     }
-    const to = pointAt(event)
-    if (!to || session.held || session.button !== 0) return
-    if (mode === 'furnish' && !session.moved) return game.builder.tap(event)
-    if (mode === 'furnish') return
-    if (tool === 'Select' && page === 'Move') {
-      if (session.moveDelta && (session.moveDelta.dx !== 0 || session.moveDelta.dz !== 0)) {
-        moveSelectionBy(session.moveDelta.dx, session.moveDelta.dz)
-      }
+
+    const to = planePointAt(event)
+    if (session.held || session.button !== 0) return
+
+    // If touch drag converted into camera orbit/pan, do NOT place geometry on finger lift!
+    if (session.moved && (session.cameraDrag === 'orbit' || session.cameraDrag === 'pan')) {
       return
     }
-    if (tool === 'Paths') {
-      if (!session.moved) return chooseWall(event, false)
-      if (session.pathPoints?.length >= 2) addPath(session.pathPoints)
-      return
-    }
-    if (tool === 'Openings' && session.moved) return selectOpeningRun(session.openingId,event)
-    const isSelecting = ['Select','Openings','Surfaces'].includes(tool)
-    if (isSelecting && !session.moved) return chooseWall(event,false)
-    if (isSelecting) return
-    if (tool==='Stairs') {
-      const x = Math.floor(session.from.point.x/2)
-      const z = Math.floor(session.from.point.z/2)
-      const stair = state.stairs.find(item=>item.x===x && item.z===z)
-      if (stair && !session.moved) return commit(()=>{state.stairs=state.stairs.filter(item=>item!==stair)})
-      return addStairs(session.from,to)
-    }
-    if (tool === 'Decks') {
-      if (deckTool === 'Deck') {
-        addDecks(session.from, to)
+
+    // Wallpaper click or connected wall-run drag works even when aiming above the grid horizon
+    if (mode === 'build' && tool === 'Wallpaper') {
+      if (isEyedropper) {
+        if (!session.moved) sampleWallpaperAtEvent(event)
         return
       }
-      const run = drawRun(session.from, to, f)
-      if (run.length) addRailings(run, deckTool === 'Fence' ? 'fence' : 'railing')
+      if (session.wallpaperPath?.length) {
+        let finalPath = session.wallpaperPath
+        if (session.cameraDrag === 'tool') {
+          setRay(event)
+          const endHit = houses.pickWallHit(ray, f)
+          if (endHit && endHit.id !== finalPath[finalPath.length - 1].key) {
+            finalPath = extendWallFacePath(
+              state.walls,
+              plan,
+              f,
+              finalPath,
+              endHit.id,
+              endHit.side
+            )
+          }
+        }
+        applyWallpaperPath(finalPath)
+      }
       return
     }
-    if (tool!=='Walls') return
-    const start = pending || session.from
-    const run = getWallRun(start,to)
-    if (!run.length) {
-      pending = pending ? null : start
-      captionText = pending ? 'Tap the other end' : 'Drag to draw a wall'
-      pushUi()
+
+    if (!to) return
+
+    if (mode === 'furnish' && !session.moved) return game.builder.tap(event)
+    if (mode === 'furnish') return
+
+    // 1. Select Mode
+    if (tool === 'Select') {
+      if (inspectorSubPage === 'move' && session.moved && session.moveDelta) {
+        moveSelectionByLattice(session.moveDelta.du, session.moveDelta.dw)
+        return
+      }
+      if (!session.moved) chooseElement(event, false)
       return
     }
-    pending = null
-    addRun(run)
+
+    // 2. Ground Mode (Paths)
+    if (tool === 'Ground') {
+      if (groundKind === 'paths') {
+        if (!session.moved) return chooseElement(event, false)
+        if (session.pathPoints?.length >= 2) {
+          const simplified = simplifyPathPoints(session.pathPoints, 1.5)
+          if (simplified.length >= 2) {
+            commit(() => {
+              state.paths.push({
+                id: game.uid(),
+                points: simplified,
+                surface: pathSurface,
+                width: pathWidth
+              })
+            })
+          }
+        }
+      }
+      return
+    }
+
+    // 3. Openings Direct Placement
+    if (tool === 'Openings') {
+      if (session.moved && session.openingSpan?.length) {
+        applyOpeningToWalls(session.openingSpan)
+        return
+      }
+      if (!session.moved) {
+        setRay(event)
+        const hitId = houses.pick(ray, f)
+        const edge = state.walls.find(e => key(e) === hitId)
+        if (edge) {
+          // If chosen opening requires 2 bays (e.g. Double door / Shutter), automatically include adjacent collinear bay!
+          const entry = OPENING_CATALOG.find(o => o.id === activeOpeningId) ?? OPENING_CATALOG[0]
+          let spanEdges = [edge]
+          if (entry.minLen > Math.hypot(edge.u2 - edge.u1, edge.w2 - edge.w1) + 0.05) {
+            const neighbor = state.walls.find(
+              other =>
+                other !== edge &&
+                (other.f || 0) === f &&
+                (other.kind || 'full') === 'full' &&
+                lineUp([edge, other]).length === 2
+            )
+            if (neighbor) spanEdges = lineUp([edge, neighbor])
+          }
+          applyOpeningToWalls(spanEdges)
+        }
+      }
+      return
+    }
+
+    // 5. Floors Tool (`Tile` | `Shape` | `Fill`)
+    if (tool === 'Floors') {
+      if (floorDrawMode === 'fill') {
+        if (!session.moved) {
+          const rm = plan.locateRoom(to.point.x, to.point.z, f)
+          if (!rm) return game.toast('Tap inside an enclosed wall loop to fill')
+          // Replace or seed floor inside this room
+          commit(() => {
+            // Update existing slabs inside this room, or insert room polygon if empty
+            const insideSlabs = state.floors.filter(fl => {
+              if ((fl.f || 0) !== f) return false
+              const b = getPolygonBounds(fl.poly)
+              return pointInPolygon((b.minU + b.maxU) * 0.5, (b.minW + b.maxW) * 0.5, rm.poly, 0.05)
+            })
+            if (insideSlabs.length) {
+              for (const fl of insideSlabs) {
+                fl.finish = activeFloorFinish
+                fl.color = activeFloorTint
+              }
+            } else {
+              const { base, lift } = inferSiteElevation(rm.poly[0][0], rm.poly[0][1])
+              state.floors.push({
+                id: makeId('flr'),
+                f,
+                poly: rm.poly.map(([u, w]) => [u, w]),
+                base,
+                lift,
+                support: lift > 0.2 ? 'Stilts' : 'Slab',
+                finish: activeFloorFinish,
+                color: activeFloorTint
+              })
+            }
+          })
+        }
+        return
+      }
+
+      if (floorDrawMode === 'shape') {
+        if (session.moved) return
+        const u = to.u1
+        const w = to.w1
+        if (!isBuildableAt(u, w, f)) return game.toast('Place floor points within the island')
+        if (shapePoints.length >= 3) {
+          const [s0u, s0w] = shapePoints[0]
+          if (Math.hypot(to.point.x - s0u, to.point.z - s0w) < 0.85) {
+            const finalPoly = [...shapePoints]
+            shapePoints = []
+            clearDynamicPreviews()
+            commitFloorPolygons([finalPoly])
+            show()
+            return
+          }
+        }
+        const prev = shapePoints.at(-1)
+        if (!prev || prev[0] !== u || prev[1] !== w) {
+          shapePoints = [...shapePoints, [u, w]]
+          show()
+        }
+        return
+      }
+
+      // `tile` mode (`full` 2m, `quarter` 1m, `wedge` 1m or multi-square diagonal wedge!)
+      if (floorPiece === 'wedge') {
+        if (session.moved && session.spanWedgePoly) {
+          commitFloorPolygons([session.spanWedgePoly])
+          return
+        }
+        const cu = to.cell1U
+        const cw = to.cell1W
+        const corner = detectWedgeCorner(state.floors, f, cu, cw, 1, WEDGE_CORNERS[wedgeIndex])
+        commitFloorPolygons([makeWedgePoly(cu, cw, 1, corner)])
+        return
+      }
+
+      const step = floorPiece === 'quarter' ? 1 : 2
+      if (session.moved && session.floorRect) {
+        const { u0, w0, u1, w1 } = session.floorRect
+        const polys = []
+        for (let u = u0; u < u1; u += step) {
+          for (let w = w0; w < w1; w += step) {
+            polys.push(makeSquarePoly(u, w, step))
+          }
+        }
+        commitFloorPolygons(polys)
+        return
+      }
+      // Single stamp tap!
+      const cu = step === 1 ? to.cell1U : to.cell2U
+      const cw = step === 1 ? to.cell1W : to.cell2W
+      commitFloorPolygons([makeSquarePoly(cu, cw, step)])
+      return
+    }
+
+    // 6. Structure Tool (`Stairs` | `Columns & Beams` | `Roofs`)
+    if (tool === 'Structure') {
+      if (structureKind === 'stairs') {
+        commitStair(session.from.point, to.point)
+        return
+      }
+      if (structureKind === 'columns') {
+        if (supportKind === 'beam') {
+          if (!session.moved) return
+          const { target } = drawLatticeSegments(
+            { u: session.from.u1, w: session.from.w1 },
+            { u: to.u1, w: to.w1 },
+            f,
+            { snap8Way: false, step: 1 }
+          )
+          if (target.u === session.from.u1 && target.w === session.from.w1) return
+          commit(() => {
+            state.supports.push({
+              id: makeId('sup'),
+              f,
+              kind: 'beam',
+              u1: session.from.u1,
+              w1: session.from.w1,
+              u2: target.u,
+              w2: target.w,
+              style: supportStyle
+            })
+          })
+          return
+        }
+        // Column tap (toggles if column already at vertex!)
+        if (!session.moved) {
+          if (!isBuildableAt(to.u1, to.w1, f)) return game.toast('Place columns within the island')
+          const existingIdx = state.supports.findIndex(
+            sp => (sp.f || 0) === f && sp.kind !== 'beam' && sp.u === to.u1 && sp.w === to.w1
+          )
+          commit(() => {
+            if (existingIdx >= 0) {
+              state.supports.splice(existingIdx, 1)
+            } else {
+              state.supports.push({
+                id: makeId('sup'),
+                f,
+                kind: 'column',
+                u: to.u1,
+                w: to.w1,
+                style: supportStyle
+              })
+            }
+          })
+        }
+        return
+      }
+      if (structureKind === 'roofs') {
+        if (session.moved) return
+        showRoof = true
+        const rm = plan.locateRoom(to.point.x, to.point.z, f)
+        if (rm) {
+          const grp = plan.groups[rm.owner] || []
+          commit(() => {
+            for (const e of grp) {
+              e.roof = activeRoofStyle
+              e.roofColor = activeRoofTint || undefined
+            }
+          })
+          return
+        }
+        setRay(event)
+        const slabId = houses.pickFloor(ray, f)
+        const slab = state.floors.find(fl => fl.id === slabId)
+        if (slab) {
+          commit(() => {
+            if (activeRoofStyle === 'None') {
+              slab.covered = false
+            } else {
+              slab.covered = true
+              slab.roof = activeRoofStyle
+              slab.roofColor = activeRoofTint
+            }
+          })
+        } else {
+          game.toast('Tap an enclosed room or floor deck to apply roof')
+        }
+        return
+      }
+    }
+
+    // 7. Walls Tool (`Line` | `Box` | `Trace`)
+    if (tool === 'Walls') {
+      if (wallDrawMode === 'trace') {
+        if (session.moved) return
+        const edgeHit = findNearestFloorEdge(to.point.x, to.point.z, 1.0)
+        if (!edgeHit) return game.toast('Tap along a floor edge to trace walls')
+        if (event.shiftKey) {
+          outlineFloorsWithProfile([edgeHit.slab], wallProfile)
+        } else {
+          const { segments } = drawLatticeSegments(
+            { u: edgeHit.u1, w: edgeHit.w1 },
+            { u: edgeHit.u2, w: edgeHit.w2 },
+            f,
+            { snap8Way: false, step: 2, kind: wallProfile }
+          )
+          commitWallSegments(segments, wallProfile)
+        }
+        return
+      }
+
+      const originPt = pendingStart || { u: session.from.u1, w: session.from.w1 }
+      if (wallDrawMode === 'box') {
+        const u0 = Math.min(originPt.u, to.u1)
+        const u1 = Math.max(originPt.u, to.u1)
+        const w0 = Math.min(originPt.w, to.w1)
+        const w1 = Math.max(originPt.w, to.w1)
+        if (u1 > u0 && w1 > w0) {
+          const s1 = drawLatticeSegments({ u: u0, w: w0 }, { u: u1, w: w0 }, f, { snap8Way: false, step: 2, kind: wallProfile }).segments
+          const s2 = drawLatticeSegments({ u: u1, w: w0 }, { u: u1, w: w1 }, f, { snap8Way: false, step: 2, kind: wallProfile }).segments
+          const s3 = drawLatticeSegments({ u: u1, w: w1 }, { u: u0, w: w1 }, f, { snap8Way: false, step: 2, kind: wallProfile }).segments
+          const s4 = drawLatticeSegments({ u: u0, w: w1 }, { u: u0, w: w0 }, f, { snap8Way: false, step: 2, kind: wallProfile }).segments
+          pendingStart = null
+          clearDynamicPreviews()
+          commitWallSegments([...s1, ...s2, ...s3, ...s4], wallProfile)
+          return
+        }
+        // Start and release landed on the same corner -> arm/toggle two-tap start corner!
+        pendingStart = pendingStart ? null : { u: to.u1, w: to.w1 }
+        if (pendingStart) {
+          snapDot.position.set(to.u1, grid.position.y + 0.06, to.w1)
+          snapDot.visible = true
+        } else {
+          clearDynamicPreviews()
+        }
+        return
+      }
+
+      // `line` mode: works seamlessly for BOTH click-drag AND two-click (even if mouse jittered slightly on click 1!)
+      const { segments } = drawLatticeSegments(originPt, { u: to.u1, w: to.w1 }, f, {
+        snap8Way: false,
+        step: 1,
+        kind: wallProfile
+      })
+      if (segments.length > 0) {
+        pendingStart = null
+        clearDynamicPreviews()
+        commitWallSegments(segments, wallProfile)
+        return
+      }
+      // Start and release landed on the exact same grid vertex -> arm/toggle two-tap start point!
+      pendingStart = pendingStart ? null : { u: to.u1, w: to.w1 }
+      if (pendingStart) {
+        snapDot.position.set(to.u1, grid.position.y + 0.06, to.w1)
+        snapDot.visible = true
+      } else {
+        clearDynamicPreviews()
+      }
+    }
   }
+
+  // ---- Pinch Zoom & 2-Finger Pan -------------------------------------------
 
   const cancelSingleTouch = () => {
     cancel()
@@ -1547,203 +2826,571 @@ export const createStudio = game => {
     game.builder.cancelGesture()
   }
 
-  // Project the midpoint onto the editing plane at unit distance.
-  const getOffset = (pair,rotation) => {
-    const x = pair.x/innerWidth*2-1
-    const y = 1-pair.y/innerHeight*2
+  const getOffset = (pair, rotation) => {
+    const x = (pair.x / innerWidth) * 2 - 1
+    const y = 1 - (pair.y / innerHeight) * 2
     const matrix = game.camera.projectionMatrixInverse
-    const ray = new T.Vector3(x,y,.5).applyMatrix4(matrix)
-    ray.applyQuaternion(rotation)
-    const offset = new T.Vector3(0,0,1).applyQuaternion(rotation)
-    const slope = Math.min(ray.y,-.001)
-    const length = -offset.y/slope
-    offset.addScaledVector(ray,length)
+    const r = new T.Vector3(x, y, 0.5).applyMatrix4(matrix)
+    r.applyQuaternion(rotation)
+    const offset = new T.Vector3(0, 0, 1).applyQuaternion(rotation)
+    const slope = Math.min(r.y, -0.001)
+    const length = -offset.y / slope
+    offset.addScaledVector(r, length)
     return offset
   }
 
-  const getZoomPitch = distance => T.MathUtils.clamp(Math.PI/4+(distance-30)*.004,.62,1.14)
+  const getZoomPitch = dist => T.MathUtils.clamp(Math.PI / 4 + (dist - 30) * 0.004, 0.62, 1.14)
 
   const startPinch = start => {
     if (game.isPaused?.()) return null
-    const isPlaying = mode==='play'
-    if (isPlaying) return game.startZoom(start)
+    if (mode === 'play') return game.startZoom(start)
     const rotation = game.camera.quaternion.clone()
-    const angles = new T.Euler(0,0,0,'YXZ')
+    const angles = new T.Euler(0, 0, 0, 'YXZ')
     const yaw = game.orbit.yaw
     const pitch = game.orbit.pitch
     const initial = zoom
-    const offset = getOffset(start,rotation)
-    const anchor = center.clone().addScaledVector(offset,initial)
+    const offset = getOffset(start, rotation)
+    const anchor = center.clone().addScaledVector(offset, initial)
 
     return pair => {
-      const requested = initial*start.span/pair.span
-      zoom = T.MathUtils.clamp(requested,10,85)
-      const twist = pair.angle-start.angle
-      const angle = Math.atan2(Math.sin(twist),Math.cos(twist))
-      game.orbit.yaw = yaw-angle
-      const pitchShift = getZoomPitch(zoom)-getZoomPitch(initial)
-      game.orbit.pitch = T.MathUtils.clamp(pitch+pitchShift,.52,1.32)
-      angles.set(-game.orbit.pitch,game.orbit.yaw,0,'YXZ')
+      const requested = (initial * start.span) / pair.span
+      zoom = T.MathUtils.clamp(requested, 10, 85)
+      const pitchShift = getZoomPitch(zoom) - getZoomPitch(initial)
+      game.orbit.pitch = T.MathUtils.clamp(pitch + pitchShift, 0.52, 1.32)
+      // Per DESIGN.md §4: avoid incidental rotation from two-finger twist!
+      game.orbit.yaw = yaw
+      angles.set(-game.orbit.pitch, game.orbit.yaw, 0, 'YXZ')
       rotation.setFromEuler(angles)
-      const next = getOffset(pair,rotation)
-      center.copy(anchor).addScaledVector(next,-zoom)
-      center.x = T.MathUtils.clamp(center.x,-140,140)
-      center.z = T.MathUtils.clamp(center.z,-140,140)
+      const next = getOffset(pair, rotation)
+      center.copy(anchor).addScaledVector(next, -zoom)
+      center.x = T.MathUtils.clamp(center.x, -140, 140)
+      center.z = T.MathUtils.clamp(center.z, -140, 140)
     }
   }
 
   game.history.setBeforeRestore(cancelSingleTouch)
-  bindPinch({canvas,cancel:cancelSingleTouch,start:startPinch,finish:game.endZoom})
+  bindPinch({ canvas, cancel: cancelSingleTouch, start: startPinch, finish: game.endZoom })
 
-  canvas.addEventListener('wheel',event=>{
-    if (mode==='play' || game.isPaused?.()) return
-    zoom = T.MathUtils.clamp(zoom+event.deltaY*.025,10,85)
-    game.orbit.pitch = getZoomPitch(zoom)
-    event.preventDefault()
-  },{passive:false})
-  canvas.addEventListener('pointerdown',begin,true)
-  canvas.addEventListener('pointermove',move,true)
-  canvas.addEventListener('pointerup',release,true)
-  canvas.addEventListener('pointercancel',cancel,true)
-  canvas.addEventListener('lostpointercapture',cancel,true)
-  const orbitStep = direction => {game.orbit.yaw += direction*Math.PI/4}
-  canvas.addEventListener('contextmenu',event => {
+  canvas.addEventListener(
+    'wheel',
+    event => {
+      if (mode === 'play' || game.isPaused?.()) return
+      zoom = T.MathUtils.clamp(zoom + event.deltaY * 0.025, 10, 85)
+      game.orbit.pitch = getZoomPitch(zoom)
+      event.preventDefault()
+    },
+    { passive: false }
+  )
+  canvas.addEventListener('pointerdown', begin, true)
+  canvas.addEventListener('pointermove', move, true)
+  canvas.addEventListener('pointerup', release, true)
+  canvas.addEventListener('pointercancel', cancel, true)
+  canvas.addEventListener('lostpointercapture', cancel, true)
+  canvas.addEventListener('dblclick', event => {
+    if (mode === 'build' && tool === 'Floors' && floorDrawMode === 'shape' && shapePoints.length >= 3) {
+      event.preventDefault()
+      closeShape()
+    }
+  })
+  canvas.addEventListener('contextmenu', event => {
     if (mode === 'play') return
     event.preventDefault()
   })
+
+  // ---- Public Tool & Keyboard Actions --------------------------------------
+
+  const orbitStep = direction => {
+    game.orbit.yaw += (direction * Math.PI) / 4
+  }
+
   const toggleGrid = () => {
     isGridEnabled = !isGridEnabled
     game.builder.setGridEnabled(isGridEnabled)
     pushUi()
   }
+
   const cycleWallView = () => {
-    const states = ['Cutaway','Full','Down']
-    const index = states.indexOf(wallView)
-    wallView = states[(index+1)%states.length]
+    const states = ['Cutaway', 'Full', 'Down']
+    wallView = states[(states.indexOf(wallView) + 1) % states.length]
     showRoof = false
     show()
   }
-  const toggleStorey = () => {
-    cancelSingleTouch()
-    game.builder.deselect()
-    f = 1-f
-    changeTool(tool)
+
+  const toggleSelect = () => {
+    if (tool === 'Select') changeTool(lastBuildTool || 'Walls')
+    else changeTool('Select')
   }
-  const toggleRoomTool = () => {
-    isRoomTool = !isRoomTool
-    pending = null
+
+  const setSelectFilter = next => {
+    if (tool !== 'Select') return
+    selectFilter = next === '' || selectFilter === next ? '' : next
     show()
   }
-  const setDeckTool = next => {
-    deckTool = next
-    pending = null
+
+  const toggleMultiSelect = () => {
+    isMultiSelect = !isMultiSelect
     show()
   }
+
+  const rotateActive = () => {
+    if (mode !== 'build') return false
+    if (tool === 'Floors' && floorDrawMode === 'tile' && floorPiece === 'wedge') {
+      wedgeIndex = (wedgeIndex + 1) % WEDGE_CORNERS.length
+      show()
+      return true
+    }
+    if (tool === 'Structure' && structureKind === 'stairs') {
+      stairYawOffset = (stairYawOffset + Math.PI / 4) % (Math.PI * 2)
+      return true
+    }
+    if (stairIds.size > 0) {
+      const stairs = selectedStairs()
+      commit(() => {
+        for (const st of stairs) st.yaw = ((st.yaw || 0) + Math.PI / 4) % (Math.PI * 2)
+      })
+      return true
+    }
+    return false
+  }
+
+  const handleEscape = () => {
+    if (mode === 'build') {
+      if (shapePoints.length > 0) {
+        shapePoints = []
+        clearDynamicPreviews()
+        show()
+        return true
+      }
+      if (pendingStart) {
+        pendingStart = null
+        clearDynamicPreviews()
+        return true
+      }
+      if (inspectorSubPage) {
+        inspectorSubPage = ''
+        show()
+        return true
+      }
+      if (totalSelectedCount() > 0) {
+        clearAllSelections()
+        show()
+        return true
+      }
+    }
+    if (mode !== 'play') {
+      setMode('play')
+      return true
+    }
+    return false
+  }
+
+  const undoShapePoint = () => {
+    if (!shapePoints.length) return
+    shapePoints = shapePoints.slice(0, -1)
+    if (!shapePoints.length) clearDynamicPreviews()
+    show()
+  }
+
+  const closeShape = () => {
+    if (shapePoints.length < 3) return
+    const poly = [...shapePoints]
+    shapePoints = []
+    clearDynamicPreviews()
+    commitFloorPolygons([poly])
+    show()
+  }
+
+  const cancelShape = () => {
+    shapePoints = []
+    clearDynamicPreviews()
+    show()
+  }
+
+  const applyInspectorSurface = id => {
+    if (inspectorSubPage === 'floor-surface') {
+      const floors = selectedFloors()
+      commit(() => {
+        for (const fl of floors) fl.finish = id
+      })
+    } else if (inspectorSubPage === 'rail-style') {
+      const rails = selectedRails()
+      commit(() => {
+        for (const r of rails) r.style = id
+      })
+    } else if (inspectorSubPage === 'stair-style') {
+      const stairs = selectedStairs()
+      commit(() => {
+        for (const st of stairs) st.style = id
+      })
+    } else if (inspectorSubPage === 'support-style') {
+      const sups = selectedSupports()
+      commit(() => {
+        for (const sp of sups) sp.style = id
+      })
+    }
+  }
+
+  const applyInspectorTint = color => {
+    if (inspectorSubPage === 'floor-surface') {
+      const floors = selectedFloors()
+      commit(() => {
+        for (const fl of floors) fl.color = color
+      })
+    } else if (inspectorSubPage === 'rail-style') {
+      const rails = selectedRails()
+      commit(() => {
+        for (const r of rails) r.color = color
+      })
+    }
+  }
+
+  const setSelectionLift = val => {
+    const clamped = Math.round(T.MathUtils.clamp(Number(val) || 0, 0, 4) * 4) / 4
+    const floors = selectedFloors()
+    if (!floors.length) return
+    commit(() => {
+      for (const fl of floors) fl.lift = clamped
+    })
+  }
+
+  const setSelectionSupport = sup => {
+    const floors = selectedFloors()
+    if (!floors.length) return
+    commit(() => {
+      for (const fl of floors) fl.support = sup
+    })
+  }
+
+  const setSelectionWallProfile = prof => {
+    const targets = [...selectedWalls(), ...selectedRails()]
+    if (!targets.length) return
+    commit(() => {
+      const nextW = new Set()
+      const nextR = new Set()
+      for (const e of targets) {
+        e.kind = prof
+        if (prof !== 'full') delete e.port
+        if (prof === 'railing' || prof === 'fence') {
+          if (!e.style) e.style = prof === 'fence' ? 'Wood' : 'White'
+          nextR.add(key(e))
+        } else {
+          nextW.add(key(e))
+        }
+      }
+      wallIds.clear()
+      railIds.clear()
+      for (const k of nextW) wallIds.add(k)
+      for (const k of nextR) railIds.add(k)
+      inspectorSubPage = ''
+    })
+  }
+
   const setPathSurface = next => {
     pathSurface = next
     const sel = selectedPaths()
     if (sel.length) {
-      finish('surface', next, sel)
+      commit(() => {
+        for (const p of sel) p.surface = next
+      })
       return
     }
     show()
   }
+
   const setPathWidth = next => {
     pathWidth = next
     const sel = selectedPaths()
     if (sel.length) {
-      finish('width', next, sel)
+      commit(() => {
+        for (const p of sel) p.width = next
+      })
       return
     }
     show()
   }
+
   const eraseSelectedPath = () => {
-    if (selectedPaths().length) erase()
+    if (selectedPaths().length) deleteSelection()
   }
+
   const clearPathSelection = () => {
     pathIds.clear()
     paths.highlight(pathIds)
     show()
   }
-  const setGreeneryMix = next => {
-    greeneryMix = next
-    greeneryAsset = null
-    if (greeneryMode === 'erase') greeneryMode = 'brush'
-    show()
+
+  const mergeSelectedPaths = () => {
+    const sel = selectedPaths()
+    if (sel.length !== 2 || totalSelectedCount() !== 2) return
+    const [first, second] = sel
+    if (!pathsOverlap(first, second)) return
+    commit(() => {
+      const merged = mergeTwoPaths(first, second)
+      state.paths = state.paths
+        .filter(p => p.id !== second.id)
+        .map(p => (p.id === first.id ? merged : p))
+      pathIds.clear()
+      pathIds.add(merged.id)
+    })
   }
-  const setGreeneryAsset = asset => {
-    greeneryAsset = asset
-    if (greeneryMode === 'erase') greeneryMode = 'place'
-    show()
-  }
-  const setGreeneryMode = next => {
-    greeneryMode = next
-    show()
-  }
-  const setGreenerySize = next => {
-    greenerySize = next
-    show()
-  }
-  const setGreeneryDensity = next => {
-    greeneryDensity = T.MathUtils.clamp(Number(next) || 0.6, 0.15, 1)
-    pushUi()
-  }
-  const setGreeneryScaleVar = next => {
-    greeneryScaleVar = T.MathUtils.clamp(Number(next) || 0, 0, 0.5)
-    pushUi()
-  }
+
   const getSolids = () => [...houses.solids, ...paths.solids]
-  show()
 
   const aim = focus => {
-    if (mode==='play') return
-    const base = houses.floorAt(center.x,center.z,0)
-    const nearest = selected()[0] || state.walls.find(edge=>Math.hypot(edge.x*2-center.x,edge.z*2-center.z)<12)
-    siteY = base ?? height(center.x,center.z)
-    if (nearest) siteY = nearest.base+nearest.lift
-    grid.position.set(Math.round(center.x/2)*2,siteY+story*f+.15,Math.round(center.z/2)*2)
-    focus.set(center.x,grid.position.y,center.z)
-    gridOrigin.value.set(center.x,center.z)
+    if (mode === 'play') return
+    const base = houses.floorAt(center.x, center.z, 0)
+    const nearWall =
+      selectedWalls()[0] ||
+      state.walls.find(e => Math.hypot((e.u1 + e.u2) * 0.5 - center.x, (e.w1 + e.w2) * 0.5 - center.z) < 14)
+    const nearFloor =
+      selectedFloors()[0] ||
+      state.floors.find(fl => {
+        const b = getPolygonBounds(fl.poly)
+        return Math.hypot((b.minU + b.maxU) * 0.5 - center.x, (b.minW + b.maxW) * 0.5 - center.z) < 14
+      })
+    siteY = base ?? height(center.x, center.z)
+    if (nearFloor) siteY = nearFloor.base + (nearFloor.lift || 0)
+    else if (nearWall) siteY = (nearWall.base || siteY) + (nearWall.lift || 0)
+
+    const planeY = siteY + storeyOffsetY(f, state.storeys) + 0.15
+    const gx = Math.round(center.x / 2) * 2
+    const gz = Math.round(center.z / 2) * 2
+    grid.position.set(gx, planeY, gz)
+    subGrid.position.set(gx, planeY + 0.004, gz)
+    focus.set(center.x, planeY, center.z)
+    gridOrigin.value.set(center.x, center.z)
   }
 
-  const update = (dt,isOverview=false) => {
-    grid.visible = mode==='build' && isGridEnabled && !showRoof && !game.isPaused?.()
-    const reveal = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : dt/.38
-    gridReveal.value = Math.min(19,gridReveal.value+reveal*19)
-    houses.update(dt,mode,f,showRoof,center,isOverview,wallView)
+  const update = (dt, isOverview = false) => {
+    const showMainGrid = mode === 'build' && isGridEnabled && !showRoof && !game.isPaused?.()
+    grid.visible = showMainGrid
+    const wantsSubGrid =
+      showMainGrid &&
+      ((tool === 'Floors' && (floorDrawMode === 'shape' || floorPiece !== 'full')) ||
+        tool === 'Walls' ||
+        (tool === 'Structure' && structureKind === 'columns'))
+    subGrid.visible = wantsSubGrid
+
+    const reveal = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : dt / 0.38
+    gridReveal.value = Math.min(19, gridReveal.value + reveal * 19)
+    houses.update(dt, mode, f, showRoof, center, isOverview, wallView)
     const inside = mode === 'play' && !isOverview ? houses.locate(game.avatar.position) : null
     paths.root.visible = !inside
   }
 
-  const groundAt = (x,z) => {
-    const level = houses.floorAt(x,z,f)
-    return level ?? height(x,z)
+  const groundAt = (x, z) => {
+    const level = houses.floorAt(x, z, f)
+    return level ?? height(x, z)
   }
 
   const inspect = record => {
-    const wasPlaying = mode==='play'
+    const wasPlaying = mode === 'play'
     const yaw = game.orbit.yaw
     setMode('furnish')
     game.orbit.yaw = yaw
-    center.set(record.x,0,record.z)
+    center.set(record.x, 0, record.z)
     f = record.storey || 0
     if (wasPlaying) zoom = 26
     game.builder.selectObject(record)
     show()
   }
 
-  const exit = ()=>setMode('play')
-  const level = ()=>f
-  const isEditing = ()=>mode!=='play'
-  const distance = () => zoom
-  const getState = () => state
+  show()
+
   return {
-    inspect,distance,houses,paths,getSolids,aim,update,groundAt,level,exit,isEditing,orbitStep,
-    cancel:cancelSingleTouch,setMode,toggleGrid,cycleWallView,toggleStorey,
-    selectTool:changeTool,toggleSelect,setSelectFilter,toggleMultiSelect,
-    toggleRoomTool,setDeckTool,setPathSurface,setPathWidth,
-    eraseSelectedPath,clearPathSelection,
-    setGreeneryMix,setGreeneryAsset,setGreeneryMode,setGreenerySize,setGreeneryDensity,setGreeneryScaleVar,
-    getState
+    inspect,
+    distance: () => zoom,
+    houses,
+    paths,
+    getSolids,
+    aim,
+    update,
+    groundAt,
+    level: () => f,
+    exit: () => setMode('play'),
+    handleEscape,
+    rotateActive,
+    deleteSelection,
+    clearSelection: () => {
+      clearAllSelections()
+      show()
+    },
+    isEditing: () => mode !== 'play',
+    orbitStep,
+    cancel: cancelSingleTouch,
+    setMode,
+    toggleGrid,
+    cycleWallView,
+    toggleStorey,
+    selectStorey,
+    addStorey,
+    setStoreyHeight,
+    toggleBlueprintGuide: () => {
+      showBlueprintGuide = !showBlueprintGuide
+      show()
+    },
+    traceFloorBelow,
+    selectTool: changeTool,
+    toggleSelect,
+    setSelectFilter,
+    toggleMultiSelect,
+    setInspectorSubPage: p => {
+      inspectorSubPage = p
+      show()
+    },
+    applyInspectorSurface,
+    applyInspectorTint,
+    setSelectionLift,
+    setSelectionSupport,
+    setSelectionWallProfile,
+    outlineSelectedFloors: prof => {
+      const fls = selectedFloors()
+      if (fls.length) {
+        outlineFloorsWithProfile(fls, prof)
+        inspectorSubPage = ''
+        show()
+      }
+    },
+    setFloorDrawMode: m => {
+      floorDrawMode = m
+      shapePoints = []
+      clearDynamicPreviews()
+      show()
+    },
+    setFloorPiece: p => {
+      floorPiece = p
+      clearDynamicPreviews()
+      show()
+    },
+    rotateWedge: () => {
+      wedgeIndex = (wedgeIndex + 1) % WEDGE_CORNERS.length
+      show()
+    },
+    undoShapePoint,
+    closeShape,
+    cancelShape,
+    setActiveFloorFinish: fin => {
+      activeFloorFinish = fin
+      show()
+    },
+    setActiveFloorTint: col => {
+      activeFloorTint = col
+      show()
+    },
+    setWallProfile: prof => {
+      wallProfile = prof
+      pendingStart = null
+      clearDynamicPreviews()
+      show()
+    },
+    setWallDrawMode: dm => {
+      wallDrawMode = dm
+      pendingStart = null
+      clearDynamicPreviews()
+      show()
+    },
+    setActiveOpening: id => {
+      activeOpeningId = id
+      show()
+    },
+    setStructureKind: k => {
+      structureKind = k
+      showRoof = k === 'roofs'
+      clearDynamicPreviews()
+      show()
+    },
+    setStairStyle: s => {
+      stairStyle = s
+      show()
+    },
+    setStairWidth: w => {
+      stairWidth = w
+      show()
+    },
+    setSupportKind: k => {
+      supportKind = k
+      clearDynamicPreviews()
+      show()
+    },
+    setSupportStyle: s => {
+      supportStyle = s
+      show()
+    },
+    setActiveRoofStyle: s => {
+      activeRoofStyle = s
+      showRoof = true
+      show()
+    },
+    setActiveRoofTint: c => {
+      activeRoofTint = c
+      showRoof = true
+      show()
+    },
+    setFinishScope: sc => {
+      finishScope = sc
+      show()
+    },
+    setFinishTarget: tg => {
+      finishTarget = tg
+      show()
+    },
+    toggleEyedropper: () => {
+      isEyedropper = !isEyedropper
+      show()
+    },
+    setActiveWallFinish: fin => {
+      activeWallFinish = fin
+      show()
+    },
+    setActiveWallTint: col => {
+      activeWallTint = col
+      show()
+    },
+    setGroundKind: gk => {
+      groundKind = gk
+      if (gk === 'greenery') game.builder?.ensureCatalog?.()
+      paths.clearPreview()
+      greenery.cancel()
+      show()
+    },
+    setPathSurface,
+    setPathWidth,
+    eraseSelectedPath,
+    clearPathSelection,
+    mergeSelectedPaths,
+    setGreeneryMix: next => {
+      greeneryMix = next
+      greeneryAsset = null
+      if (greeneryMode === 'erase') greeneryMode = 'brush'
+      show()
+    },
+    setGreeneryAsset: asset => {
+      greeneryAsset = asset
+      if (greeneryMode === 'erase') greeneryMode = 'place'
+      show()
+    },
+    setGreeneryMode: next => {
+      greeneryMode = next
+      show()
+    },
+    setGreenerySize: next => {
+      greenerySize = next
+      show()
+    },
+    setGreeneryDensity: next => {
+      greeneryDensity = T.MathUtils.clamp(Number(next) || 0.6, 0.15, 1)
+      pushUi()
+    },
+    setGreeneryScaleVar: next => {
+      greeneryScaleVar = T.MathUtils.clamp(Number(next) || 0, 0, 0.5)
+      pushUi()
+    },
+    // Legacy aliases
+    toggleRoomTool: () => {
+      wallDrawMode = wallDrawMode === 'box' ? 'line' : 'box'
+      show()
+    },
+    setDeckTool: () => {},
+    getState: () => state
   }
 }

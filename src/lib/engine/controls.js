@@ -1,5 +1,5 @@
 export const stick = {x:0,z:0}
-export const orbit = {yaw:-.78,pitch:.78}
+export const orbit = {yaw:-.78,pitch:0}
 
 export const bindPad = (pad,surface,isEnabled,onTap) => {
   const thumb = pad.querySelector('span')
@@ -141,8 +141,9 @@ export const bindOrbit = (surface, hover, tap, isEditing, onDrag, canOrbit) => {
 
   const update = dt => {
     if (!target) return
-    const tiltWeight = 1 - Math.exp(-dt * 21)
-    const turnWeight = 1 - Math.exp(-dt * 14)
+    const editing = isEditing()
+    const tiltWeight = 1 - Math.exp(-dt * (editing ? 21 : 26))
+    const turnWeight = 1 - Math.exp(-dt * (editing ? 14 : 26))
     const yawGap = target.yaw-orbit.yaw
     const pitchGap = target.pitch-orbit.pitch
     orbit.yaw += yawGap * turnWeight
@@ -186,13 +187,18 @@ export const bindOrbit = (surface, hover, tap, isEditing, onDrag, canOrbit) => {
     if (isTap) return
     if (!start.isDrag) onDrag?.()
     start.isDrag = true
-    const pixels = getTurnPixels(start, event)
-    const yaw = start.yaw-pixels*5/innerWidth
-    const elevation = start.pitch+dy*2/innerHeight
     const editing = isEditing()
-    const minimum = editing ? .53 : -.21
-    const maximum = editing ? 1.32 : 1.51
-    const pitch = Math.max(minimum,Math.min(maximum,elevation))
+    if (editing) {
+      const pixels = getTurnPixels(start, event)
+      const yaw = start.yaw-pixels*5/innerWidth
+      const elevation = start.pitch+dy*2/innerHeight
+      const pitch = Math.max(.53,Math.min(1.32,elevation))
+      target = {yaw,pitch}
+      return
+    }
+    const sensitivity = Math.PI / Math.max(360, Math.min(innerWidth, innerHeight))
+    const yaw = start.yaw - dx * sensitivity
+    const pitch = Math.max(-1.35, Math.min(1.35, start.pitch - dy * sensitivity))
     target = {yaw,pitch}
   }
 

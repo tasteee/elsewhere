@@ -61,8 +61,8 @@
   import { createFittingStage } from '../engine/avatars/fittingStage'
   import { createPlayerAvatar } from '../engine/avatars/player.js'
   import { createInteraction } from '../engine/interact.js'
+  import { createCarryController } from '../engine/carry'
   import { createViewpoint } from '../engine/viewpoint.js'
-  import { startFollowZoom, wideDistance, closeDistance, followTilt } from '../engine/gestures.js'
   import { bindOrbit, bindPad, stick, orbit } from '../engine/controls.js'
   import { getPlant } from '../engine/plants.js'
 
@@ -291,6 +291,7 @@
 
     // Player Avatar + Fallback procedural rig
     const avatar = new T.Group()
+    avatar.visible = Boolean(baseline)
     scene.add(avatar)
     const shirt = palette.mat('#e9aa57')
     ball(avatar, 0, 1.04, 0, 0.39, shirt, 1.15)
@@ -356,17 +357,28 @@
       const tuck = Math.sin(progress * Math.PI) ** 2
       const rotation = progress * progress * (3 - 2 * progress)
       const complete = progress >= 1
-      waist.rotation.x = complete ? 0 : rotation * Math.PI * 2
+      waist.rotation.x = pose.gliding
+        ? 1.05 - pose.glidePitch * 0.45
+        : complete
+          ? 0
+          : rotation * Math.PI * 2
+      waist.rotation.z = pose.gliding ? pose.glideBank * 0.35 : 0
       waist.position.y = 1.05 - pose.stepOffset
       waist.scale.y = 1 - 0.16 * tuck
       legs[0].rotation.x = stride * (1 - tuck) - tuck * 1.28
       legs[1].rotation.x = -stride * (1 - tuck) - tuck * 1.28
       playerAvatar.animate(stride, tuck, dt)
-      const label = pose.canBoost ? 'Boost' : pose.canFlip ? 'Flip' : 'Jump'
-      gameState.setJumpState(label, pose.canFlip || pose.canBoost)
+      const label = pose.gliding ? 'Glide' : pose.canBoost ? 'Boost' : pose.canFlip ? 'Flip' : 'Jump'
+      gameState.setJumpState(label, pose.gliding || pose.canFlip || pose.canBoost)
     }
 
     const keys = new Set<string>()
+    let isShiftDown = false
+    let isJumpHeld = false
+    let isRunningMove = false
+    let glideRoll = 0
+    let glidePitchTilt = 0
+    let glideWindTimer = 0
     const roomProbe = new T.Vector3()
     const vfx = createVfxSystem({
       isIndoors: (x, y, z) => Boolean(studio?.houses.locate(roomProbe.set(x, y, z))),
@@ -498,6 +510,7 @@
       if (!isPhotoEnabled || baseline) return
       gameState.closeSceneTools()
       keys.clear()
+      isJumpHeld = false
       studio?.cancel()
       photo.open(focus)
     }
@@ -618,11 +631,14 @@
     }
 
     let movementPad: any = null
+    let carry: ReturnType<typeof createCarryController> | null = null
     const openFittingRoom = () => {
       gameState.closeSceneTools()
       keys.clear()
+      isJumpHeld = false
       movementPad?.reset()
       cameraDrag?.cancel()
+      carry?.cancel()
       vfx.setMode('wardrobe')
       fittingRoom.open()
     }
@@ -640,7 +656,8 @@
       getYaw: () => orbit.yaw,
       getHouses: () => studio.houses,
       pickObjectHit: (event: any) => builder.pickObjectHit(event),
-      isEnabled: () => !baseline && !building && !photo.isOpen() && !fittingRoom.isOpen(),
+      isEnabled: () =>
+        !baseline && !building && !photo.isOpen() && !fittingRoom.isOpen() && !carry?.isCarrying(),
       getSeat: seating.getSeat,
       isPhoto: photo.isOpen,
       lookAt: playerAvatar.lookAt,
@@ -652,7 +669,13 @@
         let lastPipY = 0
         let lastRippleVisible = false
         return {
-          setActions: (key: string, options: InteractOption[], name = '') => {
+          setActions: (
+            key: string,
+            options: InteractOption[],
+            name = '',
+            selectedIndex = 0,
+            selectedStep = 0
+          ) => {
             const visible = options.length > 0
             if (!visible && !gameState.interactVisible) return
             if (!visible) {
@@ -661,16 +684,28 @@
               gameState.interactKey = ''
               gameState.interactName = ''
               gameState.interactOptions = []
+              gameState.interactSelectedIndex = 0
+              gameState.interactSelectedStep = 0
               return
             }
             const sig =
-              key + '|' + name + '|' + options.map(o => `${o.id}:${o.label}`).join('|')
+              key +
+              '|' +
+              name +
+              '|' +
+              selectedIndex +
+              '|' +
+              selectedStep +
+              '|' +
+              options.map(o => `${o.id}:${o.label}`).join('|')
             if (sig === lastActionsSig) return
             lastActionsSig = sig
             gameState.interactVisible = true
             gameState.interactKey = key
             gameState.interactName = name
             gameState.interactOptions = options
+            gameState.interactSelectedIndex = selectedIndex
+            gameState.interactSelectedStep = selectedStep
           },
           showPip: (x: number, y: number, visible: boolean) => {
             if (!visible && !lastPipVisible) return
@@ -719,7 +754,7 @@
       if (baseline || photo.isOpen() || fittingRoom.isOpen()) return
       if (building && !builder.isOpen()) return
       if (building) return builder.tap(event)
-      if (interaction.tap(event)) gameState.trackHint('interact')
+      if (carry?.handleTap(event)) return
     }
 
     const canOrbit = () => !baseline && !photo.isOpen() && !fittingRoom.isOpen()
@@ -734,6 +769,77 @@
       canOrbit
     )
 
+    carry = createCarryController({
+      scene,
+      camera,
+      surface: renderer.domElement,
+      avatar,
+      ground,
+      objects,
+      getFloors: () => studio?.houses.floors ?? [],
+      floorAt: (x, z, storey) => studio?.houses.floorAt(x, z, storey),
+      pickObjectHit: event => builder.pickObjectHit(event),
+      isEnabled: () =>
+        !baseline && !building && !photo.isOpen() && !fittingRoom.isOpen() && !seating.getSeat(),
+      cancelCamera: () => cameraDrag?.cancel(),
+      cancelInteraction: () => interaction.hide(),
+      onSuppressedChange: () => {
+        needsShadows = true
+        if (!building) motion.refresh(objects, studio?.getSolids() ?? [])
+      },
+      onCommit: items => {
+        for (const { object } of items) studio?.houses.anchorObject(object)
+        save()
+      },
+      cloneItems: async sourceRecords => {
+        const created: Array<{ object: T.Object3D; record: any }> = []
+        for (const source of sourceRecords) {
+          const copy: any = {
+            ...source,
+            uid: createUid(),
+            asset: source.asset ? { ...source.asset } : source.asset,
+            style: source.style ? structuredClone(source.style) : undefined,
+            light: source.light ? structuredClone(source.light) : undefined
+          }
+          if (!copy.style) delete copy.style
+          if (!copy.light) delete copy.light
+          const object = await add(copy)
+          records.push(copy)
+          created.push({ object, record: copy })
+        }
+        return created
+      },
+      removeItems: items => {
+        const removedIds = new Set(items.map(item => item.record.uid))
+        records = records.filter(item => !removedIds.has(item.uid))
+        for (const { object, record } of items) {
+          objects.delete(record.uid)
+          scenery.remove(object)
+        }
+        needsShadows = true
+      },
+      onSelectionChange: selection => {
+        gameState.playSelection = selection
+      },
+      emitRing: (x, y, z, radius) => {
+        vfx.emitSurfaceRing({
+          x,
+          y,
+          z,
+          startScale: radius * 0.65,
+          endScale: radius * 1.15,
+          color: '#fdf6cd',
+          opacity: 0.45,
+          lifetime: 0.28,
+          emitterKind: 'locomotion'
+        })
+      }
+    })
+    gameState.onPlayRotate = dir => carry?.rotate(dir)
+    gameState.onPlayLift = delta => carry?.lift(delta)
+    gameState.onPlayResetLift = () => carry?.resetLift()
+    gameState.onPlayDeselect = () => carry?.deselect()
+
     const padEl = document.getElementById('pad')
     const canMoveWithTouch = () =>
       !baseline && !building && !photo.isOpen() && !fittingRoom.isOpen()
@@ -742,18 +848,36 @@
       : { reset: () => {} }
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (baseline || photo.isOpen() || fittingRoom.isOpen()) return
+      if (baseline || photo.isOpen() || fittingRoom.isOpen() || gameState.settingsOpen) return
       if (sessionState.renamingId) return
       const target = event.target as HTMLElement | null
       if (target?.matches?.('input, select, textarea, [contenteditable], z-input')) return
-      // Arrow keys and Space belong to the sky studio and settings while focused.
-      if (target?.closest?.('.sky-panel, z-dialog, .game-menu')) return
+      if (target?.closest?.('input, textarea, z-input, z-dialog, .game-menu')) return
+      // Arrow keys and Space belong to the sky studio while focused.
+      if (target?.closest?.('.sky-panel') && (event.code === 'Space' || event.key.startsWith('Arrow'))) return
       // Space on the focused menu button opens the menu instead of jumping.
       if (event.code === 'Space' && target?.closest?.('#sceneMenu')) return
       const key = event.key.toLowerCase()
-      if (event.code === 'Space' && !event.repeat && !building) {
+      const hasMod = event.ctrlKey || event.metaKey || event.altKey
+      isShiftDown = event.shiftKey || key === 'shift'
+
+      if (!event.repeat && !hasMod) {
+        if (key === 'b') {
+          event.preventDefault()
+          studio.setMode(editorState.mode === 'build' ? 'play' : 'build')
+          return
+        }
+        if (key === 'v') {
+          event.preventDefault()
+          studio.setMode(editorState.mode === 'furnish' ? 'play' : 'furnish')
+          return
+        }
+      }
+
+      if (event.code === 'Space' && !building) {
         event.preventDefault()
-        jump()
+        isJumpHeld = true
+        if (!event.repeat) jump()
       }
       keys.add(key)
       if (building && (event.ctrlKey || event.metaKey) && key === 'z') {
@@ -762,71 +886,72 @@
         else history.undo()
         return
       }
-      if (building && !event.repeat && (key === 'q' || key === 'e')) {
+      if (building && !event.repeat && !hasMod && (key === 'q' || key === 'e')) {
         studio.orbitStep(key === 'q' ? -1 : 1)
       }
-      if (key === 'escape' && building) studio.exit()
+      if (!event.defaultPrevented && key === 'escape' && building) {
+        event.preventDefault()
+        studio.handleEscape()
+        return
+      }
+      if (editorState.mode === 'build' && !event.repeat && !hasMod) {
+        if (key === 'enter' && editorState.shapePointCount >= 3) {
+          event.preventDefault()
+          studio.closeShape()
+          return
+        }
+        if (key === 'backspace' || key === 'delete') {
+          if (editorState.shapePointCount > 0) {
+            event.preventDefault()
+            studio.undoShapePoint()
+            return
+          }
+          if (editorState.selectionCount > 0) {
+            event.preventDefault()
+            studio.deleteSelection()
+            return
+          }
+        }
+      }
       if (key === 'e' && !building && !event.repeat && interaction.performPrimary()) {
         gameState.trackHint('interact')
       }
-      if (key === 'r' && building) builder.rotate(1)
-      const isZoomKey = key === '=' || key === '+' || key === '-'
-      if (isZoomKey && !building && activeView !== 'map') {
-        applyFollowZoom(followDistance + (key === '-' ? 6 : -6))
+      if (key === 'r' && building && !event.repeat && !hasMod) {
+        if (editorState.mode === 'build' && studio.rotateActive()) return
+        builder.rotate(1)
       }
     }
-    const handleKeyUp = (event: KeyboardEvent) => keys.delete(event.key.toLowerCase())
-    const handleBlur = () => keys.clear()
+    const handleKeyUp = (event: KeyboardEvent) => {
+      keys.delete(event.key.toLowerCase())
+      if (event.code === 'Space') isJumpHeld = false
+      isShiftDown = event.shiftKey
+    }
+    const handleBlur = () => {
+      keys.clear()
+      isShiftDown = false
+      isJumpHeld = false
+    }
+
+    const handlePlayWheel = (event: WheelEvent) => {
+      if (baseline || building || photo.isOpen() || fittingRoom.isOpen() || carry?.isCarrying()) return
+      if (interaction.cycleOption(event.deltaY > 0 ? 1 : -1)) {
+        event.preventDefault()
+      }
+    }
+    renderer.domElement.addEventListener('wheel', handlePlayWheel, { passive: false })
 
     window.addEventListener('keydown', handleKeyDown)
     window.addEventListener('keyup', handleKeyUp)
     window.addEventListener('blur', handleBlur)
 
-    let activeView: CameraView = 'follow'
-    let followDistance = wideDistance
-
-    const applyFollowZoom = (dist: number) => {
-      followDistance = T.MathUtils.clamp(dist, closeDistance, wideDistance)
+    const activeView: CameraView = 'follow'
+    gameState.activeView = activeView
+    gameState.onSelectView = () => {
+      gameState.activeView = 'follow'
     }
 
-    // Selecting the map while on it returns to following the player.
-    const selectView = (view: CameraView) => {
-      activeView = view === 'map' && activeView === 'map' ? 'follow' : view
-      gameState.activeView = activeView
-    }
-    gameState.onSelectView = selectView
-    selectView(activeView)
-
-    const handlePlayWheel = (event: WheelEvent) => {
-      if (baseline || building || photo.isOpen() || fittingRoom.isOpen() || activeView === 'map') return
-      event.preventDefault()
-      const scale = event.deltaMode === 1 ? 24 : event.deltaMode === 2 ? 160 : 1
-      applyFollowZoom(followDistance + event.deltaY * scale * 0.04)
-    }
-    renderer.domElement.addEventListener('wheel', handlePlayWheel, { passive: false })
-
-    let activePinch = false
-    const endZoom = () => {
-      activePinch = false
-    }
-    const startZoom = (start: any) => {
-      if (activeView === 'map') return () => {}
-      activePinch = true
-      const view = {
-        name: activeView,
-        distance: followDistance,
-        zoom: applyFollowZoom
-      }
-      const update = startFollowZoom(start, view)
-      const yaw = orbit.yaw
-      return (pair: any) => {
-        if (!activePinch || activeView === 'map' || building) return
-        const difference = pair.angle - start.angle
-        const angle = Math.atan2(Math.sin(difference), Math.cos(difference))
-        if (Math.abs(angle) > 0.05) orbit.yaw = yaw - angle
-        update(pair)
-      }
-    }
+    const endZoom = () => {}
+    const startZoom = () => () => {}
 
     let editorTransition: { position: T.Vector3; rotation: T.Quaternion; age: number } | null = null
     const reducesMotion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -866,7 +991,7 @@
       toast,
       uid: createUid,
       orbit,
-      selectView,
+      selectView: () => {},
       world: [
         ground,
         meadow,
@@ -883,14 +1008,17 @@
       endZoom,
       setBuilding: (value: boolean) => {
         if (value) seating.standUp(true)
+        carry?.cancel()
         movementPad.reset()
         if (value !== building) startEditorTransition()
-        avatar.visible = !value
+        avatar.visible = false
         interaction.hide()
         endZoom()
         building = value
         gameState.mode = value ? 'build' : 'play'
         keys.clear()
+        isShiftDown = false
+        isJumpHeld = false
         needsShadows = true
       },
       softCorners,
@@ -902,27 +1030,52 @@
         sync: (next: any) => {
           editorState.mode = next.mode
           editorState.storey = next.storey
-          editorState.hasUpperFloor = next.hasUpperFloor
+          editorState.storeys = next.storeys ?? [{ f: 0, height: 3.2 }]
+          editorState.hasUpperFloor = Boolean(next.hasUpperFloor)
+          editorState.showBlueprintGuide = next.showBlueprintGuide !== false
+          editorState.canTraceFloorBelow = Boolean(next.canTraceFloorBelow)
           editorState.wallView = next.wallView
           editorState.isGridEnabled = next.isGridEnabled
           editorState.buildTool = next.buildTool
           editorState.selectFilter = next.selectFilter ?? ''
           editorState.isMultiSelect = Boolean(next.isMultiSelect)
           editorState.selectionCount = Number(next.selectionCount ?? 0)
-          editorState.deckTool = next.deckTool ?? 'Deck'
+          editorState.structureSelection = next.structureSelection ?? null
+          editorState.floorDrawMode = next.floorDrawMode ?? 'tile'
+          editorState.floorPiece = next.floorPiece ?? 'full'
+          editorState.wedgeCorner = next.wedgeCorner ?? 'nw'
+          editorState.shapePointCount = Number(next.shapePointCount ?? 0)
+          editorState.activeFloorFinish = next.activeFloorFinish ?? 'Oak'
+          editorState.activeFloorTint = next.activeFloorTint ?? null
+          editorState.wallProfile = next.wallProfile ?? 'full'
+          editorState.wallDrawMode = next.wallDrawMode ?? 'line'
+          editorState.activeOpeningId = next.activeOpeningId ?? 'Oak'
+          editorState.structureKind = next.structureKind ?? 'stairs'
+          editorState.stairStyle = next.stairStyle ?? 'Oak'
+          editorState.stairWidth = next.stairWidth ?? 'standard'
+          editorState.supportKind = next.supportKind ?? 'column'
+          editorState.supportStyle = next.supportStyle ?? 'Wood'
+          editorState.activeRoofStyle = next.activeRoofStyle ?? 'Gable'
+          editorState.activeRoofTint = next.activeRoofTint ?? null
+          editorState.finishScope = next.finishScope ?? 'face'
+          editorState.finishTarget = next.finishTarget ?? 'wall'
+          editorState.isEyedropper = Boolean(next.isEyedropper)
+          editorState.activeWallFinish = next.activeWallFinish ?? 'Plaster'
+          editorState.activeWallTint = next.activeWallTint ?? null
+          editorState.groundKind = next.groundKind ?? 'paths'
           editorState.pathSurface = next.pathSurface ?? 'Dirt'
           editorState.pathWidth = next.pathWidth ?? 'Standard'
           editorState.hasSelectedPath = Boolean(next.hasSelectedPath)
+          editorState.canMergePaths = Boolean(next.canMergePaths)
           editorState.greeneryMix = next.greeneryMix ?? 'grove'
           editorState.greeneryAssetId = next.greeneryAssetId ?? ''
           editorState.greeneryMode = next.greeneryMode ?? 'place'
           editorState.greenerySize = next.greenerySize ?? 'M'
           editorState.greeneryDensity = next.greeneryDensity ?? 0.6
           editorState.greeneryScaleVar = next.greeneryScaleVar ?? 0.25
-          editorState.isRoomTool = next.isRoomTool
-          editorState.buildCaption = next.buildCaption
-          editorState.buildCaptionHidden = next.buildCaptionHidden
-          editorState.buildDetails = next.buildDetails
+          editorState.buildCaption = next.buildCaption ?? ''
+          editorState.buildCaptionHidden = Boolean(next.buildCaptionHidden)
+          editorState.buildDetails = next.buildDetails ?? []
           vfx.setMode(resolveVfxMode())
         }
       }
@@ -930,6 +1083,11 @@
 
     editorState.onSetMode = studio.setMode
     editorState.onToggleStorey = studio.toggleStorey
+    editorState.onSelectStorey = studio.selectStorey
+    editorState.onAddStorey = studio.addStorey
+    editorState.onSetStoreyHeight = studio.setStoreyHeight
+    editorState.onToggleBlueprintGuide = studio.toggleBlueprintGuide
+    editorState.onTraceFloorBelow = studio.traceFloorBelow
     editorState.onCycleWallView = studio.cycleWallView
     editorState.onToggleGrid = studio.toggleGrid
     editorState.onOrbitStep = studio.orbitStep
@@ -937,11 +1095,45 @@
     editorState.onToggleSelect = studio.toggleSelect
     editorState.onSetSelectFilter = studio.setSelectFilter
     editorState.onToggleMultiSelect = studio.toggleMultiSelect
+    editorState.onClearBuildSelection = studio.clearSelection
+    editorState.onDeleteBuildSelection = studio.deleteSelection
+    editorState.onSetInspectorSubPage = studio.setInspectorSubPage
+    editorState.onApplyInspectorSurface = studio.applyInspectorSurface
+    editorState.onApplyInspectorTint = studio.applyInspectorTint
+    editorState.onSetSelectionLift = studio.setSelectionLift
+    editorState.onSetSelectionSupport = studio.setSelectionSupport
+    editorState.onSetSelectionWallProfile = studio.setSelectionWallProfile
+    editorState.onOutlineSelectedFloors = studio.outlineSelectedFloors
+    editorState.onSetFloorDrawMode = studio.setFloorDrawMode
+    editorState.onSetFloorPiece = studio.setFloorPiece
+    editorState.onRotateWedge = studio.rotateWedge
+    editorState.onUndoShapePoint = studio.undoShapePoint
+    editorState.onCloseShape = studio.closeShape
+    editorState.onCancelShape = studio.cancelShape
+    editorState.onSetActiveFloorFinish = studio.setActiveFloorFinish
+    editorState.onSetActiveFloorTint = studio.setActiveFloorTint
+    editorState.onSetWallProfile = studio.setWallProfile
+    editorState.onSetWallDrawMode = studio.setWallDrawMode
+    editorState.onSetActiveOpening = studio.setActiveOpening
+    editorState.onSetStructureKind = studio.setStructureKind
+    editorState.onSetStairStyle = studio.setStairStyle
+    editorState.onSetStairWidth = studio.setStairWidth
+    editorState.onSetSupportKind = studio.setSupportKind
+    editorState.onSetSupportStyle = studio.setSupportStyle
+    editorState.onSetActiveRoofStyle = studio.setActiveRoofStyle
+    editorState.onSetActiveRoofTint = studio.setActiveRoofTint
+    editorState.onSetFinishScope = studio.setFinishScope
+    editorState.onSetFinishTarget = studio.setFinishTarget
+    editorState.onToggleEyedropper = studio.toggleEyedropper
+    editorState.onSetActiveWallFinish = studio.setActiveWallFinish
+    editorState.onSetActiveWallTint = studio.setActiveWallTint
+    editorState.onSetGroundKind = studio.setGroundKind
     editorState.onSetDeckTool = studio.setDeckTool
     editorState.onSetPathSurface = studio.setPathSurface
     editorState.onSetPathWidth = studio.setPathWidth
     editorState.onEraseSelectedPath = studio.eraseSelectedPath
     editorState.onClearPathSelection = studio.clearPathSelection
+    editorState.onMergeSelectedPaths = studio.mergeSelectedPaths
     editorState.onSetGreeneryMix = studio.setGreeneryMix
     editorState.onSetGreeneryAsset = studio.setGreeneryAsset
     editorState.onSetGreeneryMode = studio.setGreeneryMode
@@ -951,14 +1143,19 @@
     editorState.onToggleRoomTool = studio.toggleRoomTool
 
     let elapsed = 0
-    let distance = 54
+    let distance = 0
     let eyeHeight = avatar.position.y
     let prevAvatarX = avatar.position.x
     let prevAvatarZ = avatar.position.z
     let strideDistance = 0
     let isRightFoot = false
     const positionCamera = createViewpoint(camera)
-    let mapBlend = 0
+    const fpEuler = new T.Euler(0, 0, 0, 'YXZ')
+    const walkSpeed = 4
+    const runBoost = 1.85
+    const fpFov = 70
+    const fpRunFov = 74
+    const editorFov = 43
 
     const movePlayer = (dt: number, time: number) => {
       const right = keys.has('d') || keys.has('arrowright')
@@ -971,6 +1168,7 @@
       const isSteering = deflection > 0.15
       if (isSteering) interaction.cancelWalk()
       if (seating.updateSeated(dt, time, deflection)) {
+        isRunningMove = false
         strideDistance = 0
         prevAvatarX = avatar.position.x
         prevAvatarZ = avatar.position.z
@@ -978,28 +1176,92 @@
         focus.set(avatar.position.x, eyeHeight + 0.65, avatar.position.z)
         return
       }
-      const autoWalk = isSteering || building ? null : interaction.getWalkInput(dt)
-      if (autoWalk) {
-        x = autoWalk.x
-        z = autoWalk.z
-      }
       const speed = Math.min(1, Math.hypot(x, z))
       const moving = !building && speed > 0.05
+      const isRunning = moving && isShiftDown
+      isRunningMove = isRunning
       const angle = Math.atan2(x, z) + orbit.yaw
-      const pace = moving ? speed * 4 : 0
+      const pace = moving ? speed * walkSpeed * (isRunning ? runBoost : 1) : 0
+      if (!building) {
+        avatar.rotation.y = orbit.yaw + Math.PI
+      }
       if (moving) {
-        avatar.rotation.y = angle
         gameState.trackHint('move', dt)
       }
       const grounded = building
         ? true
-        : motion.advance(dt, Math.sin(angle) * pace, Math.cos(angle) * pace)
+        : motion.advance(dt, Math.sin(angle) * pace, Math.cos(angle) * pace, {
+            hold: isJumpHeld,
+            heading: orbit.yaw + Math.PI,
+            pitchInput: Number(down) - Number(up),
+            turnInput: Number(right) - Number(left)
+          })
 
       if (!building && !baselineSession) {
         const motionEvents = motion.getEvents()
+        const pose = motion.getPose()
         if (motionEvents.didTakeoff) {
           vfx.emitJumpTakeoff(avatar.position.x, motionEvents.takeoffY, avatar.position.z)
           strideDistance = 0
+        }
+        if (motionEvents.didStartGlide) {
+          vfx.emitSurfaceRing({
+            x: avatar.position.x,
+            y: avatar.position.y + 0.5,
+            z: avatar.position.z,
+            startScale: 0.45,
+            endScale: 1.55,
+            color: '#f2f9ff',
+            opacity: 0.42,
+            lifetime: 0.32,
+            emitterKind: 'locomotion'
+          })
+        }
+        if (motionEvents.didPullUp) {
+          vfx.emitSurfaceRing({
+            x: avatar.position.x,
+            y: avatar.position.y + 0.2,
+            z: avatar.position.z,
+            startScale: 0.55,
+            endScale: 1.85,
+            color: '#e8f6ff',
+            opacity: 0.36,
+            lifetime: 0.36,
+            emitterKind: 'locomotion'
+          })
+        }
+        if (pose.gliding && pose.glideSpeed > 7 && !reducesMotion.matches) {
+          glideWindTimer -= dt
+          if (glideWindTimer <= 0) {
+            glideWindTimer = T.MathUtils.clamp(0.11 - (pose.glideSpeed - 7) * 0.005, 0.04, 0.11)
+            const fwdX = -Math.sin(orbit.yaw)
+            const fwdZ = -Math.cos(orbit.yaw)
+            const rightX = Math.cos(orbit.yaw)
+            const rightZ = -Math.sin(orbit.yaw)
+            const side = Math.random() < 0.5 ? -1 : 1
+            const lateral = side * (1.1 + Math.random() * 1.4)
+            const ahead = 2.8 + Math.random() * 2.2
+            const vertical = 0.6 + (Math.random() - 0.5) * 1.4
+            vfx.emitSoftPuff({
+              x: avatar.position.x + fwdX * ahead + rightX * lateral,
+              y: avatar.position.y + waist.position.y + vertical,
+              z: avatar.position.z + fwdZ * ahead + rightZ * lateral,
+              vx: -fwdX * pose.glideSpeed * 0.45,
+              vy: -Math.sin(pose.glidePitch) * pose.glideSpeed * 0.35,
+              vz: -fwdZ * pose.glideSpeed * 0.45,
+              drag: 2.2,
+              gravity: 0,
+              lifetime: 0.28,
+              startScale: 0.12,
+              peakScale: 0.24,
+              endScale: 0.05,
+              color: '#eef8ff',
+              opacity: 0.26,
+              emitterKind: 'locomotion'
+            })
+          }
+        } else {
+          glideWindTimer = 0
         }
         if (motionEvents.didLand && motionEvents.landingSpeed > 1.8) {
           vfx.emitJumpLanding(
@@ -1016,8 +1278,8 @@
         const isFullWalk = grounded && moving && speed >= 0.72 && stepDist > 0.001
         if (isFullWalk) {
           strideDistance += stepDist
-          // The distance covered in one leg swing of the sin(time * 6) walk cycle.
-          const strideLength = (pace * Math.PI) / 6
+          const walkCadence = isRunning ? 9.5 : 6
+          const strideLength = (pace * Math.PI) / walkCadence
           if (strideDistance >= strideLength) {
             strideDistance -= strideLength
             isRightFoot = !isRightFoot
@@ -1036,34 +1298,74 @@
       prevAvatarX = avatar.position.x
       prevAvatarZ = avatar.position.z
 
-      const walk = moving ? Math.sin(time * 6) * 0.45 : 0
+      const walk = moving ? Math.sin(time * (isRunning ? 9.5 : 6)) * 0.45 : 0
       animateJump(grounded, grounded ? walk : 0.48, dt)
       eyeHeight += (avatar.position.y - eyeHeight) * (1 - Math.exp(-dt * 12))
       focus.set(avatar.position.x, eyeHeight + 0.65, avatar.position.z)
     }
 
     const updateLocator = () => {
-      const isMap = !photo.isOpen() && !building && activeView === 'map' && mapBlend > 0.7
-      const markerSize = (distance * 7) / Math.max(1, window.innerHeight)
       for (const marker of [halo, dot]) {
-        marker.visible = isMap
-        marker.position.copy(avatar.position)
-        marker.position.y += 1.2
-        marker.quaternion.copy(camera.quaternion)
-        marker.scale.setScalar(markerSize)
+        marker.visible = false
       }
     }
 
     const updateCamera = (dt: number) => {
-      const overview = Math.min(1320, 404 / Math.min(1, camera.aspect))
-      const goal = building ? studio.distance() : activeView === 'map' ? overview : followDistance
+      const pose = motion.getPose()
+      const glideFovBoost =
+        pose.gliding && !reducesMotion.matches
+          ? T.MathUtils.clamp((pose.glideSpeed - 5) * 1.15, 0, 16)
+          : 0
+      const targetFov = building
+        ? editorFov
+        : pose.gliding && !reducesMotion.matches
+          ? fpFov + glideFovBoost
+          : isRunningMove && !reducesMotion.matches
+            ? fpRunFov
+            : fpFov
+      if (Math.abs(camera.fov - targetFov) > 0.01) {
+        const fovBlend = 1 - Math.exp(-dt * (pose.gliding ? 7 : 10))
+        camera.fov = reducesMotion.matches ? targetFov : camera.fov + (targetFov - camera.fov) * fovBlend
+        camera.updateProjectionMatrix()
+      }
+
+      if (!building) {
+        distance = 0
+        const rollGoal = pose.gliding && !reducesMotion.matches ? -pose.glideBank * 0.14 : 0
+        const pitchGoal = pose.gliding && !reducesMotion.matches ? pose.glidePitch * 0.22 : 0
+        const feelBlend = 1 - Math.exp(-dt * 8)
+        glideRoll = reducesMotion.matches ? 0 : glideRoll + (rollGoal - glideRoll) * feelBlend
+        glidePitchTilt = reducesMotion.matches
+          ? 0
+          : glidePitchTilt + (pitchGoal - glidePitchTilt) * feelBlend
+        const eyeY = avatar.position.y + waist.position.y + 0.62
+        camera.position.set(avatar.position.x, eyeY, avatar.position.z)
+        const pitch = T.MathUtils.clamp(orbit.pitch + glidePitchTilt, -1.42, 1.42)
+        fpEuler.set(pitch, orbit.yaw, glideRoll, 'YXZ')
+        camera.quaternion.setFromEuler(fpEuler)
+        camera.updateMatrixWorld()
+        if (editorTransition) {
+          editorTransition.age += dt
+          const progress = Math.min(1, editorTransition.age / 0.38)
+          const remaining = (1 - progress) ** 3
+          camera.position.lerp(editorTransition.position, remaining)
+          camera.quaternion.slerp(editorTransition.rotation, remaining)
+          camera.updateMatrixWorld()
+          if (progress >= 1) editorTransition = null
+        }
+        daylight.setFarClear(0)
+        const clouds = weather.getState().cloud
+        const fog = scene.fog as T.Fog
+        fog.near = 25 - clouds * 14
+        fog.far = 115 - clouds * 29
+        return
+      }
+
+      const goal = studio.distance()
       const speed = 1 - Math.exp(-dt * 7)
       distance += (goal - distance) * speed
-      mapBlend += ((!building && activeView === 'map' ? 1 : 0) - mapBlend) * speed
-      focus.multiplyScalar(1 - mapBlend)
-      const tilt = building ? 0 : followTilt(distance) * (1 - mapBlend)
-      const pitch = Math.max(-0.21, orbit.pitch + tilt)
-      const arm = positionCamera(focus, { yaw: orbit.yaw, pitch }, distance, mapBlend, building, speed)
+      const pitch = Math.max(-0.21, orbit.pitch)
+      const arm = positionCamera(focus, { yaw: orbit.yaw, pitch }, distance, 0, true, speed)
       if (editorTransition) {
         editorTransition.age += dt
         const progress = Math.min(1, editorTransition.age / 0.38)
@@ -1073,12 +1375,11 @@
         camera.updateMatrixWorld()
         if (progress >= 1) editorTransition = null
       }
-      // Follows the camera itself, so haze stays off until a map view has zoomed back in.
-      daylight.setFarClear(T.MathUtils.smoothstep(distance, wideDistance, wideDistance + 16))
+      daylight.setFarClear(0)
       const clouds = weather.getState().cloud
       const fog = scene.fog as T.Fog
-      fog.near = arm + 25 + mapBlend * 130 - clouds * 14
-      fog.far = arm + 115 + mapBlend * 130 - clouds * 29
+      fog.near = arm + 25 - clouds * 14
+      fog.far = arm + 115 - clouds * 29
     }
 
     const fitBaselineCamera = () => {
@@ -1151,6 +1452,7 @@
         movePlayer(dt, elapsed)
         studio.aim(focus)
         updateCamera(dt)
+        carry?.update(dt)
       }
 
       interaction.update(dt)
@@ -1173,7 +1475,7 @@
       }
       shadows.follow(avatar)
       const isOverview = distance > 110
-      playerTorch?.update(dt, elapsed, daylight.getNight(), avatar.visible && activeView !== 'map' && !isOverview)
+      playerTorch?.update(dt, elapsed, daylight.getNight(), !building && !isOverview)
       studio.update(dt, isOverview)
       meadow.visible = !isOverview && ground.visible
       shadows.mesh.visible = !isOverview && ground.visible
@@ -1181,7 +1483,7 @@
       sun.shadow.intensity = usesSunShadow ? 1 : 0
       sun.shadow.autoUpdate = usesSunShadow
       builder.update()
-      scenery.update(isOverview, builder.getSelection(), elapsed)
+      scenery.update(isOverview, carry?.getSelectedObjects() ?? builder.getSelection(), elapsed)
       baselineSession?.onFrame(frameTime)
     }
 
@@ -1204,6 +1506,7 @@
       resizeFn = null
       vfxRef = null
       vfx.dispose()
+      carry?.dispose()
       clearInterval(debugInterval)
       window.removeEventListener('keydown', handleKeyDown)
       window.removeEventListener('keyup', handleKeyUp)

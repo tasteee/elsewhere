@@ -1,5 +1,9 @@
 <script lang="ts">
   import '@tasteee/zest/z-button'
+  import '@tasteee/zest/z-popover'
+  import '@tasteee/zest/z-separator'
+  import '@tasteee/zest/z-toggle-button-group'
+  import '@tasteee/zest/z-toggle-button-group-item'
   import { toaster } from '@tasteee/zest/z-toaster'
   import '@tasteee/zest/z-toolbar'
   import '@tasteee/zest/z-tooltip'
@@ -15,6 +19,7 @@
   import GameMenu from './GameMenu.svelte'
   import GraphicsNotice from './GraphicsNotice.svelte'
   import PlayControls from './PlayControls.svelte'
+  import PlaySelectBar from './PlaySelectBar.svelte'
   import InteractOverlay from './InteractOverlay.svelte'
   import SkyPanel from './SkyPanel.svelte'
   import SettingsDialog from './SettingsDialog.svelte'
@@ -61,8 +66,12 @@
           ? 'dirty'
           : ''
   )
-  let floorIcon = $derived(editorState.storey ? 'Second floor' : 'First floor')
-  let floorLabel = $derived(`${floorIcon} · Switch floor`)
+  let storeyPopoverEl = $state<(HTMLElement & { isOpen?: boolean }) | null>(null)
+  let storeyBadge = $derived(`${editorState.storey + 1}F`)
+  let activeStoreyHeight = $derived(
+    String(editorState.storeys.find(s => s.f === editorState.storey)?.height ?? 3.2)
+  )
+  let floorLabel = $derived(`Floor ${storeyBadge} · Manage levels`)
   let wallLabel = $derived(`Walls · ${editorState.wallView}`)
 
   const weatherIcons: Record<string, string> = {
@@ -109,14 +118,16 @@
 
     const key = event.key.toLowerCase()
     if (key === 'escape') {
-      if (gameState.skyPanelOpen) gameState.skyPanelOpen = false
-      else if (isMap) toggleMap()
-      else if (!isEditing) gameMenu?.open()
+      if (gameState.skyPanelOpen) {
+        event.preventDefault()
+        gameState.skyPanelOpen = false
+      } else if (!isEditing) {
+        gameMenu?.open()
+      }
       return
     }
     if (key === ',') gameState.settingsOpen = true
     if (isEditing) return
-    if (key === 'm') toggleMap()
     if (key === 'p' && gameState.isPhotoEnabled) gameState.onOpenPhoto()
   }
 
@@ -155,23 +166,11 @@
     </div>
   {/if}
 
-  <div id="views" class="pills" hidden={isEditing}>
-    <z-button
-      id="map"
-      kind={isMap ? 'soft' : 'ghost'}
-      aria-label={isMap ? 'Back from map' : 'Map'}
-      title={isMap ? 'Back (M)' : 'Map (M)'}
-      onclick={toggleMap}
-    >
-      <span class="hud-icon"><Icon name={isMap ? 'Back' : 'Map'} /></span>
-      <span class="hud-label">{isMap ? 'Back' : 'Map'}</span>
-    </z-button>
-  </div>
-
   <div id="editorModes" class="pills" aria-label="Editor mode" hidden={!isEditing}>
     <z-button
       id="structure"
       kind={isBuild ? 'solid' : 'ghost'}
+      title="Build mode (B)"
       onclick={() => editorState.onSetMode('build')}
     >
       Build
@@ -179,6 +178,7 @@
     <z-button
       id="decor"
       kind={isBuild ? 'ghost' : 'solid'}
+      title="Furnish mode (V)"
       onclick={() => editorState.onSetMode('furnish')}
     >
       Furnish
@@ -218,16 +218,92 @@
   >
     <Icon name="Redo" />
   </button>
-  <button
-    id="storey"
-    type="button"
-    aria-label={floorLabel}
-    title={floorLabel}
-    disabled={!editorState.hasUpperFloor}
-    onclick={() => editorState.onToggleStorey()}
-  >
-    <Icon name={floorIcon} />
-  </button>
+  <z-popover bind:this={storeyPopoverEl} placement="bottom" aria-label="Storey levels">
+    <button
+      id="storey"
+      slot="trigger"
+      type="button"
+      class="storey-trigger"
+      aria-label={floorLabel}
+      title={floorLabel}
+    >
+      <span class="storey-badge">{storeyBadge}</span>
+    </button>
+    <div class="storey-popover">
+      <div class="storey-levels-row">
+        {#each editorState.storeys as st (st.f)}
+          <z-button
+            kind={st.f === editorState.storey ? 'solid' : 'ghost'}
+            size="xs"
+            aria-pressed={st.f === editorState.storey}
+            onclick={() => {
+              editorState.onSelectStorey(st.f)
+              if (storeyPopoverEl) storeyPopoverEl.isOpen = false
+            }}
+          >
+            {st.f + 1}F
+          </z-button>
+        {/each}
+        {#if editorState.storeys.length < 12}
+          <z-button
+            kind="soft"
+            size="xs"
+            aria-label="Add upper floor"
+            title="Add upper floor"
+            onclick={() => editorState.onAddStorey()}
+          >
+            + {editorState.storeys.length + 1}F
+          </z-button>
+        {/if}
+      </div>
+
+      <z-separator></z-separator>
+
+      <div class="storey-setting-row">
+        <span class="storey-setting-label">Ceiling</span>
+        <z-toggle-button-group
+          class="build-toggle-group"
+          kind="outline"
+          size="xs"
+          value={[activeStoreyHeight]}
+          aria-label="Ceiling height"
+          onchange={(e: Event) => {
+            const val = (e.currentTarget as HTMLElement & { value?: string[] }).value?.[0]
+            if (val) editorState.onSetStoreyHeight(Number(val))
+          }}
+        >
+          <z-toggle-button-group-item value="3.2">3.2 m</z-toggle-button-group-item>
+          <z-toggle-button-group-item value="4">4.0 m</z-toggle-button-group-item>
+          <z-toggle-button-group-item value="4.8">4.8 m</z-toggle-button-group-item>
+        </z-toggle-button-group>
+      </div>
+
+      {#if editorState.storey > 0}
+        <div class="storey-actions-row">
+          <z-button
+            kind={editorState.showBlueprintGuide ? 'soft' : 'ghost'}
+            size="xs"
+            aria-pressed={editorState.showBlueprintGuide}
+            onclick={() => editorState.onToggleBlueprintGuide()}
+          >
+            {editorState.storey}F guide
+          </z-button>
+          {#if editorState.canTraceFloorBelow}
+            <z-button
+              kind="soft"
+              size="xs"
+              onclick={() => {
+                editorState.onTraceFloorBelow()
+                if (storeyPopoverEl) storeyPopoverEl.isOpen = false
+              }}
+            >
+              Trace {editorState.storey}F shell
+            </z-button>
+          {/if}
+        </div>
+      {/if}
+    </div>
+  </z-popover>
   <button
     id="wallVisibility"
     type="button"
@@ -302,6 +378,7 @@
 {/if}
 <SettingsDialog />
 <PlayControls />
+<PlaySelectBar />
 <InteractOverlay />
 {#if editorState.mode === 'build'}
   <BuildTray />

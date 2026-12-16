@@ -34,7 +34,7 @@
   }
 </script>
 
-<z-popover class={['mood-menu', isSelected && 'is-selected']} bind:this={menuEl} placement="bottom-end">
+<z-popover class="mood-menu{isSelected ? ' is-selected' : ''}" bind:this={menuEl} placement="bottom-end">
   <span slot="trigger" class="anchor" use:isolate>
     <z-button class="more" size="xs" kind="soft" is-icon aria-label="Manage {name}">
       <Icon name="Scene" class="sky-glyph" />

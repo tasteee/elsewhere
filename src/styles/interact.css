@@ -1,55 +1,113 @@
-.interact-cluster {
-  position:fixed;z-index:2;
-  right:calc(var(--jump-right) + 18px);
-  bottom:calc(var(--jump-bottom) + var(--jump-size) + 10px);
-  display:grid;justify-items:end;gap:6px;
-  opacity:0;transform:translateY(8px);pointer-events:none;
-  transition:opacity 90ms ease-out,transform 90ms ease-out
+.gaze-reticle {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 2;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--text-primary);
+  opacity: 0.28;
+  pointer-events: none;
+  transition: opacity 120ms ease-out, transform 120ms ease-out;
 }
-.interact-cluster.isVisible {
-  opacity:1;transform:translateY(0);pointer-events:auto;
-  transition-duration:120ms
+
+.gaze-reticle.isUsable {
+  opacity: 0.78;
+  transform: translate(-50%, -50%) scale(1.35);
 }
-.interact-actions {display:grid;justify-items:end;gap:6px}
-.interact-caption {
-  padding-inline:12px;color:#fff5e8;font-size:var(--font-size-xs);
-  text-shadow:0 1px 5px #000
+
+.gaze-prompt {
+  position: fixed;
+  top: calc(50% + 34px);
+  left: 50%;
+  z-index: 2;
+  transform: translateX(-50%) translateY(4px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 110ms ease-out, transform 110ms ease-out;
 }
-.interact-action {
-  display:flex;align-items:center;gap:8px;
-  min-height:44px;padding-inline:14px;
-  color:#fff5e8;background:#26221edb;border:1px solid #fff2;
-  border-radius:100px;box-shadow:0 2px 8px #0003;
-  transition:transform 80ms ease-out
+
+.gaze-prompt.isVisible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
 }
-.interact-action.isPrimary {background:#fff0d7;color:#30251a;border-color:#fff8}
-@media (hover:hover) {
-  .interact-action:enabled:hover {background:#4a4037}
-  .interact-action.isPrimary:enabled:hover {background:#ffdfad}
+
+.gaze-wheel {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  min-height: 24px;
 }
-.interact-action:active {transform:scale(.94)}
-.interact-icon {display:grid;place-items:center}
-.interact-icon svg {
-  width:18px;height:18px;fill:none;stroke:currentColor;
-  stroke-width:2;stroke-linecap:round;stroke-linejoin:round
+
+.gaze-wheel.isMulti {
+  min-height: 54px;
 }
-.interact-key {
-  font:inherit;font-size:var(--font-size-xs);border:1px solid currentColor;
-  border-radius:4px;padding:0 4px;opacity:.65
+
+.gaze-drum {
+  position: relative;
+  min-width: 96px;
+  height: 24px;
 }
-.interact-pip,.interact-ripple {
-  position:fixed;z-index:2;translate:-50% -50%;
-  border-radius:50%;pointer-events:none
+
+.gaze-option,
+.gaze-option-inline {
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.72), 0 0 10px rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
 }
-.interact-pip {width:5px;height:5px;background:#ffead0;box-shadow:0 0 5px #402e2480}
-.interact-ripple {width:22px;height:22px;border:1px solid #ffead0}
-:is(.editing,.fitting,.in-photo) :is(.interact-cluster,.interact-pip,.interact-ripple) {display:none}
-#jump .jump-icon,#jump .stand-icon {grid-area:1/1;transition:opacity 120ms ease-out}
-#jump .stand-icon,#jump.isEngaged .jump-icon {opacity:0}
-#jump.isEngaged .stand-icon {opacity:1}
-#jump .jump-icons {display:grid}
-#jump.isEngaged {background:#fff0d7;color:#30251a}
-@media (prefers-reduced-motion:reduce) {
-  .interact-cluster,.interact-action,#jump svg {transition:none}
-  .interact-ripple {display:none}
+
+.gaze-option {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  transform-origin: left center;
+  will-change: transform, opacity;
+}
+
+.gaze-seated {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5, 6px);
+  opacity: 0.78;
+}
+
+.gaze-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  padding: 0 4px;
+  font-family: inherit;
+  font-size: var(--font-size-xs);
+  line-height: 1.35;
+  color: var(--text-primary);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-sm);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.72);
+  opacity: 0.72;
+}
+
+.gaze-wheel .gaze-key {
+  flex: none;
+}
+
+:is(.editing, .fitting, .in-photo) :is(.gaze-reticle, .gaze-prompt) {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gaze-reticle,
+  .gaze-prompt {
+    transition: none;
+  }
 }

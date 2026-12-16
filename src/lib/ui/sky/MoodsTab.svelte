@@ -147,7 +147,7 @@
               type="button"
               class="tile"
               aria-pressed={isActive}
-              aria-description={isEdited ? 'Unsaved changes' : undefined}
+              aria-label={isEdited ? `${card.label} (Unsaved changes)` : undefined}
               onclick={() => atmosphereState.setMood(card.id)}
             >
               <span class="art" style:--from={card.sky} style:--to={card.light}>

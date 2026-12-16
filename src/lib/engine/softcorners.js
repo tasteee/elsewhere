@@ -475,7 +475,7 @@ const bakeObject = object => {
   // Called after every house rebuild. Waits for editing to settle.
   const bakeHouse = (root,state) => {
     houseRoot = root
-    houseSignature = hashText(JSON.stringify([state.walls,state.stairs]))
+    houseSignature = hashText(JSON.stringify([state.walls,state.floors,state.stairs,state.supports,state.storeys]))
     cancelHouse()
     houseTimer = setTimeout(() => {
       houseTimer = 0
