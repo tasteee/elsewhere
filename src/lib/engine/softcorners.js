@@ -473,9 +473,10 @@ const bakeObject = object => {
   }
 
   // Called after every house rebuild. Waits for editing to settle.
-  const bakeHouse = (root,state) => {
+  // `openings` describes door and window cutouts, which change wall geometry without changing the state.
+  const bakeHouse = (root,state,openings = '') => {
     houseRoot = root
-    houseSignature = hashText(JSON.stringify([state.walls,state.floors,state.stairs,state.supports,state.storeys]))
+    houseSignature = hashText(JSON.stringify([state.walls,state.floors,state.stairs,state.supports,state.storeys,openings]))
     cancelHouse()
     houseTimer = setTimeout(() => {
       houseTimer = 0

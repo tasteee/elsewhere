@@ -28,6 +28,8 @@ import {
   resolveWallFaces
 } from './house-art.js'
 import { height } from './landscape.js'
+import { getLocalBox } from './motion.js'
+import { isOpeningAsset, walkThroughSill } from './openings.js'
 
 const selectionMaterial = new T.MeshBasicMaterial({
   color: 0xb8ff59,
@@ -41,6 +43,15 @@ const selectionMaterial = new T.MeshBasicMaterial({
 const stubFactor = 0.16
 // Below this an opening bay swaps to its stub and drops its glass and door.
 const openingSwapFactor = 0.3
+
+const openingRecord = object => {
+  const record = object.userData.record
+  // Openings attached to a wall item cut that item instead (see wallPanels.js).
+  return record && !record.host && !object.userData.suppressed && isOpeningAsset(record.asset) ? record : null
+}
+
+// An item cuts the nearest wall run, if its centre is within this distance of the wall line.
+const maxCutDistance = 0.9
 
 // Oriented 2D capsule/segment barrier for walls, railings, doors & stairs at any angle!
 const segmentBarrier = (x1, z1, x2, z2, halfThick, bottom, top, padding = 0.29) => {
@@ -403,6 +414,172 @@ export const createHouses = game => {
     return caps
   }
 
+  let openingSig = ''
+  let openingPending = ''
+  let openingStable = 0
+  let openingCheckedAt = 0
+  let lastHighlight = []
+
+  const openingSignature = () => {
+    let sig = ''
+    for (const object of game.objects.values()) {
+      const record = openingRecord(object)
+      if (!record) continue
+      const { position: p, rotation, scale } = object
+      sig += `${record.uid}:${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)},${rotation.y.toFixed(3)},${scale.x.toFixed(3)};`
+    }
+    return sig
+  }
+
+  // World-space corners and vertical extent of every door / window item.
+  const collectOpeningBoxes = () => {
+    const boxes = []
+    const corner = new T.Vector3()
+    for (const object of game.objects.values()) {
+      const record = openingRecord(object)
+      const local = record && getLocalBox(object)
+      if (!local || local.isEmpty()) continue
+      object.updateMatrixWorld(true)
+      const points = []
+      let minY = Infinity
+      let maxY = -Infinity
+      for (const x of [local.min.x, local.max.x]) {
+        for (const y of [local.min.y, local.max.y]) {
+          for (const z of [local.min.z, local.max.z]) {
+            corner.set(x, y, z).applyMatrix4(object.matrixWorld)
+            points.push([corner.x, corner.z])
+            minY = Math.min(minY, corner.y)
+            maxY = Math.max(maxY, corner.y)
+          }
+        }
+      }
+      boxes.push({ points, minY, maxY, storey: record.storey || 0 })
+    }
+    return boxes
+  }
+
+  // Where one door / window box crosses one wall, in wall-local metres, or null.
+  const wallCandidate = (info, box) => {
+    if (box.storey !== info.f) return null
+    const dirX = (info.u2 - info.u1) / info.length
+    const dirZ = (info.w2 - info.w1) / info.length
+    const half = info.length / 2
+    let u0 = Infinity
+    let u1 = -Infinity
+    let d0 = Infinity
+    let d1 = -Infinity
+    for (const [x, z] of box.points) {
+      const dx = x - info.x
+      const dz = z - info.z
+      const u = dx * dirX + dz * dirZ
+      const d = -dx * dirZ + dz * dirX
+      u0 = Math.min(u0, u)
+      u1 = Math.max(u1, u)
+      d0 = Math.min(d0, d)
+      d1 = Math.max(d1, d)
+    }
+    // A thin item lying along the wall, not across it.
+    if (d1 - d0 > 1.7 || u1 - u0 < d1 - d0) return null
+    u0 = Math.max(-half, u0 + 0.02)
+    u1 = Math.min(half, u1 - 0.02)
+    if (u1 - u0 < 0.3) return null
+    let y0 = box.minY - info.y
+    if (y0 < 0.3) y0 = 0
+    const y1 = Math.min(info.storeyHeight - 0.1, box.maxY - info.y)
+    if (y1 - y0 < 0.3) return null
+    return { u0, u1, y0, y1, dist: Math.abs((d0 + d1) / 2) }
+  }
+
+  // Each door / window item cuts the wall run nearest to it (collinear segments share it).
+  const assignCuts = boxes => {
+    const cutsById = new Map()
+    if (!boxes.length) return cutsById
+    const candidates = []
+    for (const edge of currentState.walls) {
+      const knd = edge.kind || (edge.wallHeight === 'Half' ? 'half' : 'full')
+      if (knd !== 'full' || edge.port) continue
+      ensureLatticeCoords(edge)
+      const info = { ...wallInfo(edge, plan, currentState.storeys), f: edge.f || 0 }
+      candidates.push({ id: key(edge), info })
+    }
+    for (const box of boxes) {
+      const hits = []
+      for (const { id, info } of candidates) {
+        const hit = wallCandidate(info, box)
+        if (hit && hit.dist <= maxCutDistance) hits.push({ id, hit })
+      }
+      if (!hits.length) continue
+      const nearest = Math.min(...hits.map(h => h.hit.dist))
+      for (const { id, hit } of hits) {
+        if (hit.dist > nearest + 0.15) continue
+        if (!cutsById.has(id)) cutsById.set(id, [])
+        cutsById.get(id).push(hit)
+      }
+    }
+    for (const [id, found] of cutsById) {
+      found.sort((x, y) => x.u0 - y.u0)
+      const merged = []
+      for (const cut of found) {
+        const last = merged[merged.length - 1]
+        if (last && cut.u0 <= last.u1) {
+          last.u1 = Math.max(last.u1, cut.u1)
+          last.y0 = Math.min(last.y0, cut.y0)
+          last.y1 = Math.max(last.y1, cut.y1)
+        } else merged.push({ ...cut })
+      }
+      cutsById.set(id, merged)
+    }
+    return cutsById
+  }
+
+  // Wall barriers with the walk-through cuts left open (windows stay solid).
+  const cutBarriers = (edge, info, wallH, cuts) => {
+    const dirX = (edge.u2 - edge.u1) / info.length
+    const dirZ = (edge.w2 - edge.w1) / info.length
+    const at = u => [info.x + dirX * u, info.z + dirZ * u]
+    const bottom = info.y
+    const barriers = []
+    const run = (a, b, y0, y1, trim = 0) => {
+      if (b - a <= 0.02) return
+      const [x1, z1] = at(a)
+      const [x2, z2] = at(b)
+      barriers.push(segmentBarrier(x1, z1, x2, z2, 0.1, bottom + y0, bottom + y1, trim))
+    }
+    // The capsule is padded by the player's radius; pull its ends back so the gap stays wide.
+    const pull = 0.1
+    let cursor = -info.length / 2
+    for (const cut of cuts) {
+      if (cut.y0 >= walkThroughSill) continue
+      run(cursor, cut.u0 - pull, 0, wallH, 0.29)
+      run(cut.u0, cut.u1, cut.y1, wallH, 0.29)
+      cursor = cut.u1 + pull
+    }
+    run(cursor, info.length / 2, 0, wallH, 0.29)
+    return barriers
+  }
+
+  // Pulls a door / window placement onto the nearest plain wall: lateral position and yaw
+  // snap to the wall, the position along it is left to the grid. Null when no wall is close.
+  const snapToWall = (x, z, f = 0, reach = 1.4) => {
+    let best = null
+    for (const { edge, info } of wallRecords.values()) {
+      const knd = edge.kind || (edge.wallHeight === 'Half' ? 'half' : 'full')
+      if (knd !== 'full' || edge.port || (edge.f || 0) !== f) continue
+      const dirX = (info.u2 - info.u1) / info.length
+      const dirZ = (info.w2 - info.w1) / info.length
+      const dx = x - info.x
+      const dz = z - info.z
+      const along = dx * dirX + dz * dirZ
+      const across = -dx * dirZ + dz * dirX
+      if (Math.abs(along) > info.length / 2 + 0.3 || Math.abs(across) > reach) continue
+      if (!best || Math.abs(across) < Math.abs(best.across)) best = { across, info, dirX, dirZ }
+    }
+    if (!best) return null
+    const nx = -best.dirZ
+    const nz = best.dirX
+    return { x: x - nx * best.across, z: z - nz * best.across, yaw: best.info.axis }
+  }
+
   const rebuild = rawState => {
     currentState =
       rawState?.version === 2 && Array.isArray(rawState.floors)
@@ -443,6 +620,9 @@ export const createHouses = game => {
 
     for (const object of game.objects.values()) anchorObject(object)
     lastMask = ''
+    openingSig = openingSignature()
+    openingPending = openingSig
+    const openingCuts = assignCuts(collectOpeningBoxes())
 
     // Compute upper-floor stairwell cutouts from stairs that rise into an upper floor
     const stairCutouts = []
@@ -584,7 +764,8 @@ export const createHouses = game => {
       }
 
       const info = wallInfo(edge, plan, storeys)
-      const wall = makeWall(edge, info, cornerCaps.get(id))
+      const cuts = knd === 'full' && !edge.port ? (openingCuts.get(id) ?? []) : []
+      const wall = makeWall(edge, info, cornerCaps.get(id), cuts)
       const mesh = wall.mesh
       add(mesh, info.owner, f)
       wallMeshes.set(id, mesh)
@@ -654,7 +835,9 @@ export const createHouses = game => {
         edge.port.kind !== 'window' &&
         edge.port.kind !== 'storefront'
 
-      if (!isPassableOpening) {
+      if (cuts.some(cut => cut.y0 < walkThroughSill)) {
+        solids.push(...cutBarriers(edge, info, wallH, cuts))
+      } else if (!isPassableOpening) {
         solids.push(segmentBarrier(edge.u1, edge.w1, edge.u2, edge.w2, 0.1, info.y, info.y + wallH))
       } else {
         const lintelY = info.y + Math.min(info.storeyHeight - 0.35, 2.72)
@@ -742,7 +925,7 @@ export const createHouses = game => {
 
     root.updateMatrixWorld(true)
     game.dirty()
-    game.softCorners?.bakeHouse(root, currentState)
+    game.softCorners?.bakeHouse(root, currentState, openingSig)
     return plan
   }
 
@@ -753,6 +936,7 @@ export const createHouses = game => {
     stairIds = null,
     supportIds = null
   ) => {
+    lastHighlight = [wallIds, floorIds, railIds, stairIds, supportIds]
     selectedWalls = wallIds
     for (const [id, mesh] of wallMeshes) mesh.children[0].visible = selectedWalls.has(id)
     for (const [id, mesh] of floorMeshes) mesh.children[0].visible = Boolean(floorIds?.has(id))
@@ -978,6 +1162,20 @@ export const createHouses = game => {
   }
 
   const update = (dt, mode, f, preview, center, isOverview = false, wallView = 'Cutaway') => {
+    const now = performance.now()
+    if (now - openingCheckedAt > 100) {
+      openingCheckedAt = now
+      const sig = openingSignature()
+      if (sig === openingSig) openingPending = sig
+      else if (sig !== openingPending) {
+        openingPending = sig
+        openingStable = now
+      } else if (now - openingStable > 150) {
+        rebuild(currentState)
+        highlight(...lastHighlight)
+      }
+    }
+
     const player = game.avatar.position
     const playing = mode === 'play'
     inside = playing && !isOverview ? locate(player) : null
@@ -1087,6 +1285,7 @@ export const createHouses = game => {
     pickSupportHit,
     pickAny,
     getWallRecord: id => wallRecords.get(id) ?? null,
+    snapToWall,
     locate,
     floorAt,
     getDoors: () => entries,

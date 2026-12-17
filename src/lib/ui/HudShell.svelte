@@ -25,6 +25,8 @@
   import SettingsDialog from './SettingsDialog.svelte'
   import BuildTray from './BuildTray.svelte'
   import FurnishDock from './FurnishDock.svelte'
+  import CatalogPanel from './CatalogPanel.svelte'
+  import ItemPanel from './ItemPanel.svelte'
   import TransformHandles from './TransformHandles.svelte'
   import WardrobeSheet from './WardrobeSheet.svelte'
 
@@ -33,6 +35,7 @@
 
   let isEditing = $derived(editorState.mode !== 'play')
   let isBuild = $derived(editorState.mode === 'build')
+  let isCatalog = $derived(editorState.mode === 'furnish')
   let isMap = $derived(!isEditing && gameState.activeView === 'map')
   let saveState = $derived(isSaving ? 'saving' : saveStatusState.status)
   let saveIcon = $derived(
@@ -132,8 +135,16 @@
   }
 
   onMount(() => {
+    // Desktop-width screens get the side-nav catalog; phones keep the bottom dock.
+    const wide = matchMedia('(min-width: 900px) and (pointer: fine)')
+    const syncWide = () => (editorState.isWide = wide.matches)
+    syncWide()
+    wide.addEventListener('change', syncWide)
     window.addEventListener('keydown', handleHotkey)
-    return () => window.removeEventListener('keydown', handleHotkey)
+    return () => {
+      wide.removeEventListener('change', syncWide)
+      window.removeEventListener('keydown', handleHotkey)
+    }
   })
 </script>
 
@@ -166,7 +177,7 @@
     </div>
   {/if}
 
-  <div id="editorModes" class="pills" aria-label="Editor mode" hidden={!isEditing}>
+  <div id="editorModes" class="pills" aria-label="Editor mode" hidden={!isEditing || !editorState.buildModeEnabled}>
     <z-button
       id="structure"
       kind={isBuild ? 'solid' : 'ghost'}
@@ -178,10 +189,10 @@
     <z-button
       id="decor"
       kind={isBuild ? 'ghost' : 'solid'}
-      title="Furnish mode (V)"
+      title="Catalog (V)"
       onclick={() => editorState.onSetMode('furnish')}
     >
-      Furnish
+      Catalog
     </z-button>
   </div>
 </div>
@@ -194,6 +205,7 @@
 <div
   id="studioBar"
   class="pills"
+  class:catalog={isCatalog}
   role="group"
   aria-label="Editor history and visibility"
   hidden={!isEditing}
@@ -353,8 +365,12 @@
     {/if}
     <GameMenu bind:this={gameMenu} />
   </z-toolbar>
-  <z-button id="build" hidden={isEditing} onclick={() => editorState.onSetMode('build')}>
-    Build
+  <z-button
+    id="build"
+    hidden={isEditing}
+    onclick={() => editorState.onSetMode(editorState.buildModeEnabled ? 'build' : 'furnish')}
+  >
+    {editorState.buildModeEnabled ? 'Build' : 'Catalog'}
   </z-button>
   <z-button id="done" hidden={!isEditing} onclick={() => editorState.onSetMode('play')}>
     Play
@@ -367,7 +383,7 @@
   class="glass"
   aria-label="Orbit 45 degrees"
   title="Orbit 45 degrees"
-  hidden={!isEditing}
+  hidden={!isEditing || isCatalog}
   onclick={() => editorState.onOrbitStep(1)}
 >
   <Icon name="Orbit" />
@@ -384,6 +400,11 @@
   <BuildTray />
 {/if}
 <FurnishDock />
+{#if editorState.furnishOpen}
+  <div class="catalog-crosshair" aria-hidden="true"></div>
+{/if}
+<CatalogPanel />
+<ItemPanel />
 <TransformHandles />
 {#if wardrobeState.isOpen}
   <WardrobeSheet />

@@ -145,6 +145,9 @@ class EditorState {
 
   // Studio / Mode (Top-Left, Top-Center, Top-Right)
   mode = $state<EditorMode>('play')
+  // The lattice Build mode is parked while the Catalog (free placement) is developed.
+  // Flip to true to bring it back; saved wall/floor data keeps rendering either way.
+  buildModeEnabled = false
   storey = $state(0)
   storeys = $state<StoreyInfo[]>([{ f: 0, height: 3.2 }])
   hasUpperFloor = $state(false)
@@ -290,6 +293,10 @@ class EditorState {
 
   // Selected Item Inspector (Furnish)
   selectedRecord = $state.raw<any>(null)
+  // Records are edited in place; this bumps whenever the builder re-announces the selection.
+  selectionRevision = $state(0)
+  // Wide screens (desktop) get the side-nav catalog and right-hand item panel.
+  isWide = $state(false)
   selectedName = $state('')
   selectedFinishes = $state.raw<CatalogFinish[]>([])
   canResetTransform = $state(false)
@@ -308,6 +315,17 @@ class EditorState {
   onCardPointerUp: (event: PointerEvent) => void = () => {}
   onCardPointerCancel: (event: PointerEvent) => void = () => {}
   onDropAtCenter: (asset: CatalogAsset) => void = () => {}
+  // Stamp mode: the armed model follows the cursor and re-places on every click.
+  armedAsset = $state.raw<CatalogAsset | null>(null)
+  onArmAsset: (asset: CatalogAsset) => void = () => {}
+  onDisarm: () => void = () => {}
+  // Placement snap density: 1 = default grid, 2/4/8 = progressively finer cells.
+  snapDensity = $state(1)
+  onCycleSnap: () => void = () => {}
+  onEditTransform: (change: Partial<{ x: number; z: number; r: number; lift: number; scale: number }>) => void =
+    () => {}
+  // Resizes the selected wall item (docs/wall-openings.md).
+  onEditWall: (change: Partial<{ width: number; height: number }>) => void = () => {}
   onDeselect: () => void = () => {}
   onDuplicate: () => void = () => {}
   onResetTransform: () => void = () => {}

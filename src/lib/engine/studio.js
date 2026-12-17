@@ -216,6 +216,8 @@ export const createStudio = game => {
   paths.rebuild(state.paths, houses.floorAt)
 
   let mode = 'play'
+  // The Catalog is a first-person overlay on Play: no camera switch, you keep walking.
+  let catalogOpen = false
   let tool = 'Walls'
   let lastBuildTool = 'Walls'
   let selectFilter = ''
@@ -976,7 +978,7 @@ export const createStudio = game => {
     const belowFloorHasWalls = f > 0 && state.walls.some(w => (w.f || 0) === f - 1 && (w.kind || 'full') === 'full')
 
     ui?.sync({
-      mode,
+      mode: catalogOpen ? 'furnish' : mode,
       storey: f,
       storeys: state.storeys,
       hasUpperFloor: state.storeys.length > 1,
@@ -1752,8 +1754,26 @@ export const createStudio = game => {
     show()
   }
 
+  const setCatalogOpen = open => {
+    if (open === catalogOpen) return
+    catalogOpen = open
+    game.builder.toggle()
+    pushUi()
+  }
+
   const setMode = next => {
-    if (game.history.getIsRestoring() || mode === next) return
+    if (game.history.getIsRestoring()) return
+    if (next === 'furnish') {
+      if (mode !== 'play') setMode('play')
+      setCatalogOpen(true)
+      return
+    }
+    if (next === 'play' && catalogOpen) {
+      setCatalogOpen(false)
+      if (mode === 'play') return
+    }
+    if (catalogOpen) setCatalogOpen(false)
+    if (mode === next) return
     cancel()
     shapePoints = []
     pendingStart = null
@@ -1771,9 +1791,7 @@ export const createStudio = game => {
       game.orbit.pitch = Math.PI / 4
       gridReveal.value = 0
     }
-    if (mode === 'furnish') game.builder.toggle()
     mode = next
-    if (next === 'furnish') game.builder.toggle()
     game.setBuilding(next !== 'play')
     if (next === 'play') {
       const feet = game.avatar.position
@@ -2246,35 +2264,6 @@ export const createStudio = game => {
     if (gesture.cameraDrag === 'orbit') return orbitDrag(gesture, event)
 
     // Tool active drag
-<<<<<<< HEAD
-=======
-    if (tool === 'Wallpaper') {
-      if (!gesture.wallpaperPath?.length) return
-      setRay(event)
-      const hit = houses.pickWallHit(ray, f)
-      if (hit) {
-        const nextPath = extendWallFacePath(
-          state.walls,
-          plan,
-          f,
-          gesture.wallpaperPath,
-          hit.id,
-          hit.side
-        )
-        if (nextPath !== gesture.wallpaperPath) {
-          gesture.wallpaperPath = nextPath
-          showWallFacePreview(nextPath)
-        }
-      }
-      const wallCount = gesture.wallpaperPath.length
-      setTelemetryAt(
-        event,
-        wallCount > 1 ? `${wallCount} walls · ${wallFinishLabel(activeWallFinish)}` : wallFinishLabel(activeWallFinish)
-      )
-      return
-    }
-
->>>>>>> a1403c06cad0377bb26f40ba8caa8e0e44eebd0f
     if (tool === 'Ground') {
       if (groundKind === 'greenery') {
         const pt = groundPointAt(event)
@@ -3165,13 +3154,7 @@ export const createStudio = game => {
   }
 
   const inspect = record => {
-    const wasPlaying = mode === 'play'
-    const yaw = game.orbit.yaw
     setMode('furnish')
-    game.orbit.yaw = yaw
-    center.set(record.x, 0, record.z)
-    f = record.storey || 0
-    if (wasPlaying) zoom = 26
     game.builder.selectObject(record)
     show()
   }

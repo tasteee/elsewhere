@@ -65,6 +65,7 @@
   import { createViewpoint } from '../engine/viewpoint.js'
   import { bindOrbit, bindPad, stick, orbit } from '../engine/controls.js'
   import { getPlant } from '../engine/plants.js'
+  import { createWallObject, createWallSystem, isWallAsset } from '../engine/wallPanels.js'
 
   interface Props {
     graphicsConfig: GraphicsConfig
@@ -252,9 +253,11 @@
     let building = false
     const objects = new Map<string, T.Object3D>()
     let records = buildInitialRecords(saved, baseline?.items)
+    const walls = createWallSystem(objects)
 
     const toast = (message: string) => gameState.toast(message)
     const save = () => {
+      walls.sync()
       needsShadows = true
       if (baseline) return
       saveIslandRecords(records, sessionState.playMode === 'guest', studio?.getState?.())
@@ -262,7 +265,7 @@
 
     const add = async (record: any) => {
       record.asset = getPlant(record, shore(record.x, record.z))
-      const g = await getModel(record.asset)
+      const g = isWallAsset(record.asset) ? createWallObject(record) : await getModel(record.asset)
       const floor = studio?.houses.floorAt(record.x, record.z, record.storey || 0)
       const base = floor ?? height(record.x, record.z)
       g.position.set(record.x, base + (record.lift || 0), record.z)
@@ -288,6 +291,10 @@
       }
     })
     if (baselineSession) Promise.all(placementLoads).then(baselineSession.onModelsReady)
+    // Cut each wall item's holes once its doors and windows have loaded.
+    Promise.all(placementLoads).then(() => {
+      if (walls.sync()) needsShadows = true
+    })
 
     // Player Avatar + Fallback procedural rig
     const avatar = new T.Group()
@@ -551,8 +558,11 @@
       cancelCamera: () => cameraDrag?.cancel(),
       inspect: (record: any) => studio.inspect(record),
       level: () => studio.level(),
+      isFirstPerson: () => !building,
       floorAt: (x: number, z: number, f: number) => studio.houses.floorAt(x, z, f),
       floors: () => studio.houses.floors,
+      snapToWall: (x: number, z: number, f: number) => studio.houses.snapToWall(x, z, f),
+      walls,
       refreshShadows: () => {
         needsShadows = true
       },
@@ -563,8 +573,11 @@
       ui: {
         setOpen: (open: boolean) => (editorState.furnishOpen = open),
         setCatalog: (assets: any[]) => editorState.setCatalog(assets),
+        setArmed: (asset: any | null) => (editorState.armedAsset = asset),
+        setSnap: (density: number) => (editorState.snapDensity = density),
         setSelection: (record: any, name: string, finishes: CatalogFinish[], canReset: boolean) => {
           editorState.selectedRecord = record
+          editorState.selectionRevision++
           editorState.selectedName = name
           editorState.selectedFinishes = finishes
           editorState.canResetTransform = canReset
@@ -587,6 +600,11 @@
     editorState.onCardPointerUp = builder.finishCatalogDrag
     editorState.onCardPointerCancel = builder.cancelCatalogDrag
     editorState.onDropAtCenter = builder.dropAtCenter
+    editorState.onEditTransform = builder.editCurrent
+    editorState.onEditWall = builder.editWall
+    editorState.onCycleSnap = builder.cycleSnap
+    editorState.onArmAsset = builder.armStamp
+    editorState.onDisarm = builder.disarmStamp
     editorState.onDeselect = builder.deselect
     editorState.onDuplicate = builder.duplicate
     editorState.onResetTransform = builder.resetTransform
@@ -657,7 +675,12 @@
       getHouses: () => studio.houses,
       pickObjectHit: (event: any) => builder.pickObjectHit(event),
       isEnabled: () =>
-        !baseline && !building && !photo.isOpen() && !fittingRoom.isOpen() && !carry?.isCarrying(),
+        !baseline &&
+        !building &&
+        !editorState.furnishOpen &&
+        !photo.isOpen() &&
+        !fittingRoom.isOpen() &&
+        !carry?.isCarrying(),
       getSeat: seating.getSeat,
       isPhoto: photo.isOpen,
       lookAt: playerAvatar.lookAt,
@@ -752,8 +775,8 @@
 
     const handleTap = (event: PointerEvent) => {
       if (baseline || photo.isOpen() || fittingRoom.isOpen()) return
-      if (building && !builder.isOpen()) return
-      if (building) return builder.tap(event)
+      if (builder.isOpen()) return builder.tap(event)
+      if (building) return
       if (carry?.handleTap(event)) return
     }
 
@@ -780,7 +803,12 @@
       floorAt: (x, z, storey) => studio?.houses.floorAt(x, z, storey),
       pickObjectHit: event => builder.pickObjectHit(event),
       isEnabled: () =>
-        !baseline && !building && !photo.isOpen() && !fittingRoom.isOpen() && !seating.getSeat(),
+        !baseline &&
+        !building &&
+        !editorState.furnishOpen &&
+        !photo.isOpen() &&
+        !fittingRoom.isOpen() &&
+        !seating.getSeat(),
       cancelCamera: () => cameraDrag?.cancel(),
       cancelInteraction: () => interaction.hide(),
       onSuppressedChange: () => {
@@ -788,9 +816,13 @@
         if (!building) motion.refresh(objects, studio?.getSolids() ?? [])
       },
       onCommit: items => {
+        builder.settleCarried(items.map(item => item.record))
         for (const { object } of items) studio?.houses.anchorObject(object)
         save()
       },
+      snapToGrid: builder.snapToGrid,
+      showGrid: builder.showCarryGrid,
+      cycleSnap: builder.cycleSnap,
       cloneItems: async sourceRecords => {
         const created: Array<{ object: T.Object3D; record: any }> = []
         for (const source of sourceRecords) {
@@ -801,6 +833,10 @@
             style: source.style ? structuredClone(source.style) : undefined,
             light: source.light ? structuredClone(source.light) : undefined
           }
+          if (copy.wall) copy.wall = { ...copy.wall }
+          // A copy of a door or window starts free; it is not cut into its source's wall.
+          delete copy.host
+          delete copy.hostOffset
           if (!copy.style) delete copy.style
           if (!copy.light) delete copy.light
           const object = await add(copy)
@@ -862,7 +898,7 @@
       isShiftDown = event.shiftKey || key === 'shift'
 
       if (!event.repeat && !hasMod) {
-        if (key === 'b') {
+        if (key === 'b' && editorState.buildModeEnabled) {
           event.preventDefault()
           studio.setMode(editorState.mode === 'build' ? 'play' : 'build')
           return
@@ -913,7 +949,7 @@
           }
         }
       }
-      if (key === 'e' && !building && !event.repeat && interaction.performPrimary()) {
+      if (key === 'e' && !building && !editorState.furnishOpen && !event.repeat && interaction.performPrimary()) {
         gameState.trackHint('interact')
       }
       if (key === 'r' && building && !event.repeat && !hasMod) {

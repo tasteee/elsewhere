@@ -41,6 +41,10 @@ export interface CarryControllerOptions {
   removeItems: (items: Array<{ object: T.Object3D; record: any }>) => void
   onSelectionChange?: (selection: PlaySelection | null) => void
   emitRing?: (x: number, y: number, z: number, radius: number) => void
+  // The placement grid shared with the catalog (builder.js): snapping, its guide and G to cycle.
+  snapToGrid?: (value: number, isIndoor: boolean, isFine: boolean) => number
+  showGrid?: (spot: { x: number; z: number; surfaceY: number; isIndoor: boolean } | null) => void
+  cycleSnap?: () => void
 }
 
 interface PendingHold {
@@ -141,8 +145,12 @@ export const createCarryController = (opts: CarryControllerOptions) => {
     cloneItems,
     removeItems,
     onSelectionChange,
-    emitRing
+    emitRing,
+    snapToGrid,
+    showGrid,
+    cycleSnap
   } = opts
+  let isFineHeld = false
 
   const ray = new T.Raycaster()
   const pointerNdc = new T.Vector2()
@@ -358,6 +366,7 @@ export const createCarryController = (opts: CarryControllerOptions) => {
     let x = 0
     let z = 0
     let storey = 0
+    const isIndoor = Boolean(hit && hit.object !== ground)
 
     if (hit) {
       const dx = hit.point.x - avatar.position.x
@@ -388,10 +397,15 @@ export const createCarryController = (opts: CarryControllerOptions) => {
       storey = 0
     }
 
+    if (snapToGrid) {
+      x = snapToGrid(x, isIndoor, isFineHeld)
+      z = snapToGrid(z, isIndoor, isFineHeld)
+    }
+
     const indoorFloor = floorAt(x, z, storey)
     const isValid = storey > 0 ? indoorFloor !== undefined : indoorFloor !== undefined || land(x, z)
     const surfaceY = indoorFloor ?? height(x, z)
-    return { x, z, storey: indoorFloor !== undefined ? storey : 0, surfaceY, isValid }
+    return { x, z, storey: indoorFloor !== undefined ? storey : 0, surfaceY, isValid, isIndoor }
   }
 
   const startGrabOnItem = (
@@ -459,6 +473,7 @@ export const createCarryController = (opts: CarryControllerOptions) => {
     const { hasMoved, anchor, isCloneGrab } = activeGrab
     grab = null
     setCursor('')
+    showGrid?.(null)
 
     for (const item of selectedItems) {
       item.object.userData.suppressed = false
@@ -857,6 +872,7 @@ export const createCarryController = (opts: CarryControllerOptions) => {
   }
 
   const onWindowPointerMove = (event: PointerEvent) => {
+    isFineHeld = event.altKey
     if (pendingHold && event.pointerId === pendingHold.pointerId) {
       pendingHold.clientX = event.clientX
       pendingHold.clientY = event.clientY
@@ -992,10 +1008,17 @@ export const createCarryController = (opts: CarryControllerOptions) => {
   }
 
   const onWindowKeyDown = (event: KeyboardEvent) => {
+    isFineHeld = event.altKey
     if (selectedItems.length === 0) return
     const target = event.target as HTMLElement | null
     if (target?.matches?.('input, select, textarea, [contenteditable], z-input')) return
     const key = event.key.toLowerCase()
+    if (key === 'g' && grab?.hasMoved && cycleSnap) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      if (!event.repeat) cycleSnap()
+      return
+    }
     if (key === 'escape') {
       event.preventDefault()
       event.stopImmediatePropagation()
@@ -1024,6 +1047,7 @@ export const createCarryController = (opts: CarryControllerOptions) => {
   }
 
   const onWindowKeyUp = (event: KeyboardEvent) => {
+    isFineHeld = event.altKey
     const key = event.key.toLowerCase()
     if (!heldKeys.has(key)) return
     heldKeys.delete(key)
@@ -1077,6 +1101,7 @@ export const createCarryController = (opts: CarryControllerOptions) => {
       }
     }
 
+    if (!grab?.hasMoved) showGrid?.(null)
     if (!grab) {
       for (const item of selectedItems) updateGuides(item)
       return
@@ -1161,6 +1186,7 @@ export const createCarryController = (opts: CarryControllerOptions) => {
       item.object.updateMatrixWorld(true)
       updateGuides(item)
     }
+    showGrid?.({ x: anchor.targetX, z: anchor.targetZ, surfaceY: anchor.surfaceY, isIndoor: spot.isIndoor })
   }
 
   surface.addEventListener('pointerdown', onSurfacePointerDown)

@@ -2,6 +2,7 @@
   import { rail } from './rail'
   import '@tasteee/zest/z-button'
   import { editorState } from '../state/editor.svelte'
+  import { getWallSize, isWallAsset, wallDefaults, wallHeights, wallWidths } from '../engine/wallPanels.js'
 
   const scheduleLabels: Record<string, string> = {
     off: 'Off',
@@ -13,6 +14,26 @@
   let lightSummary = $derived(light ? 'Light: ' + (scheduleLabels[light.schedule] ?? 'Off') : '')
   let isLightOff = $derived(light?.schedule === 'off')
   let isVisible = $derived(Boolean(editorState.selectedRecord) && editorState.inspectorView === 'selection')
+
+  // A selected wall item gets two chips that step through its height and width presets.
+  const heights = wallHeights.map(preset => ({
+    label: preset.label,
+    value: Math.round(wallDefaults.height * preset.share * 1000) / 1000
+  }))
+  let wall = $derived.by(() => {
+    void editorState.selectionRevision
+    const item = editorState.selectedRecord
+    return item && isWallAsset(item.asset) ? getWallSize(item) : null
+  })
+  let heightIndex = $derived(wall ? heights.findIndex(h => Math.abs(h.value - wall.height) < 0.002) : -1)
+  let heightLabel = $derived(heightIndex >= 0 ? heights[heightIndex].label : `${wall?.height.toFixed(2)} m`)
+
+  const cycleHeight = () => editorState.onEditWall({ height: heights[(heightIndex + 1) % heights.length].value })
+  const cycleWidth = () => {
+    if (!wall) return
+    const next = wallWidths.find(width => width > wall.width + 0.001) ?? wallWidths[0]
+    editorState.onEditWall({ width: next })
+  }
 </script>
 
 <div id="sizing" hidden={!isVisible}>
@@ -68,6 +89,15 @@
       <span id="lightSummary">{lightSummary}</span>
       <span slot="end" aria-hidden="true">›</span>
     </z-button>
+
+    {#if wall}
+      <z-button kind="soft" size="sm" aria-label="Wall height: {heightLabel}. Change" onclick={cycleHeight}>
+        ↕ {heightLabel}
+      </z-button>
+      <z-button kind="soft" size="sm" aria-label="Wall width: {wall.width} metres. Change" onclick={cycleWidth}>
+        ↔ {wall.width} m
+      </z-button>
+    {/if}
 
     <z-button id="duplicateItem" kind="ghost" size="sm" onclick={() => editorState.onDuplicate()}>
       Duplicate

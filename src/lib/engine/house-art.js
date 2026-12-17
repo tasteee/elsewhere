@@ -496,7 +496,9 @@ export const resolveWallFaces = (edge, info) => {
   return { styleA, tintA, styleB, tintB, hasRoomA, hasRoomB }
 }
 
-export const makeWall = (edge, info, cornerCaps = { start: false, end: false }) => {
+// `cuts` are rectangular holes ({ u0, u1, y0, y1 }, wall-local metres) left by placed
+// door / window items. They only apply to plain full-height walls.
+export const makeWall = (edge, info, cornerCaps = { start: false, end: false }, cuts = []) => {
   const art = batch(wallMaterial)
   const len = info.length
   const storeyH = info.storeyHeight
@@ -535,7 +537,18 @@ export const makeWall = (edge, info, cornerCaps = { start: false, end: false }) 
         ? 1.15
         : storeyH
 
-  if (!port) {
+  if (!port && cuts.length && kind === 'full') {
+    let cursor = -len / 2
+    for (const cut of cuts) {
+      panel((cursor + cut.u0) / 2, wallTop / 2, cut.u0 - cursor, wallTop)
+      const mid = (cut.u0 + cut.u1) / 2
+      const width = cut.u1 - cut.u0
+      panel(mid, cut.y0 / 2, width, cut.y0)
+      panel(mid, (cut.y1 + wallTop) / 2, width, wallTop - cut.y1)
+      cursor = cut.u1
+    }
+    panel((cursor + len / 2) / 2, wallTop / 2, len / 2 - cursor, wallTop)
+  } else if (!port) {
     panel(0, wallTop / 2, len, wallTop)
   } else {
     const isStorefront = port.kind === 'storefront'

@@ -15,14 +15,18 @@ import {
 } from './itemStyle.js'
 import * as T from 'three/webgpu'
 import { height, land } from './landscape.js'
+import { getLocalBox, isConnectable, snapToSockets } from './sockets.js'
+import { isOpeningAsset } from './openings.js'
+import { createWallObject, getWallSize, isWallAsset } from './wallPanels.js'
 
 const get = id => document.getElementById(id)
 const turn = Math.PI / 12
 const clamp = T.MathUtils.clamp
 
+// `host` and `hostOffset` tie a door or window to the wall item it cuts (docs/wall-openings.md).
 const getTransform = record => {
-  const { x, z, r = 0, lift = 0, scale = 1, storey = 0 } = record
-  return { x, z, r, lift, scale, storey }
+  const { x, z, r = 0, lift = 0, scale = 1, storey = 0, host, hostOffset } = record
+  return { x, z, r, lift, scale, storey, host, hostOffset }
 }
 
 export const createBuilder = game => {
@@ -51,6 +55,22 @@ export const createBuilder = game => {
   placementGrid.material.depthWrite = false
   placementGrid.visible = false
   game.scene.add(placementGrid)
+
+  // Snap density: 1 = the default grid, 2 = half-size cells, 4, 8 … (cycle with G).
+  const snapLevels = [1, 2, 4, 8]
+  let snapDensity = 1
+  const setSnapDensity = density => {
+    snapDensity = density
+    placementGrid.geometry.dispose()
+    // Keep the placement patch the same size; just draw finer lines inside it.
+    placementGrid.geometry = new T.GridHelper(3, 3 * density, 0xfdf6cd, 0xf9fff1).geometry
+    ui.setSnap(density)
+  }
+  const cycleSnap = () => {
+    const next = snapLevels[(snapLevels.indexOf(snapDensity) + 1) % snapLevels.length]
+    setSnapDensity(next)
+    return next
+  }
 
   let isOpen = false
   let isGridEnabled = true
@@ -145,28 +165,75 @@ export const createBuilder = game => {
 
   const isUnavailable = () => isBusy || game.history.getIsRestoring() || game.isPaused?.()
 
-  const getPanelTop = () => get('panel')?.getBoundingClientRect().top ?? innerHeight * 0.72
+  const reach = 16
+  const isFirstPerson = () => game.isFirstPerson?.() ?? false
+
+  const isShown = el => Boolean(el) && !el.hidden && el.getClientRects().length > 0
+
+  // Wide screens browse the catalog in a side panel; narrow ones in a bottom dock.
+  const usesSidePanel = () => isShown(get('catalogPanel'))
+
+  const isOverSideUi = event =>
+    ['catalogPanel', 'itemPanel'].some(id => {
+      const el = get(id)
+      if (!isShown(el)) return false
+      const box = el.getBoundingClientRect()
+      return (
+        event.clientX >= box.left &&
+        event.clientX <= box.right &&
+        event.clientY >= box.top &&
+        event.clientY <= box.bottom
+      )
+    })
+
+  const getPanelTop = () => {
+    const panel = get('panel')
+    if (!isShown(panel)) return innerHeight
+    return panel.getBoundingClientRect().top
+  }
 
   const getHit = event => {
     const x = (event.clientX / innerWidth) * 2 - 1
     const y = 1 - (event.clientY / innerHeight) * 2
     pointer.set(x, y)
     ray.setFromCamera(pointer, camera)
+    if (isFirstPerson()) {
+      // Walking around: place on whatever floor or ground the crosshair meets, within reach.
+      const hit = ray.intersectObjects([...game.floors(), game.ground], false)[0]
+      return hit && hit.distance <= reach ? hit : undefined
+    }
     const floors = game.floors().filter(mesh => mesh.userData.floor === game.level())
     const floor = ray.intersectObjects(floors, false)[0]
     if (floor) return floor
     return ray.intersectObject(game.ground, false)[0]
   }
 
-  const getSpot = (hit, grabOffset) => {
+  // One grid for catalog placement, Furnish drags and Play pickups (carry.ts). Alt = fine
+  // placement (5 cm), otherwise the density cycled with G; indoor floors use quarter cells.
+  const snapToGrid = (value, isIndoor, isFine = false) => {
+    const cells = isFine ? 20 : (isIndoor ? 4 : 1) * snapDensity
+    return Math.round(value * cells) / cells
+  }
+
+  // A Play pickup shows the same grid under the carried item while it moves.
+  let carryGrid = null
+  const showCarryGrid = spot => {
+    carryGrid = spot
+    if (!spot) return
+    placementGrid.position.set(spot.x, spot.surfaceY + 0.06, spot.z)
+    placementGrid.scale.setScalar(spot.isIndoor ? 0.25 : 1)
+  }
+
+  const getSpot = (hit, grabOffset, isFine = false) => {
     if (!hit) return null
-    const storey = game.level()
+    const storey = isFirstPerson()
+      ? hit.object === game.ground
+        ? 0
+        : (hit.object.userData.floor ?? 0)
+      : game.level()
     const indoor = hit.object !== game.ground
-    const snap = indoor ? 4 : 1
-    const rawX = hit.point.x + (grabOffset?.x ?? 0)
-    const rawZ = hit.point.z + (grabOffset?.z ?? 0)
-    const x = Math.round(rawX * snap) / snap
-    const z = Math.round(rawZ * snap) / snap
+    const x = snapToGrid(hit.point.x + (grabOffset?.x ?? 0), indoor, isFine)
+    const z = snapToGrid(hit.point.z + (grabOffset?.z ?? 0), indoor, isFine)
     if (storey && game.floorAt(x, z, storey) === undefined) return null
     if (!land(x, z)) return null
     return { x, z, storey }
@@ -464,10 +531,57 @@ export const createBuilder = game => {
     gizmo.update()
   }
 
+  // ---- Q/E turn and R/F raise a model coming out of the catalog, as they do a selected item:
+  // a tap steps, holding keeps going ----
+
+  const ghostKeys = { q: [-1, 0], e: [1, 0], r: [0, 1], f: [0, -1] }
+  const ghostLiftStep = 0.2
+  const ghostTurnSpeed = 1.9
+  const ghostLiftSpeed = 2.4
+  const ghostHoldDelay = 0.22
+  const heldGhostKeys = new Map()
+  let lastGhostFrame = performance.now()
+
+  // The model being placed: an armed stamp or a drag out of the catalog.
+  const getGhost = () => stamp ?? (drag?.started && !drag.record ? drag : null)
+
+  const nudgeGhost = (spin, rise) => {
+    const ghost = getGhost()
+    if (!ghost) return
+    ghost.r += spin
+    ghost.lift = clamp(ghost.lift + rise, -4, 40)
+    if (ghost === stamp) updateStamp()
+    else if (drag.lastEvent) updateDrag(drag.lastEvent)
+  }
+
+  const holdGhostKeys = () => {
+    const now = performance.now()
+    const dt = Math.min(0.1, (now - lastGhostFrame) / 1000)
+    lastGhostFrame = now
+    if (!getGhost()) return heldGhostKeys.clear()
+    let spin = 0
+    let rise = 0
+    for (const [key, age] of heldGhostKeys) {
+      heldGhostKeys.set(key, age + dt)
+      if (age + dt < ghostHoldDelay) continue
+      spin += ghostKeys[key][0] * ghostTurnSpeed * dt
+      rise += ghostKeys[key][1] * ghostLiftSpeed * dt
+    }
+    if (spin || rise) nudgeGhost(spin, rise)
+  }
+
   const update = () => {
+    holdGhostKeys()
+    if (stamp && !drag && !gesture && isFirstPerson()) {
+      // The camera moves as you walk, so re-aim the preview at the crosshair every frame.
+      stamp.last = getCrosshair()
+      updateStamp()
+    }
     const isShowing = !game.isPaused?.() && isOpen && Boolean(current) && !drag?.started
     gizmo.setVisible(isShowing && inspectorView === 'selection')
-    placementGrid.visible = Boolean(drag?.spot) && isGridEnabled && !game.isPaused?.()
+    const activeSpot = drag?.spot ?? stamp?.spot
+    const hasGrid = (Boolean(activeSpot) && !activeSpot.host) || Boolean(carryGrid)
+    placementGrid.visible = hasGrid && isGridEnabled && !game.isPaused?.()
     anchorEditor.update()
     if (!isShowing || drag) return
     gizmo.update()
@@ -479,12 +593,97 @@ export const createBuilder = game => {
     if (isCurrentFloor) showSelection(record)
   }
 
+  // Moves the doors and windows attached to a wall item along with it.
+  const followHost = wall => {
+    const wallObject = objects.get(wall.uid)
+    if (!wallObject) return
+    wallObject.updateMatrixWorld(true)
+    for (const object of objects.values()) {
+      const record = object.userData.record
+      if (record?.host !== wall.uid || !record.hostOffset) continue
+      const { u, v, d, flip } = record.hostOffset
+      const point = wallObject.localToWorld(new T.Vector3(u, v, d))
+      const storey = wall.storey || 0
+      const level = game.floorAt(point.x, point.z, storey) ?? height(point.x, point.z)
+      Object.assign(record, {
+        x: point.x,
+        z: point.z,
+        storey,
+        lift: point.y - level,
+        r: wallObject.rotation.y + (flip ? Math.PI : 0)
+      })
+      delete object.userData.pickBounds
+      applyTransform(object, record)
+    }
+  }
+
+  // After an attached opening is lifted, scaled or nudged, keep it on its wall if it still lies
+  // flat in it, otherwise let it go.
+  const rehost = record => {
+    const wallObject = objects.get(record.host)
+    const object = objects.get(record.uid)
+    const wall = wallObject?.userData.record
+    const release = () => {
+      delete record.host
+      delete record.hostOffset
+    }
+    if (!wallObject || !object || !wall) return release()
+    wallObject.updateMatrixWorld(true)
+    const local = wallObject.worldToLocal(object.position.clone())
+    const turnGap = (record.r || 0) - (wall.r || 0)
+    const size = getWallSize(wall)
+    const isOnWall =
+      Math.abs(Math.sin(turnGap)) < 0.01 &&
+      Math.abs(local.z - (record.hostOffset?.d ?? 0)) < 0.05 &&
+      Math.abs(local.x) <= size.width / 2 + 0.5 &&
+      local.y > -0.5 &&
+      local.y < size.height + 0.5
+    if (!isOnWall) return release()
+    record.hostOffset = { u: local.x, v: local.y, d: local.z, flip: Math.cos(turnGap) < 0 }
+  }
+
+  // After a Play pickup moves items: walls bring their doors and windows along, and a moved
+  // door or window stays on its wall only if it still lies flat in it.
+  const settleCarried = records => {
+    for (const record of records) if (isWallAsset(record.asset)) followHost(record)
+    for (const record of records) if (record.host) rehost(record)
+    game.walls?.setGhost(null)
+    game.walls?.sync()
+  }
+
+  // Each frame of a Play pickup (carry.ts): carried walls bring their doors and windows along,
+  // and a lone carried door or window snaps onto a wall it is aimed at, with its hole shown,
+  // exactly as when it comes out of the catalog. Returns that wall spot, or null.
+  const carryFrame = (items, aimX, aimY, isFine) => {
+    for (const { record } of items) if (isWallAsset(record.asset)) followHost(record)
+    const only = items.length === 1 ? items[0] : null
+    let spot = null
+    if (only && isOpeningAsset(only.record.asset) && !isFine) {
+      pointer.set(aimX, aimY)
+      ray.setFromCamera(pointer, camera)
+      const extra = { r: only.r, scale: only.record.scale || 1 }
+      spot = snapToPanel(only.record.asset, getLocalBox(only.object), extra, only.record.uid, null)
+      if (spot) spot.surfaceY = game.floorAt(spot.x, spot.z, spot.storey) ?? height(spot.x, spot.z)
+    }
+    game.walls?.setGhost(spot?.host, only?.object, only?.record.asset)
+    game.walls?.sync()
+    return spot
+  }
+
+  // A cancelled pickup: put attached openings back with their wall and drop the ghost hole.
+  const endCarry = records => {
+    for (const record of records) if (isWallAsset(record.asset)) followHost(record)
+    game.walls?.setGhost(null)
+    game.walls?.sync()
+  }
+
   const restoreTransform = (record, change) => {
     const object = objects.get(record.uid)
     if (!object) return
     Object.assign(record, change)
     delete object.userData.pickBounds
     applyTransform(object, record)
+    if (isWallAsset(record.asset)) followHost(record)
     selectIfVisible(record)
     game.save()
   }
@@ -495,9 +694,39 @@ export const createBuilder = game => {
     const before = getTransform(record)
     const after = { ...before, ...change }
     restoreTransform(record, after)
+    if (record.host && !('host' in change)) {
+      rehost(record)
+      after.host = record.host
+      after.hostOffset = record.hostOffset
+    }
     remember(
       () => restoreTransform(record, before),
       () => restoreTransform(record, after)
+    )
+  }
+
+  const restoreWall = (record, wall) => {
+    if (wall) record.wall = { ...wall }
+    else delete record.wall
+    selectIfVisible(record)
+    game.save()
+  }
+
+  // Resizes the selected wall item; its holes are recut to fit.
+  const editWall = change => {
+    if (!current || !isWallAsset(current.asset) || isUnavailable()) return
+    const record = current
+    const before = record.wall ? { ...record.wall } : null
+    const size = getWallSize(record)
+    const after = {
+      width: clamp(change.width ?? size.width, 0.3, 6),
+      height: clamp(change.height ?? size.height, 0.1, 6)
+    }
+    if (after.width === size.width && after.height === size.height) return
+    restoreWall(record, after)
+    remember(
+      () => restoreWall(record, before),
+      () => restoreWall(record, after)
     )
   }
 
@@ -602,17 +831,25 @@ export const createBuilder = game => {
     game.vfx?.emitFurniturePlace(placed, record.scale || 1)
   }
 
-  const place = async (asset, spot) => {
+  const place = async (asset, spot, select = true) => {
     if (isUnavailable()) return
     const uid = game.uid()
-    const record = { uid, asset, ...spot, lift: 0, r: 0, expanded: true, highlands: true }
+    const record = {
+      uid,
+      asset,
+      ...spot,
+      lift: spot.lift ?? 0,
+      r: spot.r ?? 0,
+      expanded: true,
+      highlands: true
+    }
     setBusy(true)
     try {
       await game.add(record)
       game.appendRecord(record)
       rememberPlacement(record)
       emitPlaceFeedback(record)
-      if (isOpen) showSelection(record)
+      if (isOpen && select) showSelection(record)
     } catch (error) {
       console.warn(error)
       showSelection(null)
@@ -645,6 +882,7 @@ export const createBuilder = game => {
   const pickObject = event => getObject(getHit(event))
 
   const tap = event => {
+    if (stamp) return isUnavailable() ? undefined : placeStamp(event)
     if (isUnavailable()) return
     const objHit = pickObjectHit(event)
     const record = objHit?.record ?? null
@@ -669,6 +907,7 @@ export const createBuilder = game => {
   }
 
   const clearPreview = () => {
+    hideSocketMarker()
     if (preview) game.scene.remove(preview)
     preview = null
     placementGrid.visible = false
@@ -677,19 +916,24 @@ export const createBuilder = game => {
       game.refreshShadows()
     }
     hiddenObject = null
+    game.walls?.setGhost(null)
+    game.walls?.sync()
     gizmo.show(null)
     document.body.classList.remove('placing')
   }
 
   const loadPreview = async session => {
     try {
-      const model = await game.getModel(session.asset)
+      // A wall being moved keeps its own size in the preview.
+      const isWall = session.record && isWallAsset(session.asset)
+      const model = isWall ? createWallObject(session.record) : await game.getModel(session.asset)
       if (session !== drag) return
       model.traverse(part => {
         if (!part.isMesh) return
         part.castShadow = false
         part.renderOrder = 12
       })
+      session.box = getLocalBox(model)
       preview = model
       preview.visible = false
       game.scene.add(preview)
@@ -702,12 +946,256 @@ export const createBuilder = game => {
     }
   }
 
+  // ---- Sockets: connectable pieces (walls, floors, rails, stairs…) snap face to face ----
+
+  const socketMarker = new T.Line(
+    new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]),
+    new T.LineBasicMaterial({ color: 0x9cffb0, depthTest: false, transparent: true })
+  )
+  socketMarker.renderOrder = 14
+  socketMarker.visible = false
+  socketMarker.frustumCulled = false
+  game.scene.add(socketMarker)
+
+  const hideSocketMarker = () => {
+    socketMarker.visible = false
+  }
+
+  const collectSocketTargets = (spot, ignoreUid) => {
+    const targets = []
+    for (const object of objects.values()) {
+      const record = object.userData.record
+      if (!record || record.uid === ignoreUid || !object.visible) continue
+      if ((record.storey || 0) !== (spot.storey || 0)) continue
+      if (!isConnectable(record.asset)) continue
+      if (Math.hypot(record.x - spot.x, record.z - spot.z) > 10) continue
+      const localBox = getLocalBox(object)
+      if (!localBox) continue
+      targets.push({
+        x: record.x,
+        z: record.z,
+        r: record.r || 0,
+        scale: record.scale || 1,
+        box: localBox,
+        baseY: object.position.y
+      })
+    }
+    return targets
+  }
+
+  // Returns the spot, joined to a nearby piece when one is in range. Alt turns sockets off.
+  const applySockets = (spot, asset, ghostBox, ignoreUid, isFine) => {
+    hideSocketMarker()
+    if (spot && !isFine && isOpeningAsset(asset)) {
+      // Doors and windows seat themselves in the nearest wall, then slide along it on the grid.
+      const wall = game.snapToWall?.(spot.x, spot.z, spot.storey || 0)
+      if (!wall) return spot
+      const flip = Math.abs(Math.sin(((spot.r || 0) - wall.yaw) / 2)) > Math.SQRT1_2
+      return { ...spot, x: wall.x, z: wall.z, r: wall.yaw + (flip ? Math.PI : 0) }
+    }
+    if (!spot || isFine || !ghostBox || !isConnectable(asset)) return spot
+    const hit = snapToSockets(spot, ghostBox, collectSocketTargets(spot, ignoreUid))
+    if (!hit) return spot
+    const scale = spot.scale || 1
+    const level = game.floorAt(hit.x, hit.z, spot.storey || 0) ?? height(hit.x, hit.z)
+    const ghostHeight = (ghostBox.max.y - ghostBox.min.y) * scale
+    let lift = spot.lift
+    // A thin piece (a floor tile) beside something taller sits flush with its top.
+    if (ghostHeight <= 0.4 && hit.targetTop > level + 0.05) {
+      const flush = hit.targetTop - level - ghostBox.max.y * scale
+      if (flush >= 0 && flush <= 6) lift = flush
+    }
+    const y = level + lift
+    const { x1, z1, x2, z2 } = hit.marker
+    socketMarker.geometry.setFromPoints([
+      new T.Vector3(x1, y + 0.03, z1),
+      new T.Vector3(x2, y + 0.03, z2),
+      new T.Vector3(x2, y + Math.max(0.1, ghostHeight), z2),
+      new T.Vector3(x1, y + Math.max(0.1, ghostHeight), z1),
+      new T.Vector3(x1, y + 0.03, z1)
+    ])
+    socketMarker.visible = true
+    return { ...spot, x: hit.x, z: hit.z, r: hit.r, lift }
+  }
+
+  // ---- Wall items: a door or window dropped on one attaches to it and cuts it ----
+
+  const wallRay = new T.Ray()
+  const wallInverse = new T.Matrix4()
+  const wallPoint = new T.Vector3()
+  const wallStep = 0.1
+
+  // Follows the pointer ray, so walls off the ground or floating in the air work too.
+  const snapToPanel = (asset, box, extra, ignoreUid, hit) => {
+    if (!box || box.isEmpty()) return null
+    const groundDistance = hit?.distance ?? Infinity
+    const maxDistance = isFirstPerson() ? reach : Infinity
+    let best = null
+    for (const object of objects.values()) {
+      const wall = object.userData.record
+      if (!object.visible || !isWallAsset(wall?.asset) || wall.uid === ignoreUid) continue
+      object.updateMatrixWorld(true)
+      wallRay.copy(ray.ray).applyMatrix4(wallInverse.copy(object.matrixWorld).invert())
+      if (Math.abs(wallRay.direction.z) < 1e-4) continue
+      const along = -wallRay.origin.z / wallRay.direction.z
+      if (along <= 0) continue
+      wallRay.at(along, wallPoint)
+      const size = getWallSize(wall)
+      const margin = 0.3
+      const isOver =
+        Math.abs(wallPoint.x) <= size.width / 2 + margin &&
+        wallPoint.y >= -margin &&
+        wallPoint.y <= size.height + margin
+      if (!isOver) continue
+      const distance = object.localToWorld(wallPoint.clone()).distanceTo(ray.ray.origin)
+      if (distance > maxDistance || distance > groundDistance + 0.5) continue
+      if (best && distance >= best.distance) continue
+      best = { object, wall, size, distance, point: wallPoint.clone() }
+    }
+    if (!best) return null
+
+    const { object, wall, size, point } = best
+    const wallTurn = object.rotation.y
+    // Keep whichever side the player had the opening facing.
+    const flip = Math.cos((extra.r || 0) - wallTurn) < 0
+    const f = flip ? -1 : 1
+    const share = (extra.scale || 1) / (object.scale.x || 1)
+    const halfWidth = ((box.max.x - box.min.x) / 2) * share
+    const tall = (box.max.y - box.min.y) * share
+    const snapTo = value => Math.round(value / wallStep) * wallStep
+    const sideRoom = size.width / 2 - halfWidth
+    const center = sideRoom >= 0 ? clamp(snapTo(point.x), -sideRoom, sideRoom) : 0
+    const headRoom = size.height - tall
+    const bottom =
+      asset.opening === 'door' ? 0 : headRoom >= 0 ? clamp(snapTo(point.y - tall / 2), 0, headRoom) : 0
+    // The opening's origin in the wall's local space, with its box centred in the wall.
+    const u = center - f * ((box.min.x + box.max.x) / 2) * share
+    const v = bottom - box.min.y * share
+    const d = -f * ((box.min.z + box.max.z) / 2) * share
+    const world = object.localToWorld(new T.Vector3(u, v, d))
+    const storey = wall.storey || 0
+    const level = game.floorAt(world.x, world.z, storey) ?? height(world.x, world.z)
+    return {
+      x: world.x,
+      z: world.z,
+      storey,
+      r: wallTurn + (flip ? Math.PI : 0),
+      lift: world.y - level,
+      scale: extra.scale || 1,
+      host: wall.uid,
+      hostOffset: { u, v, d, flip }
+    }
+  }
+
+  // Where a dragged or stamped model would go: on a wall item, joined to a nearby piece, or on
+  // the grid. `extra` carries the lift, turn and scale it keeps.
+  const resolveSpot = (hit, grabOffset, extra, asset, box, ignoreUid, isFine, isFineGrid) => {
+    const isOpening = isOpeningAsset(asset)
+    if (isOpening && !isFine) {
+      const onWall = snapToPanel(asset, box, extra, ignoreUid, hit)
+      if (onWall) {
+        hideSocketMarker()
+        return onWall
+      }
+    }
+    const spot = getSpot(hit, grabOffset, isFineGrid)
+    if (!spot) {
+      hideSocketMarker()
+      return null
+    }
+    const placed = applySockets({ ...spot, ...extra }, asset, box, ignoreUid, isFine)
+    return isOpening ? { ...placed, host: undefined, hostOffset: undefined } : placed
+  }
+
+  const showSpot = (spot, hit, asset) => {
+    const isOnWall = Boolean(spot?.host)
+    placementGrid.visible = Boolean(spot) && !isOnWall && isGridEnabled
+    if (spot && !isOnWall) {
+      const level = game.floorAt(spot.x, spot.z, spot.storey) ?? height(spot.x, spot.z)
+      placementGrid.position.set(spot.x, level + 0.06, spot.z)
+      placementGrid.scale.setScalar(hit?.object === game.ground ? 1 : 0.25)
+    }
+    if (preview) {
+      preview.visible = Boolean(spot)
+      if (spot) applyTransform(preview, spot)
+    }
+    game.walls?.setGhost(spot?.host, preview, asset)
+    game.walls?.sync()
+  }
+
+  // ---- Stamp mode: arm a catalog model, then click to place it again and again ----
+
+  let stamp = null
+
+  const updateStamp = () => {
+    if (!stamp || drag || gesture) return
+    const last = stamp.last
+    const hit = last ? getHit(last) : null
+    const extra = { lift: stamp.lift, r: stamp.r, scale: 1 }
+    stamp.spot = last
+      ? resolveSpot(hit, undefined, extra, stamp.asset, stamp.box, null, last.altKey, last.altKey)
+      : null
+    if (!last) hideSocketMarker()
+    showSpot(stamp.spot, hit, stamp.asset)
+  }
+
+  const disarmStamp = () => {
+    if (!stamp) return
+    stamp = null
+    clearPreview()
+    ui.setArmed(null)
+  }
+
+  const armStamp = async asset => {
+    if (isUnavailable()) return
+    disarmStamp()
+    showSelection(null)
+    const session = { asset, r: 0, lift: 0, spot: null, last: null }
+    stamp = session
+    ui.setArmed(asset)
+    document.body.classList.add('placing')
+    try {
+      const model = await game.getModel(asset)
+      if (stamp !== session) return
+      model.traverse(part => {
+        if (!part.isMesh) return
+        part.castShadow = false
+        part.renderOrder = 12
+      })
+      session.box = getLocalBox(model)
+      preview = model
+      preview.visible = false
+      game.scene.add(preview)
+      updateStamp()
+    } catch (error) {
+      console.warn('Preview unavailable', error)
+      if (stamp === session) disarmStamp()
+      game.toast('This model could not load')
+    }
+  }
+
+  let isAltDown = false
+  const getCrosshair = () => ({ clientX: innerWidth / 2, clientY: innerHeight / 2, altKey: isAltDown })
+
+  const placeStamp = event => {
+    if (!stamp) return
+    stamp.last = isFirstPerson()
+      ? getCrosshair()
+      : { clientX: event.clientX, clientY: event.clientY, altKey: event.altKey }
+    updateStamp()
+    if (!stamp.spot) return game.toast('Move over dry ground or a floor')
+    place(stamp.asset, { ...stamp.spot }, false)
+  }
+
   const startDrag = (event, asset, record) => {
     if (drag || isUnavailable()) return
+    const wasArmed = !record && stamp?.asset.id === asset.id
+    disarmStamp()
     const button = event.currentTarget
     button?.setPointerCapture?.(event.pointerId)
     const boundary = getPanelTop()
     drag = {
+      wasArmed,
       asset,
       record,
       button,
@@ -715,6 +1203,9 @@ export const createBuilder = game => {
       id: event.pointerId,
       x: event.clientX,
       y: event.clientY,
+      // Q/E and R/F change these while a catalog model is dragged out.
+      r: record?.r || 0,
+      lift: record?.lift || 0,
       started: false
     }
   }
@@ -724,8 +1215,9 @@ export const createBuilder = game => {
     const dx = event.clientX - drag.x
     const dy = event.clientY - drag.y
     const delta = Math.hypot(dx, dy)
-    const isBrowsing =
-      !drag.record && event.clientY >= drag.boundary && Math.abs(dx) > Math.abs(dy)
+    const side = usesSidePanel()
+    const overUi = side ? isOverSideUi(event) : event.clientY >= drag.boundary
+    const isBrowsing = !drag.record && overUi && (side || Math.abs(dx) > Math.abs(dy))
     if (isBrowsing && delta > 7) drag.browsed = true
     if (!drag.started && (delta < 7 || isBrowsing)) return
     if (!drag.started) {
@@ -738,23 +1230,16 @@ export const createBuilder = game => {
       }
       loadPreview(drag)
     }
-    const inside = event.clientY < drag.boundary && event.clientY > 0
+    drag.lastEvent = event
+    const inside = !overUi && event.clientY > 0
     const hit = inside ? getHit(event) : null
-    const spot = getSpot(hit, drag.grabOffset)
-    const lift = drag.record?.lift || 0
-    const r = drag.record?.r || 0
-    const scale = drag.record?.scale || 1
-    drag.spot = spot ? { ...spot, lift, r, scale } : null
+    const extra = { lift: drag.lift, r: drag.r, scale: drag.record?.scale || 1 }
+    drag.spot = inside
+      ? resolveSpot(hit, drag.grabOffset, extra, drag.asset, drag.box, drag.record?.uid, event.altKey, false)
+      : null
+    if (!inside) hideSocketMarker()
     gizmo.show(null)
-    if (preview) preview.visible = false
-    placementGrid.visible = Boolean(spot) && isGridEnabled
-    if (!spot) return
-    const level = game.floorAt(spot.x, spot.z, spot.storey) ?? height(spot.x, spot.z)
-    placementGrid.position.set(spot.x, level + 0.06, spot.z)
-    placementGrid.scale.setScalar(hit.object === game.ground ? 1 : 0.25)
-    if (!preview) return
-    applyTransform(preview, drag.spot)
-    preview.visible = true
+    showSpot(drag.spot, hit, drag.asset)
   }
 
   const finishDrag = event => {
@@ -764,12 +1249,20 @@ export const createBuilder = game => {
     drag = null
     clearPreview()
     if (!session.started && session.browsed) return
-    if (!session.started && !session.record) return dropAtCenter(session.asset)
+    if (!session.started && !session.record) {
+      if (session.wasArmed) return
+      // Mouse: arm the model and follow the cursor. Touch has no hover, so drop at center.
+      if (matchMedia('(pointer: fine)').matches) return armStamp(session.asset)
+      return dropAtCenter(session.asset)
+    }
     if (!session.started && session.record) return showSelection(session.record)
     if (!session.spot) return showSelection(current)
     const hasMoved =
       session.record &&
-      (session.spot.x !== session.record.x || session.spot.z !== session.record.z)
+      (session.spot.x !== session.record.x ||
+        session.spot.z !== session.record.z ||
+        (session.spot.lift ?? 0) !== (session.record.lift ?? 0) ||
+        session.spot.host !== session.record.host)
     if (session.record && !hasMoved) return showSelection(current)
     if (session.record) {
       const movedRecord = session.record
@@ -795,6 +1288,17 @@ export const createBuilder = game => {
       if (!response.ok) throw Error('Catalog unavailable')
       const data = await response.json()
       catalog = [...game.starter, ...data.assets]
+      // Saved items keep a copy of their catalog entry; bring their opening tags up to date.
+      const byId = new Map(data.assets.map(asset => [asset.id, asset]))
+      for (const object of objects.values()) {
+        const asset = object.userData.record?.asset
+        const source = asset && byId.get(asset.id)
+        if (!source || source === asset) continue
+        if (source.opening) asset.opening = source.opening
+        else delete asset.opening
+        if (source.cut) asset.cut = source.cut
+        else delete asset.cut
+      }
       colorways = groupColorways(catalog)
       ui.setCatalog(catalog)
       if (current) showSelection(current)
@@ -815,6 +1319,7 @@ export const createBuilder = game => {
     if (previous.type === 'move') return cancelDrag(event)
     const object = current && objects.get(current.uid)
     if (object) applyTransform(object, current)
+    if (object && isWallAsset(current.asset)) followHost(current)
     showSelection(current)
   }
 
@@ -822,6 +1327,7 @@ export const createBuilder = game => {
     const opening = !isOpen
     if (gesture) stopGesture({ pointerId: gesture.id })
     drag = null
+    disarmStamp()
     clearPreview()
     showSelection(null)
     isOpen = opening
@@ -831,7 +1337,7 @@ export const createBuilder = game => {
       ui.closeSearch()
       return
     }
-    if (!hasShownPlaceHint) game.toast('Drag a model up onto the island to place it')
+    if (!hasShownPlaceHint) game.toast('Pick a model, aim the crosshair and click to place')
     hasShownPlaceHint = true
     if (!requested) loadCatalog()
   }
@@ -840,6 +1346,7 @@ export const createBuilder = game => {
     const canEdit =
       event.button === 0 &&
       isOpen &&
+      !stamp &&
       !drag &&
       !gesture &&
       inspectorView === 'selection' &&
@@ -908,6 +1415,7 @@ export const createBuilder = game => {
     const change = getDragChange(dx, dy, event)
     gesture.change = change
     applyTransform(object, { ...current, ...change })
+    if (isWallAsset(current.asset)) followHost(current)
     showFeedback(event, change)
     gizmo.show(object)
   }
@@ -938,6 +1446,65 @@ export const createBuilder = game => {
     surface.addEventListener('lostpointercapture', stopGesture, true)
   }
 
+  game.surface.addEventListener('pointermove', event => {
+    if (!stamp || drag || gesture || event.pointerType === 'touch' || isFirstPerson()) return
+    stamp.last = { clientX: event.clientX, clientY: event.clientY, altKey: event.altKey }
+    updateStamp()
+  })
+  game.surface.addEventListener('pointerleave', () => {
+    if (!stamp) return
+    stamp.last = null
+    updateStamp()
+  })
+  game.surface.addEventListener('contextmenu', event => {
+    if (!stamp) return
+    event.preventDefault()
+    disarmStamp()
+  })
+
+  window.addEventListener(
+    'keydown',
+    event => {
+      isAltDown = event.altKey
+      if (!isOpen) return
+      const target = event.target
+      if (target?.matches?.('input, select, textarea, [contenteditable], z-input')) return
+      const key = event.key.toLowerCase()
+      if (ghostKeys[key] && getGhost()) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        if (event.repeat) return
+        heldGhostKeys.set(key, 0)
+        const [spin, rise] = ghostKeys[key]
+        nudgeGhost(spin * turn, rise * ghostLiftStep)
+        return
+      }
+      if (stamp) {
+        if (key === 'escape') {
+          event.preventDefault()
+          event.stopImmediatePropagation()
+          disarmStamp()
+        } else if (key === 'g') {
+          cycleSnap()
+          updateStamp()
+        }
+        return
+      }
+      if (key === 'g') cycleSnap()
+      if (current && (key === 'delete' || key === 'backspace')) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        remove()
+      }
+    },
+    true
+  )
+
+  window.addEventListener('keyup', event => {
+    isAltDown = event.altKey
+    heldGhostKeys.delete(event.key.toLowerCase())
+  })
+
   const duplicate = async () => {
     if (!current || isUnavailable()) return
     const record = structuredClone(current)
@@ -949,6 +1516,8 @@ export const createBuilder = game => {
     setBusy(true)
     try {
       await game.add(record)
+      // A copied door or window stays on the wall only if the offset left it flat in it.
+      if (record.host) rehost(record)
       game.appendRecord(record)
       rememberPlacement(record)
       emitPlaceFeedback(record)
@@ -991,6 +1560,17 @@ export const createBuilder = game => {
     finishCatalogDrag: finishDrag,
     cancelCatalogDrag: cancelDrag,
     dropAtCenter,
+    armStamp,
+    disarmStamp,
+    cycleSnap,
+    setSnapDensity,
+    snapToGrid,
+    showCarryGrid,
+    settleCarried,
+    carryFrame,
+    endCarry,
+    editCurrent: edit,
+    editWall,
     duplicate,
     resetTransform,
     remove,

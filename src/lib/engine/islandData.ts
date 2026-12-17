@@ -5,17 +5,21 @@ import { foliage } from './plants.js'
 import { bakePlant } from './scenery.js'
 import { prepareCatalogModel } from './lighting/materials.js'
 import { readStoredValue } from '../state/saveStorage'
+import { createWallObject, isWallAsset, wallAsset } from './wallPanels.js'
 
 export const REMOTE_MODEL_ROOT = 'https://raw.githubusercontent.com/tasteee/models/main/'
 export const FURNITURE_SCALE = 1.5
 
-export const starterAssets = [
-  ['cottage', 'Cottage', '⌂'],
-  ['bench', 'Bench', '▰'],
-  ['lamp', 'Lantern', '♟'],
-  ['rock', 'Rock', '◆'],
-  ['fence', 'Fence', '▤']
-].map(([id, name, icon]) => ({ id, name, icon }))
+export const starterAssets: any[] = [
+  wallAsset,
+  ...[
+    ['cottage', 'Cottage', '⌂'],
+    ['bench', 'Bench', '▰'],
+    ['lamp', 'Lantern', '♟'],
+    ['rock', 'Rock', '◆'],
+    ['fence', 'Fence', '▤']
+  ].map(([id, name, icon]) => ({ id, name, icon }))
+]
 
 export const getAssetBase = (asset: { local?: boolean }): string =>
   asset.local ? document.baseURI : REMOTE_MODEL_ROOT
@@ -289,6 +293,7 @@ export const createModelCache = (options: {
   }
 
   return async (asset: any): Promise<T.Object3D> => {
+    if (isWallAsset(asset)) return createWallObject()
     if (!asset.model) return options.makeStarter(asset.id)
     const url = new URL(asset.model, getAssetBase(asset)).href
     let pending = cache.get(url)

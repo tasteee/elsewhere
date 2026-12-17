@@ -44,11 +44,7 @@
     { id: 'Walls', label: 'Walls' },
     { id: 'Openings', label: 'Openings' },
     { id: 'Structure', label: 'Structure' },
-<<<<<<< HEAD
     { id: 'Wallpaper', label: 'Wallpaper' },
-=======
-    { id: 'Wallpaper', label: 'Finishes' },
->>>>>>> a1403c06cad0377bb26f40ba8caa8e0e44eebd0f
     { id: 'Ground', label: 'Ground' }
   ]
 
@@ -693,57 +689,7 @@
         {/if}
       </div>
     {:else if editorState.buildTool === 'Wallpaper'}
-<<<<<<< HEAD
-      <div use:rail class="tool-subbar" role="group" aria-label="Wallpaper patterns and colors">
-        {#each WALL_FINISHES as wf (wf)}
-          {@const isWfActive = editorState.activeWallFinish === wf && !editorState.isEyedropper}
-          <button
-            type="button"
-            class="surface-tile"
-            class:is-active={isWfActive}
-            data-skin={wf}
-            aria-label="{wf} wallpaper"
-            aria-pressed={isWfActive}
-            title={wf}
-            style:--tile-color={wallSwatch(wf)}
-            onclick={() => {
-              if (editorState.isEyedropper) editorState.onToggleEyedropper()
-              editorState.onSetActiveWallFinish(wf)
-            }}
-          ></button>
-        {/each}
-
-        <z-separator is-vertical class="float-sep"></z-separator>
-
-        {#each BUILDING_TINTS as tint (tint.label)}
-          <button
-            type="button"
-            class="tint-dot"
-            class:is-natural={tint.color === null}
-            aria-label="{tint.label} tint"
-            aria-pressed={editorState.activeWallTint === tint.color}
-            title={tint.label}
-            style:--swatch={tint.color ?? '#8c8c92'}
-            onclick={() => editorState.onSetActiveWallTint(tint.color)}
-          ></button>
-        {/each}
-
-        <z-separator is-vertical class="float-sep"></z-separator>
-
-        <z-button
-          kind={editorState.isEyedropper ? 'solid' : 'ghost'}
-          size="xs"
-          is-icon
-          aria-label="Sample wallpaper from a wall"
-          aria-pressed={editorState.isEyedropper}
-          title="Sample wallpaper"
-          onclick={() => editorState.onToggleEyedropper()}
-        >
-          <Icon name="Eyedropper" class="float-icon" />
-        </z-button>
-      </div>
-=======
-      {#if patternsOpen && editorState.finishTarget === 'wall'}
+      {#if patternsOpen}
         <div use:rail class="tool-subbar" role="group" aria-label="Wall finish library">
           <z-button size="sm" kind="ghost" onclick={closePatterns}>Back</z-button>
           <z-popover placement="top-start" aria-label="Wall finish families">
@@ -790,114 +736,59 @@
           {/each}
         </div>
       {:else}
-        <div use:rail class="tool-subbar" aria-label="Surface paint brush">
-          <z-toggle-button-group
-            class="build-toggle-group"
-            kind="outline"
-            size="xs"
-            value={[editorState.finishScope]}
-            aria-label="Paint scope"
-            onchange={(e: Event) => {
-              const v = readGroupVal(e) as FinishScopeKind | undefined
-              if (v) editorState.onSetFinishScope(v)
-            }}
-          >
-            <z-toggle-button-group-item value="face">Side</z-toggle-button-group-item>
-            <z-toggle-button-group-item value="room">Room</z-toggle-button-group-item>
-            <z-toggle-button-group-item value="exterior">Exterior</z-toggle-button-group-item>
-          </z-toggle-button-group>
+        <div use:rail class="tool-subbar" role="group" aria-label="Wallpaper patterns and colors">
+          <z-button bind:this={patternButton} size="sm" kind="soft" onclick={() => {
+            if (activePattern) patternFamily = activePattern.family
+            patternsOpen = true
+          }}>{activePattern?.name ?? 'Wall patterns'}</z-button>
+          {#each WALL_FINISHES as wf (wf)}
+            {@const isWfActive = editorState.activeWallFinish === wf && !editorState.isEyedropper}
+            <button
+              type="button"
+              class="surface-tile"
+              class:is-active={isWfActive}
+              data-skin={wf}
+              aria-label="{wf} wallpaper"
+              aria-pressed={isWfActive}
+              title={wf}
+              style:--tile-color={wallSwatch(wf)}
+              onclick={() => {
+                if (editorState.isEyedropper) editorState.onToggleEyedropper()
+                editorState.onSetActiveWallFinish(wf)
+              }}
+            ></button>
+          {/each}
+
+          <z-separator is-vertical class="float-sep"></z-separator>
+
+          {#each BUILDING_TINTS as tint (tint.label)}
+            <button
+              type="button"
+              class="tint-dot"
+              class:is-natural={tint.color === null}
+              aria-label="{tint.label} tint"
+              aria-pressed={editorState.activeWallTint === tint.color}
+              title={tint.label}
+              style:--swatch={tint.color ?? '#8c8c92'}
+              onclick={() => editorState.onSetActiveWallTint(tint.color)}
+            ></button>
+          {/each}
+
+          <z-separator is-vertical class="float-sep"></z-separator>
 
           <z-button
             kind={editorState.isEyedropper ? 'solid' : 'ghost'}
             size="xs"
             is-icon
-            aria-label="Sample finish from world"
+            aria-label="Sample wallpaper from a wall"
             aria-pressed={editorState.isEyedropper}
-            title="Sample finish"
+            title="Sample wallpaper"
             onclick={() => editorState.onToggleEyedropper()}
           >
             <Icon name="Eyedropper" class="float-icon" />
           </z-button>
-
-          <z-separator is-vertical class="float-sep"></z-separator>
-
-          <z-toggle-button-group
-            class="build-toggle-group"
-            kind="outline"
-            size="xs"
-            value={[editorState.finishTarget]}
-            aria-label="Material palette"
-            onchange={(e: Event) => {
-              const v = readGroupVal(e) as 'wall' | 'floor' | undefined
-              if (v) editorState.onSetFinishTarget(v)
-            }}
-          >
-            <z-toggle-button-group-item value="wall">Wall</z-toggle-button-group-item>
-            <z-toggle-button-group-item value="floor">Floor</z-toggle-button-group-item>
-          </z-toggle-button-group>
-
-          {#if editorState.finishTarget === 'wall'}
-            <z-button bind:this={patternButton} size="sm" kind="soft" onclick={() => {
-              if (activePattern) patternFamily = activePattern.family
-              patternsOpen = true
-            }}>{activePattern?.name ?? 'Wall patterns'}</z-button>
-            {#each WALL_FINISHES as wf (wf)}
-              <button
-                type="button"
-                class="surface-tile"
-                class:is-active={editorState.activeWallFinish === wf}
-                data-skin={wf}
-                aria-label="{wf} wall finish"
-                aria-pressed={editorState.activeWallFinish === wf}
-                title={wf}
-                style:--tile-color={wallSwatch(wf)}
-                onclick={() => editorState.onSetActiveWallFinish(wf)}
-              ></button>
-            {/each}
-            <z-separator is-vertical class="float-sep"></z-separator>
-            {#each BUILDING_TINTS as tint (tint.label)}
-              <button
-                type="button"
-                class="tint-dot"
-                class:is-natural={tint.color === null}
-                aria-label="{tint.label} tint"
-                aria-pressed={editorState.activeWallTint === tint.color}
-                title={tint.label}
-                style:--swatch={tint.color ?? '#8c8c92'}
-                onclick={() => editorState.onSetActiveWallTint(tint.color)}
-              ></button>
-            {/each}
-          {:else}
-            {#each FLOOR_FINISHES as ff (ff)}
-              <button
-                type="button"
-                class="surface-tile"
-                class:is-active={editorState.activeFloorFinish === ff}
-                data-skin={ff}
-                aria-label="{ff} floor finish"
-                aria-pressed={editorState.activeFloorFinish === ff}
-                title={ff}
-                style:--tile-color={floorSwatch(ff)}
-                onclick={() => editorState.onSetActiveFloorFinish(ff)}
-              ></button>
-            {/each}
-            <z-separator is-vertical class="float-sep"></z-separator>
-            {#each BUILDING_TINTS as tint (tint.label)}
-              <button
-                type="button"
-                class="tint-dot"
-                class:is-natural={tint.color === null}
-                aria-label="{tint.label} tint"
-                aria-pressed={editorState.activeFloorTint === tint.color}
-                title={tint.label}
-                style:--swatch={tint.color ?? '#8c8c92'}
-                onclick={() => editorState.onSetActiveFloorTint(tint.color)}
-              ></button>
-            {/each}
-          {/if}
         </div>
       {/if}
->>>>>>> a1403c06cad0377bb26f40ba8caa8e0e44eebd0f
     {:else if editorState.buildTool === 'Ground' || isPathSelected}
       <div use:rail class="tool-subbar" aria-label="Ground and landscaping">
         {#if !isPathSelected}

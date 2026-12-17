@@ -152,7 +152,8 @@
     class="furnish-dock {isSelected ? 'isSelected' : ''} {editorState.isKeyboardOpen ? 'isKeyboardOpen' : ''}"
     level={isExpanded && !isSelected && !editorState.isKeyboardOpen ? 'library' : 'browse'}
     dataInspector={isSelected ? editorState.inspectorView : ''}
-    hidden={!editorState.furnishOpen}
+    hidden={!editorState.furnishOpen ||
+      (editorState.isWide && (!isSelected || editorState.inspectorView === 'selection'))}
     {dragOffset}
   >
     {#snippet grip()}
